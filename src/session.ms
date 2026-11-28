@@ -679,7 +679,7 @@ doubledReadings = function(session, question, proof)
 	"Every claim a proof's readings stand on that the session also holds at another certainty, with those other certainties as text."
 	claims = []
 	for reading in readsFromQuestion(session, question, proof)
-		if heldIn(session, claims, reading, @session.triples.sameClaimAt) then continue
+		if heldIn(claims, reading, @session.triples.sameClaimAt) then continue
 		claims.push(reading)
 	end for
 	found = []
@@ -717,7 +717,7 @@ disputedReadings = function(session, question, proof)
 	return found
 end function
 
-heldIn = function(session, facts, one, same)
+heldIn = function(facts, one, same)
 	"Says whether these facts already hold one that `same` says is this one's: the same claim, or the same question at one moment."
 	for known in facts
 		if same(known, one) then return true
@@ -1390,7 +1390,7 @@ showAnswers = function(session, question, proofs)
 		// The percentage an answer carries is not the only one the session holds for the claim it
 		// stands on: one line per such claim, once per question however many answers stand on it.
 		for doubled in doubledReadings(session, question, proof)
-			if heldIn(session, saidClaims, doubled.claim, @session.triples.sameClaimAt) then continue
+			if heldIn(saidClaims, doubled.claim, @session.triples.sameClaimAt) then continue
 			saidClaims.push(doubled.claim)
 			repl.say(session, "note", "  also held at " + doubled.certainties.join(" and ") + ": " +
 				session.triples.speak(doubled.claim, session.nlp))
@@ -1398,7 +1398,7 @@ showAnswers = function(session, question, proofs)
 		// The same question at one moment answered two ways: the value the answer passes over is
 		// worth a line, and one line per question however many answers stand on it.
 		for disputed in disputedReadings(session, question, proof)
-			if heldIn(session, saidQuestions, disputed.reading, @session.triples.sameMomentOf) then continue
+			if heldIn(saidQuestions, disputed.reading, @session.triples.sameMomentOf) then continue
 			saidQuestions.push(disputed.reading)
 			for other in disputed.others
 				repl.say(session, "note", "  also held: " + session.triples.speak(other, session.nlp))
