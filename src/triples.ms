@@ -1862,37 +1862,16 @@ settles = function(constraint)
 	return []
 end function
 
-// Whether every variable a term holds is bound already or a fact the plan lists would bind it.
-settledByFacts = function(term, binds, newVars)
-	"The variables in a term, each one bound or one of the listed facts' to bind."
-	for part in varsIn(term)
-		value = substitute(part, binds)
-		if value isa Var then
-			if newVars.hasIndex(part.name) == 0 and newVars.hasIndex(value.name) == 0 then
-				return false
-			end if
-		end if
-	end for
-	return true
-end function
-
 // Whether a constraint can only be judged once a fact already listed arrives. equal is the one
-// that binds a free side from the other, so a side whose variables are all settled asks nothing
-// of its own: the rule deriving Fahrenheit writes equal(?f, add(?c, 32)), and ?f is no fact's to
-// bind - it is the answer, worked out when ?c arrives. Reading every field as a fact to wait for
-// dropped that branch, and a cold question never asked the service that answers ?c.
+// that works out one side from the other, so one side arriving is enough: the rule deriving
+// Fahrenheit writes equal(?f, add(?c, 32)), where ?f is no fact's to bind - it is the answer,
+// worked out when ?c arrives. Reading every field as a fact to wait for dropped that branch, and
+// a cold question never asked the service that answers ?c. A side that arrives is a side with a
+// field still free and every one of them promised, which is exactly what promisedBy says.
 waitsForFact = function(constraint, binds, newVars)
 	if not (constraint isa Equal) then return promisedBy(constraintTerms(constraint), binds, newVars)
-	leftReady = settledByFacts(constraint.left, binds, newVars)
-	rightReady = settledByFacts(constraint.right, binds, newVars)
-	if leftReady and rightReady then
-		return promisedBy([constraint.left, constraint.right], binds, newVars)
-	else if leftReady then
-		return promisedBy([constraint.left], binds, newVars)
-	else if rightReady then
-		return promisedBy([constraint.right], binds, newVars)
-	end if
-	return false
+	return promisedBy([constraint.left], binds, newVars) or
+		promisedBy([constraint.right], binds, newVars)
 end function
 
 promisedBy = function(terms, binds, newVars)
