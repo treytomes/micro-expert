@@ -8,6 +8,9 @@ three services are documents now - `ipwhois.grfon`, `geocode.grfon`, `openmeteo.
 `services/`, where `src/services/loader.ms` reads every `.grfon` it finds, so `main.ms`,
 `notebook.ms` and `where.ms` build their declarations from files.
 
+The clauses this page argues for, and every other one a document may write, are listed as a schema
+in [`docs/provider-schema.md`](provider-schema.md).
+
 ## Where this starts
 
 A declaration is a map of plain data, and GRFON can carry one: ipwho.is went through

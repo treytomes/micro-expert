@@ -375,6 +375,8 @@ take the question down with it.
 
 ## Where to read more
 
+- [`docs/provider-schema.md`](../provider-schema.md) - every clause a document may hold, at every
+  level, as the reader enforces them.
 - `src/providers.ms` - what the registry does with a declaration, and what a request is sent with.
 - `src/services/declared.ms` - the reading, clause by clause, including `series`, `once` and
   `confirm`.

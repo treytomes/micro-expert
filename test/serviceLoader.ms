@@ -20,9 +20,9 @@ run = function(loader, document, knowledge, h)
 
 	// One document that reads and one that does not: the bad one is refused rather than a stop.
 	writeDocument("probe-one.grfon", ["service: probe.one", "base: http://127.0.0.1",
-		"endpoints: {reading: {path: /a; reply: {}}}"])
+		"endpoints: {reading: {path: /a; reply: {facts: {{has-reading; session; $.value}}}}}"])
 	writeDocument("probe-two.grfon", ["service: probe.two", "bogus: 1",
-		"endpoints: {reading: {path: /a; reply: {}}}"])
+		"endpoints: {reading: {path: /a; reply: {facts: {{has-reading; session; $.value}}}}}"])
 
 	loaded = loader.load(document, knowledge, folder)
 	count = -1

@@ -20,6 +20,12 @@
 // read gives the document's data, resolve the declaration or the reason it is not one, and text
 // the document again with every value escaped so that it reads back as itself: a colon stays a
 // colon, a term that starts with @ stays a term, and a semicolon stays inside its value.
+//
+// What a document may hold is the schema below: every clause, at every level, the parts that are
+// lists, and the values a parameter, a series kind or a reply mode may name. resolve() reads a
+// document against it, so a misspelt clause is an error naming the level it was found at rather
+// than a field nobody reads. describe() prints the same tables as Markdown, and
+// docs/provider-schema.md is that page.
 
 import "grfon"
 
@@ -28,27 +34,81 @@ newline = char(10)
 
 // ── The schema: what a document may hold, and which parts are lists ─────────
 
-// The parts that are lists, by the thing holding them. A part that arrives as a lone value is
-// wrapped, so `{city}` and `{city;}` resolve to the same list - and `{city;}` is how a document
-// says a list of one on purpose. Nothing else in the program names these keys. A group's `takes`
-// and a capability's `fact` are lists too; each is read only where it is read, and wrapped there.
-lists = {
-	"endpoint": ["params", "provides", "redact"],
-	"reply": ["require", "coordinates", "request", "facts", "once", "series"],
-	"subject": ["from"],
-	"label": ["name", "also"],
+// Every map a document may write, and the clauses it may hold in it, alphabetically so a reader
+// can find one. `use` is a clause of the file and is gone by the time an endpoint or a reply is
+// checked: the reader splices the group it names first.
+keys = {
+	"declaration": ["base", "endpoints", "groups", "keyEnv", "service"],
+	"group": ["endpoint", "facts", "once", "params", "provides", "reply", "series", "takes"],
+	"endpoint": ["base", "boolAs", "key", "keyEnv", "method", "params", "path", "provides",
+		"redact", "reply", "use"],
+	"reply": ["confirm", "coordinates", "each", "eachMode", "facts", "label", "once", "refuse",
+		"request", "require", "series", "subject", "use"],
+	"refuse": ["is", "message", "present", "when"],
+	"subject": ["from", "join", "kind", "name"],
+	"label": ["also", "name"],
+	"series": ["kind", "path", "variables"],
+	"each": ["as", "path"],
+	"provides": ["about", "fact", "from", "request", "timeout"],
+	"param": ["allowNan", "default", "doc", "max", "min", "name", "required", "type", "values"],
+	"annotation": ["at", "confidence"],
+	"span": ["or", "span"],
 }
 
-// What each level may hold. A key outside its level is a typo, and refusing it here is what keeps
-// a misspelt clause from becoming a field nobody reads.
-keys = {
-	"declaration": ["service", "base", "keyEnv", "groups", "endpoints"],
-	"group": ["params", "facts", "once", "series", "provides", "reply", "endpoint", "takes"],
-	"endpoint": ["method", "base", "path", "key", "redact", "boolAs", "params", "provides",
-		"reply", "use"],
+// What each level is, for a message and for describe().
+what = {
+	"declaration": "the document itself",
+	"group": "one entry in `groups:`",
+	"endpoint": "one entry in `endpoints:`",
+	"reply": "an endpoint's `reply:`",
+	"refuse": "a reply's `refuse:`",
+	"subject": "a reply's `subject:`",
+	"label": "a reply's `label:`",
+	"series": "one entry in a reply's `series:`",
+	"each": "a reply's `each:` written as a map",
+	"provides": "one entry in an endpoint's `provides:`",
+	"param": "one entry in an endpoint's `params:`",
+	"annotation": "the fourth part of a fact line",
+	"span": "an annotation's `at:` written as a map",
 }
+
+// The parts that are lists, by the thing holding them. GRFON cannot say that a lone value is a
+// list of one, so a document writes `{city}` for either and the reader wraps what it finds; a
+// level that is not here holds no list part. A provides entry's `from` is a list too, of the
+// predicates that may fill one field, and src/providers.ms wraps it where it reads it.
+lists = {
+	"group": ["takes"],
+	"endpoint": ["params", "provides", "redact"],
+	"reply": ["coordinates", "facts", "once", "require", "request", "series"],
+	"subject": ["from"],
+	"label": ["also", "name"],
+	"series": ["variables"],
+	"provides": ["fact"],
+}
+
+// What a parameter's type may be, and the sentence a refusal says them in.
+paramTypes = ["text", "int", "number", "enum", "bool", "coordinates", "csv", "date", "datetime"]
+paramTypesText = "text, int, number, enum, bool, coordinates, csv, date or datetime"
+
+// What one table of a reply is: the kind of instant each row covers.
+seriesKinds = ["instant", "hour", "minutely", "day", "week", "month"]
+seriesKindsText = "instant, hour, minutely, day, week or month"
+
+// What the entries of a reply are: one object, a list of them, or lists read by index.
+replyModes = ["object", "objects", "array"]
+replyModesText = "object, objects or array"
 
 // ── Reading one value as what the document says it is ───────────────────────
+
+unknown = function(value, level, whatItIs)
+	"The first clause outside its level, as a refusal, or null when every clause is one."
+	if not (value isa map) then return err(whatItIs + " is a map")
+	for key in value.indexes
+		if keys[level].indexOf(key) == null then return err(whatItIs + " has no " + key)
+	end for
+	return null
+end function
+
 
 asList = function(value)
 	"A value where a list belongs: itself, an empty map as the empty list, anything else as one."
@@ -56,6 +116,7 @@ asList = function(value)
 	if value isa map and value.len == 0 then return []
 	return [value]
 end function
+
 
 trimmed = function(text)
 	"Text without the spaces either end. GRFON keeps them, an argument list has none to spare."
@@ -270,15 +331,6 @@ end function
 
 // ── A declaration, resolved ─────────────────────────────────────────────────
 
-unknownKeys = function(value, allowed, what)
-	"The first key outside the allowed ones, as a refusal."
-	if not (value isa map) then return err(what + " is a map")
-	for key in value.indexes
-		if allowed.indexOf(key) == null then return err(what + " has no " + key)
-	end for
-	return null
-end function
-
 merge = function(base, local)
 	"One map with another's keys on top: local wins, wholesale."
 	if not (base isa map) then return base
@@ -364,14 +416,47 @@ factLines = function(value, kind)
 		if not (line isa list) then
 			return err("a fact line is a list of parts, and this one is not: " + line)
 		end if
+		problem = checkedLine(line)
+		if problem != null then return problem
 	end for
 	return lines
+end function
+
+
+checkedLine = function(line)
+	"A fact line of three parts or four, the fourth its annotations; null when it is one."
+	if line.len < 3 or line.len > 4 then
+		return err("a fact line is three parts or four, and this one is " + line.len)
+	end if
+	if not (line[0] isa string) then
+		return err("a fact line begins with its predicate, and this one does not")
+	end if
+	// Three parts is a line with nothing to say about when it holds or how sure it is.
+	if line.len < 4 then return null
+	annotations = line[3]
+	stray = unknown(annotations, "annotation", "a fact line's annotations")
+	if stray != null then return stray
+	if not annotations.hasIndex("at") and not annotations.hasIndex("confidence") then
+		return err("a fact line's annotations say at, confidence, or both")
+	end if
+	// 'at' is a term, or a range of two terms with the moment to fall back to.
+	if annotations.hasIndex("at") and annotations.at isa map then
+		stray = unknown(annotations.at, "span", "a fact line's at")
+		if stray != null then return stray
+		if not annotations.at.hasIndex("span") then return err("a fact line's at says span and or")
+		if not (annotations.at.span isa list) or annotations.at.span.len != 2 then
+			return err("a fact line's at spans two terms, the start and the end, and this one does not")
+		end if
+	end if
+	return null
 end function
 
 replyOf = function(spec)
 	"The reply declared.ms reads, or the reason there is none."
 	spec = expand(spec, "reply")
 	if spec isa error then return spec
+	stray = unknown(spec, "reply", "a reply")
+	if stray != null then return stray
 	out = {}
 	for key in spec.indexes
 		if key == "use" then continue
@@ -390,55 +475,256 @@ replyOf = function(spec)
 		end if
 		if out[key] isa error then return out[key]
 	end for
-	if out.hasIndex("subject") and out.subject isa map then
-		for key in lists.subject
-			if out.subject.hasIndex(key) then out.subject[key] = asList(out.subject[key])
-		end for
-	end if
-	if out.hasIndex("label") and out.label isa map then
-		for key in lists.label
-			if out.label.hasIndex(key) then out.label[key] = asList(out.label[key])
-		end for
-	end if
+	checked = checkedReply(out)
+	if checked isa error then return checked
 	return out
+end function
+
+
+checkedReply = function(reply)
+	"A reply's own clauses, checked one at a time: null when every one of them is a clause it has."
+	if reply.hasIndex("each") then
+		if reply.each isa map then
+			stray = unknown(reply.each, "each", "a reply's each")
+			if stray != null then return stray
+			if not reply.each.hasIndex("path") then return err("a reply's each names no path")
+		else if not (reply.each isa string) then
+			return err("a reply's each is a path or {path; as}")
+		end if
+	end if
+	if reply.hasIndex("eachMode") then
+		if replyModes.indexOf(reply.eachMode) == null then
+			return err("a reply's eachMode is " + replyModesText + ", and this one is " +
+				reply.eachMode)
+		end if
+	end if
+	if reply.hasIndex("refuse") then
+		stray = unknown(reply.refuse, "refuse", "a reply's refuse")
+		if stray != null then return stray
+		// A refusal is one field saying no, or a field whose presence is the refusal.
+		if reply.refuse.hasIndex("when") then
+			if not reply.refuse.hasIndex("is") then
+				return err("a reply's refuse says when and is, or present")
+			end if
+		else if not reply.refuse.hasIndex("present") then
+			return err("a reply's refuse says when and is, or present")
+		end if
+	end if
+	if reply.hasIndex("subject") then
+		subject = reply.subject
+		stray = unknown(subject, "subject", "a reply's subject")
+		if stray != null then return stray
+		// The reading binds its facts to the subject's name, made of the parts in `from`.
+		if not subject.hasIndex("name") then return err("a reply's subject names no name")
+		if not subject.hasIndex("from") then
+			return err("a reply's subject names nothing to identify it by")
+		end if
+		if subject.hasIndex("kind") and subject.hasIndex("join") then
+			return err("a reply's subject says kind or join, and not both")
+		end if
+		for key in lists.subject
+			if subject.hasIndex(key) then subject[key] = asList(subject[key])
+		end for
+	end if
+	if reply.hasIndex("label") then
+		label = reply.label
+		stray = unknown(label, "label", "a reply's label")
+		if stray != null then return stray
+		for key in lists.label
+			if label.hasIndex(key) then label[key] = asList(label[key])
+		end for
+	end if
+	if reply.hasIndex("confirm") then
+		if not (reply.confirm isa map) then
+			return err("a reply's confirm is a map of predicates to paths")
+		end if
+		for predicate in reply.confirm.indexes
+			value = reply.confirm[predicate]
+			if not (value isa string) and not (value isa list) then
+				return err("a reply's confirm names a path or a list of paths for " + predicate)
+			end if
+		end for
+	end if
+	if reply.hasIndex("series") then
+		for i in reply.series.indexes
+			one = reply.series[i]
+			where = "a reply's series[" + i + "]"
+			stray = unknown(one, "series", where)
+			if stray != null then return stray
+			if not one.hasIndex("path") then return err(where + " names no path")
+			if str(one.path)[:2] != "$." then
+				return err(where + "'s path is a reply path such as $.hourly")
+			end if
+			if one.hasIndex("kind") then
+				if seriesKinds.indexOf(one.kind) == null then
+					return err(where + "'s kind is " + seriesKindsText + ", and this one is " +
+						one.kind)
+				end if
+			end if
+			if one.hasIndex("variables") then one.variables = asList(one.variables)
+		end for
+	end if
+	// The one rule a reply cannot break by misspelling a clause: a reply that declares neither
+	// facts nor series maps nothing, and declared.read would fail on it the first time it was used.
+	// An empty list is still a declaration, which is how a reply that says only `once` is written.
+	if not reply.hasIndex("facts") and not reply.hasIndex("series") then
+		return err("a reply declares facts or series, and this one declares neither")
+	end if
+	return null
 end function
 
 endpointOf = function(spec)
 	"One endpoint declared.ms reads, or the reason there is none."
 	spec = expand(spec, "endpoint")
 	if spec isa error then return spec
-	stray = unknownKeys(spec, keys.endpoint, "an endpoint")
+	stray = unknown(spec, "endpoint", "an endpoint")
 	if stray != null then return stray
 	out = {}
 	for key in spec.indexes
 		if key == "use" then continue
 		out[key] = spec[key]
 	end for
+	// A request has no path to send to without one.
+	if not out.hasIndex("path") then return err("an endpoint names no path")
+	// The one method declared.fetch sends. An endpoint naming another would be sent as a GET
+	// whatever it said, so the word is refused here rather than read and quietly ignored.
+	if out.hasIndex("method") then
+		if str(out.method).upper != "GET" then
+			return err("an endpoint's method is GET, and this one is " + out.method)
+		end if
+	end if
 	if out.hasIndex("params") then
 		params = flatten(out.params, "params")
 		if params isa error then return params
-		out.params = mergeParams(params)
+		checked = checkedParams(params)
+		if checked isa error then return checked
+		out.params = mergeParams(checked)
+	end if
+	if out.hasIndex("redact") then
+		out.redact = asList(out.redact)
+		for name in out.redact
+			if not (name isa string) then
+				return err("an endpoint's redact names parameters, and one is not text")
+			end if
+		end for
+	end if
+	if out.hasIndex("reply") then
+		out.reply = replyOf(out.reply)
+		if out.reply isa error then return out.reply
 	end if
 	if out.hasIndex("provides") then
 		provides = flatten(out.provides, "provides")
 		if provides isa error then return provides
 		out.provides = asList(provides)
-		for entry in out.provides
-			if entry isa map and entry.hasIndex("fact") then entry.fact = asList(entry.fact)
+		for i in out.provides.indexes
+			// Its clauses and its fact as a list first, then the promise the entry makes against
+			// the request it fills and the reply it reads: what an endpoint says it answers has to
+			// be something its reply can write.
+			entry = checkedProvide(out.provides[i], i)
+			if entry isa error then return entry
+			problem = answerable(out, i)
+			if problem != null then return problem
 		end for
 	end if
-	if out.hasIndex("redact") then out.redact = asList(out.redact)
-	if out.hasIndex("reply") then
-		out.reply = replyOf(out.reply)
-		if out.reply isa error then return out.reply
-	end if
 	return out
+end function
+
+
+checkedParams = function(entries)
+	"Every parameter's clauses, its name and its type, or the reason one of them is not a parameter."
+	for i in entries.indexes
+		entry = entries[i]
+		where = "an endpoint's params[" + i + "]"
+		stray = unknown(entry, "param", where)
+		if stray != null then return stray
+		if not entry.hasIndex("name") then return err(where + " names no name")
+		if not entry.hasIndex("type") then return err(where + " names no type")
+		if paramTypes.indexOf(entry.type) == null then
+			return err(where + " names the type " + entry.type + ", and a type is " +
+				paramTypesText)
+		end if
+		if entry.hasIndex("values") then entry.values = asList(entry.values)
+	end for
+	return entries
+end function
+
+
+checkedProvide = function(entry, at)
+	"One provides entry's clauses and its fact as a list, or the reason it is not an entry."
+	where = "an endpoint's provides[" + at + "]"
+	stray = unknown(entry, "provides", where)
+	if stray != null then return stray
+	if not entry.hasIndex("fact") then return err(where + " declares no fact")
+	entry.fact = asList(entry.fact)
+	if entry.fact.len < 3 then
+		return err(where + " declares " + entry.fact.len + " parts of a fact, and a fact is three")
+	end if
+	if entry.hasIndex("from") then
+		if not (entry.from isa map) then return err(where + "'s from fills fields from predicates")
+		for field in entry.from.indexes
+			entry.from[field] = asList(entry.from[field])
+		end for
+	end if
+	return null
+end function
+
+
+named = function(endpoint, field)
+	"Whether the endpoint takes this parameter, compared without underscores, dashes or case, as the request layer compares names."
+	if not endpoint.hasIndex("params") then return false
+	wanted = str(field).replace("_", "").replace("-", "").lower
+	for spec in endpoint.params
+		if not (spec isa map) or not spec.hasIndex("name") then continue
+		if str(spec.name).replace("_", "").replace("-", "").lower == wanted then return true
+	end for
+	return false
+end function
+
+
+writtenFacts = function(reply)
+	"What a reply writes: the predicates of its fact lines and its once, and whether a table writes has-<anything>."
+	known = []
+	anyHas = false
+	for key in ["facts", "once"]
+		if not reply.hasIndex(key) then continue
+		if not (reply[key] isa list) then continue
+		for line in reply[key]
+			if line isa list and line.len > 0 then known.push line[0]
+		end for
+	end for
+	// A table reads every variable it carries, or the ones the request names, so a series reply
+	// writes has-<a variable> for any variable a caller asks about.
+	if reply.hasIndex("series") and reply.series.len > 0 then anyHas = true
+	return {"known": known, "anyHas": anyHas}
+end function
+
+
+answerable = function(endpoint, at)
+	"One provides entry against its request and its reply: the fields it fills are parameters, and the fact is one the reply writes."
+	entry = endpoint.provides[at]
+	where = "an endpoint's provides[" + at + "]"
+	if entry.hasIndex("from") then
+		for field in entry.from.indexes
+			if not named(endpoint, field) then
+				return err(where + " fills " + field + " from a fact, and no parameter is " + field)
+			end if
+		end for
+	end if
+	// An endpoint that declares no reply has nothing to check the fact against; what a reading makes
+	// of it is declared.read's business, and a map that declares no reply is a map that answers
+	// nothing.
+	if not endpoint.hasIndex("reply") then return null
+	predicate = str(entry.fact[0])
+	written = writtenFacts(endpoint.reply)
+	if written.known.indexOf(predicate) != null then return null
+	if written.anyHas and predicate[:4] == "has-" then return null
+	return err(where + " declares " + predicate + ", and the reply writes no such fact")
 end function
 
 resolve = function(decl)
 	"The declaration declared.ms reads, or the reason the document is not one."
 	if not (decl isa map) then return err("a declaration is a map")
-	stray = unknownKeys(decl, keys.declaration, "a declaration")
+	stray = unknown(decl, "declaration", "a declaration")
 	if stray != null then return stray
 	state.groups = {}
 	if decl.hasIndex("groups") then
@@ -447,7 +733,7 @@ resolve = function(decl)
 	end if
 	// Each group's keys once, rather than on every reference to it.
 	for name in state.groups.indexes
-		stray = unknownKeys(state.groups[name], keys.group, "the group " + name)
+		stray = unknown(state.groups[name], "group", "the group " + name)
 		if stray != null then return stray
 	end for
 	same = cycles()
@@ -535,4 +821,22 @@ end function
 text = function(decl)
 	"A declaration as a document: what read() takes, with every value spelled so it stays itself."
 	return write(decl) + newline
+end function
+
+
+describe = function()
+	"The schema as Markdown, one row per level: its clauses in backticks, a list part marked *."
+	lines = ["| level | what it is | may hold |", "| --- | --- | --- |"]
+	for level in keys.indexes
+		clauses = []
+		held = []
+		if lists.hasIndex(level) then held = lists[level]
+		for name in keys[level]
+			clause = "`" + name + "`"
+			if held.indexOf(name) != null then clause = clause + " *"
+			clauses.push clause
+		end for
+		lines.push "| `" + level + "` | " + what[level] + " | " + clauses.join(", ") + " |"
+	end for
+	return lines.join(newline)
 end function

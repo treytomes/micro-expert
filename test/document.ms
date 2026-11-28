@@ -123,7 +123,12 @@ run = function(document, geocode, openmeteo, ipwhois, h)
 
 	// The five provides entries the loop writes, from five argument-bearing references.
 	provides = document.resolve({"groups": groups, "endpoints": {"forecast": {
-		"path": "/v1/forecast", "provides": [
+		"path": "/v1/forecast",
+		// The forecast's own coordinates: each entry fills its request from them, and a `from`
+		// field that is no parameter is refused.
+		"params": [{"name": "latitude", "type": "coordinates"},
+			{"name": "longitude", "type": "coordinates"}],
+		"provides": [
 			"@hourlyProvides(temperature_2m, has-temperature-2m)",
 			"@hourlyProvides(relative_humidity_2m, has-relative-humidity-2m)",
 			"@hourlyProvides(precipitation, has-precipitation)",
@@ -161,9 +166,11 @@ run = function(document, geocode, openmeteo, ipwhois, h)
 			clock.endpoints.clock.reply, openmeteo.endpoints.clock.reply)
 	end if
 
-	// Said once about the place, after the endpoint was made.
+	// Said once about the place, after the endpoint was made. The reply still declares series -
+	// the weather family's tables - because a reply that declares neither facts nor series is
+	// refused, so `once` rides beside one of them.
 	once = document.resolve({"groups": groups, "endpoints": {"forecast": {
-		"path": "/v1/forecast", "reply": {"once": [
+		"path": "/v1/forecast", "reply": {"series": [], "once": [
 			["has-timezone", "?place", "$.timezone"],
 			["has-utc-offset", "?place", "$.utc_offset_seconds as number"]]}}}})
 	h.check("forecast.reply.once resolves", once isa map)
@@ -230,6 +237,111 @@ run = function(document, geocode, openmeteo, ipwhois, h)
 			"a: a group with arguments cannot use another group: days")
 	h.check("refuses a key the level does not have",
 		reason(document, "endpoints: {a: {path: /x; methd: GET}}") == "a: an endpoint has no methd")
+
+	// ── The schema below an endpoint ────────────────────────────────────────
+	// A clause outside its level is a misspelt clause at every level the schema names, not only at
+	// the three the reader checked before: a reply, its parts, and the entries of a list part.
+	h.check("refuses a clause a reply does not have",
+		reason(document, "endpoints: {a: {path: /x; reply: {requrie: {city}}}}") ==
+			"a: a reply has no requrie")
+	h.check("refuses a clause a subject does not have",
+		reason(document, "endpoints: {a: {path: /x; reply: {subject: {frm: {city}}}}") ==
+			"a: a reply's subject has no frm")
+	h.check("refuses a subject with nothing to identify it by",
+		reason(document, "endpoints: {a: {path: /x; reply: {subject: {name: p}}}}") ==
+			"a: a reply's subject names nothing to identify it by")
+	h.check("refuses a subject that says kind and join",
+		reason(document, "endpoints: {a: {path: /x; reply: {subject: {name: p; kind: place; " +
+			"from: {a}; join: /}}}}") == "a: a reply's subject says kind or join, and not both")
+	h.check("refuses a refusal that says when and not is",
+		reason(document, "endpoints: {a: {path: /x; reply: {refuse: {when: error}}}}") ==
+			"a: a reply's refuse says when and is, or present")
+	h.check("refuses a series with no path",
+		reason(document, "endpoints: {a: {path: /x; reply: {series: {kind: hour}}}}") ==
+			"a: a reply's series[0] names no path")
+	h.check("refuses a series kind no table is",
+		reason(document, "endpoints: {a: {path: /x; reply: {series: {path: $.h; kind: munth}}}}") ==
+			"a: a reply's series[0]'s kind is instant, hour, minutely, day, week or month, " +
+			"and this one is munth")
+	h.check("refuses a parameter with no type",
+		reason(document, "endpoints: {a: {path: /x; params: {{name: q; typ: text}}}}") ==
+			"a: an endpoint's params[0] has no typ")
+	h.check("refuses a parameter type no parameter is",
+		reason(document, "endpoints: {a: {path: /x; params: {{name: q; type: munber}}}}") ==
+			"a: an endpoint's params[0] names the type munber, and a type is text, int, number, " +
+			"enum, bool, coordinates, csv, date or datetime")
+	h.check("refuses a provides entry with no fact",
+		reason(document, "endpoints: {a: {path: /x; provides: {about: ?place}}}") ==
+			"a: an endpoint's provides[0] declares no fact")
+	h.check("refuses a fact of fewer than three parts",
+		reason(document, "endpoints: {a: {path: /x; provides: {{fact: {has-x; ?place}}}}}") ==
+			"a: an endpoint's provides[0] declares 2 parts of a fact, and a fact is three")
+	h.check("refuses a fact line of two parts",
+		reason(document, "endpoints: {a: {path: /x; reply: {facts: {{has-x; ?place}}}}}") ==
+			"a: a fact line is three parts or four, and this one is 2")
+	h.check("refuses an annotation it does not have",
+		reason(document, "endpoints: {a: {path: /x; reply: {facts: " +
+			"{{has-x; ?place; $.x; {at: $.t; confidance: 50}}}}}}") ==
+			"a: a fact line's annotations has no confidance")
+	h.check("refuses a method the reader does not send",
+		reason(document, "endpoints: {a: {path: /x; method: POST}}") ==
+			"a: an endpoint's method is GET, and this one is POST")
+	h.check("refuses an endpoint with no path",
+		reason(document, "endpoints: {a: {method: GET}}") == "a: an endpoint names no path")
+
+	// Two clauses a document had and the reader read, without a schema to say so: an endpoint's own
+	// key variable, and a series whose variables are written as the one variable it is.
+	keyed = document.resolve(document.read("endpoints: {a: {path: /x; keyEnv: X_KEY}}"))
+	h.check("an endpoint may name the variable its key lives in",
+		keyed isa map and keyed.endpoints.a.keyEnv == "X_KEY")
+	variables = document.resolve(document.read("endpoints: {a: {path: /x; reply: {series: " +
+		"{path: $.hourly; kind: hour; variables: temperature_2m}}}}") )
+	h.check("a series' one variable is read as a list of one",
+		variables isa map and variables.endpoints.a.reply.series[0].variables == ["temperature_2m"])
+
+	// ── What the schema cannot say: whether a declaration means anything ─────
+	// A reply that declares neither facts nor series maps nothing, however well its clauses are
+	// spelled, and an empty list is still a declaration - which is how a reply that says only
+	// `once` is written beside the tables it belongs to.
+	h.check("refuses a reply that declares nothing to write",
+		reason(document, "endpoints: {a: {path: /x; reply: {refuse: {present: error}}}}") ==
+			"a: a reply declares facts or series, and this one declares neither")
+	h.check("a reply that declares an empty series is a reply",
+		reason(document, "endpoints: {a: {path: /x; reply: {series: {}}}}") == "")
+
+	// A provides entry is a promise the reply has to keep: the fact's predicate is one the reply
+	// writes, and every field it fills from a held fact is a parameter the request takes.
+	h.check("refuses a provides fact the reply does not write",
+		reason(document, "endpoints: {a: {path: /x; reply: {facts: {{has-x; ?p; $.x}}}; " +
+			"provides: {{fact: {has-y; ?p; ?v}}}}}") ==
+			"a: an endpoint's provides[0] declares has-y, and the reply writes no such fact")
+	h.check("a provides fact the reply writes is fine",
+		reason(document, "endpoints: {a: {path: /x; reply: {facts: {{has-x; ?p; $.x}}}; " +
+			"provides: {{fact: {has-x; ?p; ?v}}}}}") == "")
+	h.check("a table reply writes has-<any variable>",
+		reason(document, "endpoints: {a: {path: /x; reply: {series: {path: $.h; kind: hour}}; " +
+			"provides: {{fact: {has-humidity; ?p; ?v}}}}}") == "")
+	h.check("refuses a from field that is no parameter",
+		reason(document, "endpoints: {a: {path: /x; params: {{name: q; type: text}}; " +
+			"reply: {facts: {{has-x; ?p; $.x}}}; " +
+			"provides: {{fact: {has-x; ?p; ?v}; from: {city: has-city}}}}}") ==
+			"a: an endpoint's provides[0] fills city from a fact, and no parameter is city")
+	h.check("a from field the request takes is fine",
+		reason(document, "endpoints: {a: {path: /x; params: {{name: q; type: text}}; " +
+			"reply: {facts: {{has-x; ?p; $.x}}}; " +
+			"provides: {{fact: {has-x; ?p; ?v}; from: {q: has-name}}}}}") == "")
+
+	// ── The page that shows the schema ─────────────────────────────────────
+	// The reader prints its tables, and docs/provider-schema.md is that print: a clause added here
+	// and not there, or the other way round, is a page that lies about what a document may hold.
+	schemaPage = file.loadRaw("docs/provider-schema.md").utf8
+	rows = document.describe().split(char(10))
+	missing = ""
+	for row in rows
+		if schemaPage.indexOf(row) == null and missing == "" then missing = row
+	end for
+	if missing != "" then print "    the page is missing: " + missing
+	h.check("every row of the schema is the page's", missing == "")
 
 	// ── Writing a document no shortcut would carry ──────────────────────────
 	// Every character a reader would otherwise reinterpret: the colon, the semicolon, the
