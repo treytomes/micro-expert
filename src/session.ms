@@ -1092,7 +1092,51 @@ addFact = function(session, triple)
 	session.facts.push(triple)
 	noteChange(session, {"kind": "add", "added": triple})
 	repl.say(session, "added", "  added " + triple.text)
+	sayArrival(session, triple)
 	return true
+end function
+
+// ── What a fact that just arrived disagrees with ────────────────────────────
+// /conflicts answers the question when it is asked, and an answer's line names the readings it
+// passed over. Neither is where a person is when the second reading lands, so the arrival says it
+// too: a fact that answers a question the session already answers differently, and a reading that
+// arrives below the one that answers - which would otherwise sit in the session and never be used,
+// since only the most certain reading of a claim answers.
+//
+// The tests are the report's own - contradicts for the disagreement, sameClaimAt for the reading
+// that will not answer - so the prompt cannot call one pair a disagreement and /conflicts another.
+// A service's answer comes through here too, since its facts are added the way a typed one is.
+
+sayArrival = function(session, triple)
+	"Says what a fact that has just been added answers differently, or that the surer reading of its claim already answers and leaves this one unused."
+	surer = null
+	others = []
+	for held in session.facts
+		if held.text == triple.text then continue
+		// One consequence per held fact, so the pass is one: the same claim at another certainty
+		// is no disagreement but a silence - only the surer reading answers - and a different
+		// object of one question, at one moment, is the disagreement itself.
+		if session.triples.sameClaimAt(held, triple) then
+			if held.confidence > triple.confidence then
+				if surer == null then
+					surer = held
+				else if held.confidence > surer.confidence then
+					surer = held
+				end if
+			end if
+			continue
+		end if
+		if session.triples.contradicts(held, triple) then others.push(held)
+	end for
+	if surer != null then
+		repl.say(session, "note", "  " + triple.text + " does not answer: " + surer.text +
+			" is the surer reading of it")
+		return
+	end if
+	for other in others
+		repl.say(session, "warning", "  " + triple.text +
+			" answers that question another way: the session holds " + other.text)
+	end for
 end function
 
 // A unique(...) field takes one value, so a second one is a correction rather than a second

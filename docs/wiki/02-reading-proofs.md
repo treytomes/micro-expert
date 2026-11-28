@@ -205,6 +205,11 @@ would rather not answer from; the other keeps answering, and `/undo` puts it bac
 says where one answer's number came from, this says when two lines are one claim at two numbers - a
 thing to see before trusting either.
 
+The report is something you ask for, and the arrival says it too: a reading that answers a question
+the session already answers differently says so as it is added, and a reading that lands below the
+one already answering says it will not answer. Without that second line the reading looks accepted
+and is simply never used, since only the most certain reading of a claim answers.
+
 With nothing held twice it says so and stops:
 
 ```text

@@ -946,6 +946,30 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 	h.check("the prompt names the other answer under the answer",
 		printed(contradicted.answers.lines, "  also held: " + labCold.text))
 
+	// ── A disagreement said when it arrives ─────────────────────────────────
+	// /conflicts answers when it is asked, and an answer names the readings it passed over.
+	// Neither is where a person is when the second reading lands, so the arrival says it too -
+	// and says it for a reading that will never be used, since only the most certain reading of a
+	// claim answers. A service's facts are added the way a typed one is, so this is the same path
+	// a contradicting reply takes.
+
+	arrived = startSession([labWarm], [], [labCold.text])
+	h.check("a reading that contradicts one the session holds says so when it arrives",
+		printed(arrived.answers.lines, "  " + labCold.text +
+			" answers that question another way: the session holds " + labWarm.text))
+	h.check("and both readings are still held", arrived.session.facts.len == 2)
+	h.check("two typed facts of one moment arrive quietly",
+		not holds(startSession([], [], ["is-parent-of(henry, oliver) @ 2026-11-25",
+			"is-parent-of(henry, clara) @ 2026-11-25"]).answers.lines, "another way"))
+	below = startSession([t.SpoTriple.parse("is-parent-of(bill, tim) ~ 90%")], [],
+		["is-parent-of(bill, tim) ~ 40%"])
+	h.check("a reading below the one that answers says it will not answer",
+		printed(below.answers.lines, "  is-parent-of(bill, tim) ~ 40% does not answer: " +
+			"is-parent-of(bill, tim) ~ 90% is the surer reading of it"))
+	h.check("and a reading above the one held arrives quietly",
+		not holds(startSession([t.SpoTriple.parse("is-parent-of(bill, tim) ~ 40%")], [],
+			["is-parent-of(bill, tim) ~ 90%"]).answers.lines, "does not answer"))
+
 	// ── What a claim held at several certainties counts as ──────────────────
 	// Every reading stays held - /facts lists both, /conflicts reports the pair, the answer's line
 	// names the other one - but a claim answers only at its most certain reading, so neither the

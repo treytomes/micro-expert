@@ -1121,6 +1121,29 @@ run = function(providers, declared, apiClient, triples, uid, ipwhois, geocode, o
 	h.check("so a reading fetched again is no stale reading to own up to",
 		not holds(dueAsked.answers.lines, "from an earlier reading"))
 
+	// A reply that comes back with another number is the disagreement itself, and it is said as
+	// it lands rather than left for /conflicts: the service was asked because the reading the
+	// session held was yesterday's, and what it answered does not agree with it. The provider
+	// cases hold no schema, so the two lines stand beside each other instead of the newer one
+	// correcting the older, which is the pair the report's second section names.
+	disagreeReply = [{"osm_type": "relation", "osm_id": 12346, "lat": "31.0000",
+		"lon": "-97.3400", "name": "Fort Worth", "class": "place", "type": "city",
+		"place_rank": 16, "importance": 0.7, "place_id": 1,
+		"address": {"city": "Fort Worth", "country": "United States", "country_code": "us"}}]
+	disagreeStub = stubFor(disagreeReply)
+	disagreePlace = uid.of("place", ["Fort Worth disagreed"])
+	disagreeLat = triples.SpoTriple.make(disagreePlace, "has-latitude", 32.7555)
+	disagreeLat.source = "geocode.maps.co/search"
+	disagreeLat.fetched = "2026-11-20"
+	disagreed = startSession(providers.registry(disagreeStub, declared, uid, [geoDecl]),
+		["has-latitude(" + disagreePlace + ", ?lat)", "quit"],
+		[triples.SpoTriple.make(disagreePlace, "has-city", "Fort Worth"), disagreeLat])
+	h.check("a service's answer that contradicts a reading the session holds says so when it arrives",
+		disagreeStub.calls == 1 and holds(disagreed.answers.lines,
+			"answers that question another way: the session holds " + disagreeLat.text))
+	h.check("and says it once, however many readings the reply carried",
+		countOf(disagreed.answers.lines, "another way") == 1)
+
 	// A reading fetched today is today's already, and a typed fact was never a service's to
 	// fetch: neither asks anything.
 	todayStub = stubFor(newerReply)
