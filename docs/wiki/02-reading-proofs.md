@@ -192,9 +192,9 @@ and the question is printed with its object left open, each answer under it in t
 tries them. An answer that stands on one of those readings names the other under it, as
 `also held: has-temperature(lab, 21.5) @ 2026-11-25`.
 
-The comparison is the one `claimFor` makes when a service answers again - same subject, predicate,
-object and moment - with the certainty left out. `sameClaim` counts the certainty, which is why a
-re-answer at another certainty stands beside the earlier line instead of taking its place. The day
+The comparison is the one `claimFor` makes when a service answers again: same subject, predicate,
+object, moment and certainty, which is what `sameClaim` compares. So a re-answer at another
+certainty is another fact and stands beside the earlier line instead of taking its place. The day
 a reading was answered on is not part of the claim, so the same reading from the same service on
 two days is one fact and the earlier line goes; the moment in `@` is part of it, so two hours of one
 variable are two claims and no disagreement.
