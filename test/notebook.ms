@@ -129,6 +129,23 @@ run = function(notebook, engine, sessionModule, triples, rules, cli, options, h)
 		not (floored isa error) and floored.minConfidence == 50)
 	h.check("and a run that named no floor has none",
 		not (first isa error) and first.minConfidence == 0)
+	// The floor a run names is the one a served answer obeys: built through engine.build from
+	// real arguments, so the flag, the session's field and the answer path are one thing here
+	// rather than three asked apart.
+	floorSession = engine.build(triples, rules.Rule,
+		parsed(["--domain", "data", "--min-confidence", "50"]), null)
+	h.check("a run given --min-confidence builds the domain's session", not (floorSession isa error))
+	if not (floorSession isa error) then
+		guessed = transcript(floorSession, [["has-gender(zed, male) ~ 40%"], ["has-gender(zed, ?g)"]])
+		guessedCells = cellsOf(guessed)
+		lines = []
+		if guessedCells.len == 2 then lines = textOf(guessedCells[1])
+		h.check("a 40% answer from that run says in words that it is a guess",
+			guessedCells.len == 2 and holds(lines, "has-gender(zed, male) ~ 40%") and
+				holds(lines, "answered at 40%, below the 50% floor") and
+				lines.indexOf("  has-gender(zed, male) ~ 40%") <
+					lines.indexOf("  answered at 40%, below the 50% floor"))
+	end if
 
 	// ── The services are a cell's choice ────────────────────────────────────
 	// /online is what attaches the registry: a notebook asks nothing until a cell runs it, and a

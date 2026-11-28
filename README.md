@@ -468,6 +468,7 @@ being restarted, and a cell that says `on` can be run twice.
 | `/facts` | List the facts the session holds |
 | `/rules` | List the rules the session holds |
 | `/mermaid [FILE]` | Draw the facts as a Mermaid flowchart, or write the diagram and its picture to a file |
+| `/why <line>` | Name the reading that set an answer's confidence: the weakest one its body stood on |
 | `/depth` | Say how deep the search goes |
 | `/verbose [ON|OFF]` | Show the proof tree before each answer, or stop showing it; a line naming neither switches it: the same switch as `--verbose` |
 | `/nlp [ON|OFF]` | Say answers as sentences, or as the facts they are; a line naming neither switches it: the same switch as `--nlp` |

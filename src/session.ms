@@ -132,6 +132,7 @@ commandTable = function()
 			"parameters": [{"name": "file", "optional": 1}], "run": @mermaidCommand},
 		{"name": "/forward", "note": "print what follows from the facts, or for one predicate",
 			"parameters": [{"name": "predicate", "optional": 1}], "run": @forwardCommand},
+		{"name": "/why", "note": "name the weakest reading behind an answer", "run": @whyCommand},
 		{"name": "/verbose", "note": "show the proof tree before each answer, or stop showing it",
 			"parameters": [{"name": "on|off", "optional": 1}], "run": @verboseCommand},
 		{"name": "/nlp", "note": "say answers as sentences, or as the facts they are",
@@ -518,6 +519,79 @@ forwardRulesFit = function(session)
 	return true
 end function
 
+// ── Why an answer is as sure as it is ───────────────────────────────────────
+// An answer a rule concludes carries the weakest confidence among the readings its body stood
+// on, so that one reading is where the number came from: /why names it rather than leaving a
+// reader to compare the readings the proof already lists. A fact the session holds is its own
+// story - its confidence is the reading's - so there is nothing extra to say about it.
+//
+// The argument is the rest of the line rather than a declared parameter, since a fact is one
+// word's worth of punctuation and three words' worth of text: is-grandparent-of(bill, ?g).
+
+whyCommand = function(session, command, argument)
+	"Names the readings an answer stands on and the weakest of them, which is the one that set its confidence."
+	line = session.triples.trimSpace(argument)
+	if line == "" then
+		repl.say(session, "warning", "  /why needs a question, as /why is-uncle-of(bill, ?who)")
+		return false
+	end if
+	triple = session.triples.SpoTriple.parse(line)
+	if triple isa error then
+		repl.say(session, "warning", "  " + triple.message)
+		return false
+	end if
+	if refuseConstraint(session, triple) then return false
+	// The line asks rather than stores, so it carries what a question may and no more: a '~' or a
+	// '#' would be a claim the line does not make, and answering as though it had would explain
+	// the wrong thing.
+	if session.triples.indexOfAnnotation(line) != null and not questionAnnotations(triple) then
+		repl.say(session, "warning", "  refused: " + line +
+			": /why takes a question, and a question takes only an '@'")
+		return false
+	end if
+	question = {"goal": triple}
+	proofs = answersFor(session, question, session.facts)
+	if proofs.len == 0 then
+		repl.say(session, "missing", "  nothing answers " + line)
+		return false
+	end if
+	for proof in proofs
+		weakest = weakestReadings(session, proof)
+		for answer in groundedFacts(session, question, proof)
+			repl.say(session, "answer", "  " + session.triples.speak(answer, session.nlp))
+			// A certain answer inherited nothing less, and a fact the session holds is the reading
+			// itself, which its own line already names.
+			if weakest.len == 0 or answer.confidence >= 100 then continue
+			if weakest.len == 1 and weakest[0].text == answer.text then continue
+			named = []
+			for reading in weakest
+				named.push(session.triples.speak(reading, session.nlp))
+			end for
+			repl.say(session, "note", "  weakest: " + named.join(", "))
+		end for
+	end for
+	return false
+end function
+
+weakestReadings = function(session, proof)
+	"The readings behind a proof that carry its own confidence, one line each: the ones the answer inherited it from."
+	readings = readsFrom(session, proof)
+	if readings.len == 0 then return []
+	floor = 100
+	for reading in readings
+		if reading.confidence < floor then floor = reading.confidence
+	end for
+	found = []
+	seen = {}
+	for reading in readings
+		if reading.confidence != floor then continue
+		if seen.hasIndex(reading.text) then continue
+		seen[reading.text] = 1
+		found.push(reading)
+	end for
+	return found
+end function
+
 // ── The components ───────────────────────────────────────────────────────────
 // The three data files the session is made of, described the way the repl library builds its save and
 // load commands from: what each is called, one of them for the messages, and the two calls that
@@ -758,7 +832,7 @@ handleLine = function(session, line)
 	if readsNotStores and session.triples.indexOfAnnotation(line) != null then
 		askedWhen = session.triples.hasUnknowns(triple) and
 			not session.triples.isConstraint(triple.predicate) and triple.at != null and
-			triple.confidence == 100 and triple.source == null
+			questionAnnotations(triple)
 		if not askedWhen then
 			repl.say(session, "warning", "  refused: " + session.triples.trimSpace(line) +
 				": a question takes only an '@', and a constraint takes none")
@@ -782,6 +856,13 @@ handleLine = function(session, line)
 	else
 		addFact(session, triple)
 	end if
+end function
+
+questionAnnotations = function(triple)
+	"Says whether a line asking a question carries annotations a question may: its moment in '@', and nothing a stored fact says about itself."
+	// '~' and '#' are a stored fact's own, and a line that asks answers for no claim of its own, so
+	// one carrying either is refused rather than answered with the annotation dropped.
+	return triple.confidence == 100 and triple.source == null
 end function
 
 spanOfLine = function(session, line)

@@ -533,11 +533,11 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 			printed(commandLines, "  /save-schema [FILE]  write the schema to its file, or to one named"))
 
 	// The block as the program itself prints it, pinned line for line: the first line is the
-	// greeting the session gives before the loop, the fifteen after it are /help. The labels are
+	// greeting the session gives before the loop, the eighteen after it are /help. The labels are
 	// the library's and the notes are this host's, so this is where the two meet - a change to
 	// either shows up here, rather than only in a run someone happens to be watching.
 	pinned = startSession([], [], ["/help", "q"])
-	h.check("the program's greeting and /help block are exactly these eighteen lines",
+	h.check("the program's greeting and /help block are exactly these nineteen lines",
 		pinned.answers.lines == [
 		"Type a fact, a question or a rule as 'head => conditions', or a value to see how it reads. /help lists the commands; /exit leaves.",
 		"  /exit  leave the session",
@@ -548,6 +548,7 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 		"  /rules  list the rules",
 		"  /mermaid [FILE]  draw the facts as Mermaid, or write them to a file",
 		"  /forward [PREDICATE]  print what follows from the facts, or for one predicate",
+		"  /why  name the weakest reading behind an answer",
 		"  /verbose [ON|OFF]  show the proof tree before each answer, or stop showing it",
 		"  /nlp [ON|OFF]  say answers as sentences, or as the facts they are",
 		"  /save-facts [FILE]  write the facts to their file, or to one named",
@@ -777,6 +778,54 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 	h.check("a rule the chain cannot run is named",
 		printed(negated.answers.lines, "  nothing follows for is-only-child-of") and
 			holds(negated.answers.lines, "backward chaining still answers is-only-child-of"))
+
+	// ── Why an answer is as sure as it is ────────────────────────────────────
+	// The confidence an answer carries is the weakest of the readings its body stood on, so
+	// /why names that reading instead of leaving a reader to compare the numbers the proof
+	// lists - and for a fact the session holds there is nothing behind it but itself.
+
+	grand = t.parseRule("is-grandparent-of(?x, ?y) => is-parent-of(?x, ?p), is-parent-of(?p, ?y)")
+	grandRule = rules.Rule.make(grand.head, grand.body)
+	ancestry = [t.SpoTriple.parse("is-parent-of(bill, tim) ~ 40%"),
+		t.SpoTriple.parse("is-parent-of(tim, anna) ~ 90%")]
+	explained = startSession(ancestry, [grandRule], ["/why is-grandparent-of(bill, ?g)"])
+	h.check("/why names the reading that set the answer's confidence",
+		printed(explained.answers.lines, "  is-grandparent-of(bill, anna) ~ 40%") and
+			printed(explained.answers.lines, "  weakest: is-parent-of(bill, tim) ~ 40%") and
+			explained.answers.lines.indexOf("  is-grandparent-of(bill, anna) ~ 40%") <
+				explained.answers.lines.indexOf("  weakest: is-parent-of(bill, tim) ~ 40%"))
+	h.check("and does not name the surer reading beside it",
+		not holds(explained.answers.lines, "weakest: is-parent-of(tim, anna)"))
+	heldFact = startSession(ancestry, [grandRule], ["/why is-parent-of(bill, ?p)"])
+	h.check("/why of a fact the session holds says the answer and no weakest reading",
+		printed(heldFact.answers.lines, "  is-parent-of(bill, tim) ~ 40%") and
+			not holds(heldFact.answers.lines, "weakest:"))
+	h.check("/why with nothing to explain says so",
+		printed(startSession(ancestry, [], ["/why is-parent-of(zed, ?p)"]).answers.lines,
+			"  nothing answers is-parent-of(zed, ?p)"))
+	h.check("/why needs a question",
+		printed(startSession([], [], ["/why"]).answers.lines,
+			"  /why needs a question, as /why is-uncle-of(bill, ?who)"))
+	// The line asks rather than stores, so it carries what a question may and no more: a '~' or a
+	// '#' is a claim the line does not make, and it is refused here the way the prompt refuses it.
+	confident = startSession(ancestry, [grandRule], ["/why is-grandparent-of(bill, ?g) ~ 40%"])
+	h.check("/why refuses a line carrying a confidence",
+		printed(confident.answers.lines,
+			"  refused: is-grandparent-of(bill, ?g) ~ 40%: /why takes a question, and a question " +
+				"takes only an '@'"))
+	sourced = startSession(ancestry, [grandRule],
+		["/why is-grandparent-of(bill, ?g) # open-meteo/forecast 2026-11-22"])
+	h.check("/why refuses a line carrying a source",
+		printed(sourced.answers.lines,
+			"  refused: is-grandparent-of(bill, ?g) # open-meteo/forecast 2026-11-22: /why takes a " +
+				"question, and a question takes only an '@'"))
+	// The moment a question names is its own, so a '@' is taken rather than refused.
+	momentary = [t.SpoTriple.parse("is-parent-of(bill, tim) @ 2026-11-22 ~ 40%"),
+		t.SpoTriple.parse("is-parent-of(tim, anna) @ 2026-11-22 ~ 90%")]
+	h.check("/why takes the moment the question names",
+		printed(startSession(momentary, [grandRule],
+			["/why is-grandparent-of(bill, ?g) @ 2026-11-22"]).answers.lines,
+			"  weakest: is-parent-of(bill, tim) @ 2026-11-22 ~ 40%"))
 
 	// ── Taking a fact back ───────────────────────────────────────────────────
 
