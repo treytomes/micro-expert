@@ -1,7 +1,7 @@
 // Cases for the session at the prompt: a rule line read back as a rule, and a session driven by
 // script, through the prompt library it is handed.
 
-run = function(t, rules, host, h, schema, knowledge, library)
+run = function(t, rules, host, h, schema, knowledge, library, rete)
 	"Checks rule-line parsing, a session's transcript, and saving its components."
 	spo = function(s, p, o)
 		return t.SpoTriple.make(s, p, o)
@@ -70,11 +70,14 @@ run = function(t, rules, host, h, schema, knowledge, library)
 	// A session over a script of typed lines, recording what it printed and asked.
 	startSession = function(facts, ruleList, script, style=null, verbose=0, types=null, paths=null, nlp=0)
 		if paths == null then paths = {}
-		answers = {"lines": [], "asked": [], "whys": [], "at": 0}
+		answers = {"lines": [], "asked": [], "whys": [], "kinds": [], "facts": [], "at": 0}
 		reader = function(question)
 			answers.asked.push(question)
-			// The reason a value is wanted is the session's, set while the question waits.
+			// The reason a value is wanted is the session's, set while the question waits - and so is
+			// what kind of question it is, with the fact an offer to add one is about.
 			answers.whys.push(answers.session.askWhy)
+			answers.kinds.push(answers.session.askKind)
+			answers.facts.push(answers.session.askFact)
 			if answers.at >= script.len then return null
 			answers.at = answers.at + 1
 			return script[answers.at - 1]
@@ -84,7 +87,7 @@ run = function(t, rules, host, h, schema, knowledge, library)
 		end function
 		session = {"triples": t, "Rule": rules.Rule, "facts": facts, "rules": ruleList,
 			"depth": 8, "verbose": verbose, "nlp": nlp, "style": style, "schema": schema, "types": types,
-			"paths": paths, "knowledge": knowledge,
+			"paths": paths, "knowledge": knowledge, "rete": rete,
 			"io": {"read": @reader, "say": @writer}}
 		answers.session = session
 		host.run(session)
@@ -374,6 +377,10 @@ run = function(t, rules, host, h, schema, knowledge, library)
 	h.check("yes adds it and the rules reach the answer from those facts",
 		printed(uncleLines, "  added has-gender(alfonso, male)") and
 			uncleLines[uncleLines.len - 1] == "  alfonso is uncle of susan")
+	h.check("the offer says it is a confirmation, and which fact it would add",
+		uncle.answers.kinds[3] == "confirm" and
+			uncle.answers.facts[3] == "has-gender(alfonso, male)")
+	h.check("a prompt for a value is not a confirmation", uncle.answers.kinds[1] == null)
 	h.check("the query's own fact was never asserted", uncle.session.facts.len == 5)
 
 	// Declining the offer leaves the knowledge base as it was.
@@ -526,11 +533,11 @@ run = function(t, rules, host, h, schema, knowledge, library)
 			printed(commandLines, "  /save-schema [FILE]  write the schema to its file, or to one named"))
 
 	// The block as the program itself prints it, pinned line for line: the first line is the
-	// greeting the session gives before the loop, the fourteen after it are /help. The labels are
+	// greeting the session gives before the loop, the fifteen after it are /help. The labels are
 	// the library's and the notes are this host's, so this is where the two meet - a change to
 	// either shows up here, rather than only in a run someone happens to be watching.
 	pinned = startSession([], [], ["/help", "q"])
-	h.check("the program's greeting and /help block are exactly these seventeen lines",
+	h.check("the program's greeting and /help block are exactly these eighteen lines",
 		pinned.answers.lines == [
 		"Type a fact, a question or a rule as 'head => conditions', or a value to see how it reads. /help lists the commands; /exit leaves.",
 		"  /exit  leave the session",
@@ -540,6 +547,7 @@ run = function(t, rules, host, h, schema, knowledge, library)
 		"  /facts  list the facts",
 		"  /rules  list the rules",
 		"  /mermaid [FILE]  draw the facts as Mermaid, or write them to a file",
+		"  /forward [PREDICATE]  print what follows from the facts, or for one predicate",
 		"  /verbose [ON|OFF]  show the proof tree before each answer, or stop showing it",
 		"  /nlp [ON|OFF]  say answers as sentences, or as the facts they are",
 		"  /save-facts [FILE]  write the facts to their file, or to one named",
@@ -581,6 +589,194 @@ run = function(t, rules, host, h, schema, knowledge, library)
 	h.check("an unknown command is refused",
 		printed(commandLines, "  no such command: /nope (/help lists them)"))
 	h.check("/exit leaves before the next line is read", commands.answers.asked.len == 5)
+
+	// ── What the facts imply ─────────────────────────────────────────────────
+	// /forward runs the rules the other way round through src/rete.ms, so it prints a closure
+	// rather than answering one question. The network behind it is kept between calls and
+	// rebuilt when the session stops holding the world it was given, which is what the checks
+	// after the first two are about.
+
+	kin = [spo("walter", "is-parent-of", "bill"), spo("walter", "is-parent-of", "george"),
+		spo("bill", "has-gender", "male"), spo("george", "has-gender", "male")]
+	childOf = rules.Rule.make(spo(v("x"), "is-child-of", v("y")),
+		[spo(v("y"), "is-parent-of", v("x"))])
+	isMale = rules.Rule.make(spo(v("x"), "is-male", "male"), [spo(v("x"), "has-gender", "male")])
+
+	closure = startSession(kin + [], [childOf, isMale], ["/forward", "/forward is-child-of",
+		"/forward is-parent-of", "/forward nobody", "/forward NotAName"])
+	said = closure.answers.lines
+	h.check("/forward prints what follows from the facts",
+		printed(said, "  4 facts follow from the 4 the session holds"))
+	h.check("a derived fact is one of them", printed(said, "    is-child-of(bill, walter)"))
+	h.check("/forward takes a predicate",
+		printed(said, "  2 facts for is-child-of") and printed(said, "    is-child-of(george, walter)"))
+	// The command prints what was *derived*: a fact the session was given is not a consequence
+	// of anything, and /facts is where it is listed.
+	h.check("a fact the session was given is not listed as a consequence",
+		printed(said, "  nothing follows for is-parent-of"))
+	h.check("a predicate no rule concludes follows from nothing",
+		printed(said, "  nothing follows for nobody"))
+	h.check("a name that is not a predicate is refused",
+		holds(said, "a predicate is lower-case letters and digits, joined by '-': NotAName"))
+
+	// An addition is carried by the network it already has: nothing is rebuilt, and the fact
+	// that arrives completes what the first look had already worked out.
+	grew = startSession([spo("walter", "is-parent-of", "bill")], [childOf],
+		["/forward is-child-of", "is-parent-of(doris, bill)", "/forward is-child-of"])
+	h.check("a closure before the fact arrives", printed(grew.answers.lines, "  1 fact for is-child-of"))
+	h.check("and one larger after it", printed(grew.answers.lines, "  2 facts for is-child-of"))
+
+	// A reading says when it holds, how sure it is and who answered it, and a conclusion drawn
+	// from one speaks for it: /forward prints that annotation rather than a bare line at full
+	// confidence, which is the claim the search would answer with.
+	wet = t.SpoTriple.parse("has-precipitation(berlin, 4.1) @ 2026-11-22 ~ 40% # open-meteo/forecast 2026-11-22")
+	wetRule = rules.Rule.make(spo(v("x"), "is-wet", "yes"),
+		[spo(v("x"), "has-precipitation", v("p"))])
+	annotatedClosure = startSession([wet], [wetRule], ["/forward is-wet"])
+	h.check("/forward prints a conclusion with the annotations its reading gave it",
+		printed(annotatedClosure.answers.lines,
+			"    is-wet(berlin, yes) @ 2026-11-22 ~ 40% # open-meteo/forecast 2026-11-22"))
+
+	// Two certainties for one claim are two consequences, the way two derivations are two
+	// answers: the line says which certainty it was drawn at, so neither one hides the other.
+	twoCertainties = startSession([t.SpoTriple.parse("has-precipitation(berlin, 4.1) ~ 40%"),
+		t.SpoTriple.parse("has-precipitation(berlin, 4.1) ~ 30%")], [wetRule], ["/forward is-wet"])
+	h.check("two certainties for one claim print as two consequences",
+		printed(twoCertainties.answers.lines, "    is-wet(berlin, yes) ~ 40%") and
+			printed(twoCertainties.answers.lines, "    is-wet(berlin, yes) ~ 30%"))
+
+	// A fact typed before the rule can conclude it is the session's while it is held, and the
+	// conclusion is the chain's once it is retracted - so the answer after the /retract is a
+	// closure, not an empty one.
+	heldFirst = startSession([], [childOf],
+		["is-child-of(bill, walter)", "is-parent-of(walter, bill)", "/forward is-child-of",
+			"/retract is-child-of(bill, walter)", "/forward is-child-of"])
+	h.check("/forward says nothing follows while the session holds the claim",
+		printed(heldFirst.answers.lines, "  nothing follows for is-child-of"))
+	h.check("and lists the conclusion once the fact holding it is retracted",
+		printed(heldFirst.answers.lines, "  1 fact for is-child-of") and
+			printed(heldFirst.answers.lines, "    is-child-of(bill, walter)"))
+
+	// A removal is carried by the same network: the conclusions that stood on the fact are gone
+	// from the world, and the network the session keeps is asked what it still believes rather
+	// than built again - the joins check below is what says it was not rebuilt.
+	retracted = startSession(kin + [], [childOf, isMale],
+		["/retract is-parent-of(walter, george)", "/forward is-child-of", "/forward"])
+	h.check("the closure loses a fact that was retracted",
+		printed(retracted.answers.lines, "  1 fact for is-child-of") and
+			not printed(retracted.answers.lines, "    is-child-of(george, walter)"))
+	h.check("and the whole closure is counted without it",
+		printed(retracted.answers.lines, "  3 facts follow from the 3 the session holds"))
+
+	// What a change costs is what it touches: the network the session built is the one it
+	// keeps, and a fact taken back is retracted rather than paid for by deriving it all again.
+	// The joins are the measure - a second build of the same closure joins once more over.
+	forwardJoins = function(factList, ruleList)
+		"Every join the closure costs, which is what a network built twice costs twice of."
+		net = reteModule.Rete.make(t, ruleList)
+		net.add(factList)
+		return net.stats.joins
+	end function
+	once = forwardJoins(kin + [], [childOf, isMale])
+	cheap = startSession(kin + [], [childOf, isMale],
+		["/forward is-male", "/retract has-gender(george, male)", "/forward is-male"])
+	h.check("a fact taken back is retracted, not the closure derived again",
+		cheap.session.network.stats.joins == once and
+			printed(cheap.answers.lines, "  2 facts for is-male") and
+			printed(cheap.answers.lines, "  1 fact for is-male"))
+
+	// A rule is the change a network cannot take: its nodes are the rule's conditions, so a new
+	// one is a new network rather than a change to this one.
+	aunt = "is-aunt-of(?x, ?y) => is-parent-of(?p, ?y), is-sibling-of(?x, ?p), has-gender(?x, female)"
+	rebuilt = startSession(kin + [], [childOf, isMale],
+		["/forward is-uncle-of", aunt, "/forward is-uncle-of"])
+	h.check("a rule added at the prompt builds a new network",
+		rebuilt.session.network.stats.joins > once)
+
+	// /undo reaches the same way: the fact it puts back or takes away is a change to the world.
+	undone = startSession([], [childOf],
+		["is-parent-of(walter, bill)", "/forward is-child-of", "/undo", "/forward is-child-of"])
+	h.check("a closure follows a fact added at the prompt",
+		printed(undone.answers.lines, "  1 fact for is-child-of"))
+	h.check("and is rebuilt without one taken back again",
+		printed(undone.answers.lines, "  nothing follows for is-child-of"))
+
+	// The order is arrival order, which is the order /forward prints: a fact taken back leaves
+	// the facts that stay where they were, and putting it back arrives again, so its conclusion
+	// is listed last rather than in the place it had. The README says so, so this pins it.
+	rearrived = startSession([], [childOf], ["is-parent-of(walter, bill)", "is-parent-of(doris, bill)",
+		"/forward is-child-of", "/retract is-parent-of(walter, bill)", "/forward is-child-of",
+		"is-parent-of(walter, bill)", "/forward is-child-of"])
+	listed = []
+	for entry in rearrived.session.network.derived
+		listed.push(entry.fact.text)
+	end for
+	h.check("a fact put back is listed last by /forward",
+		listed == ["is-child-of(bill, doris)", "is-child-of(bill, walter)"])
+
+	// A fact the caller adds that a rule also concludes is theirs while they hold it, and the
+	// rule's conclusion again when they take it back: the facts it stood on are still there, so
+	// /forward keeps listing it.
+	takens = startSession([spo("walter", "is-parent-of", "bill")], [childOf],
+		["/forward is-child-of", "is-child-of(bill, walter)", "/forward is-child-of",
+			"/retract is-child-of(bill, walter)", "/forward is-child-of"])
+	h.check("a fact taken back still follows when a rule concludes it",
+		takens.session.network.derived.len == 1 and takens.session.facts.len == 1)
+
+	// A unique(...) field is corrected in place rather than appended, so the fact that would
+	// have concluded is-male is replaced by one that concludes nothing.
+	genders = {"has-gender": ["text", "unique(male|female)"]}
+	corrected = startSession([spo("bill", "has-gender", "male")], [isMale],
+		["/forward is-male", "has-gender(bill, female)", "/forward is-male"], null, 0, genders)
+	h.check("a corrected value is not still concluded",
+		printed(corrected.answers.lines, "  1 fact for is-male") and
+			printed(corrected.answers.lines, "  nothing follows for is-male"))
+
+	// A rule typed at the prompt is one the chain runs too, so the rules are compared along
+	// with the facts before the network is kept.
+	ruled = startSession([spo("walter", "is-parent-of", "bill")], [],
+		["/forward is-child-of", "is-child-of(?x, ?y) => is-parent-of(?y, ?x)", "/forward is-child-of"])
+	h.check("a rule typed at the prompt joins the chain",
+		printed(ruled.answers.lines, "  nothing follows for is-child-of") and
+			printed(ruled.answers.lines, "  1 fact for is-child-of"))
+
+	// A chain that would keep growing stops at the network's ceiling, and the command says so:
+	// an incomplete closure read as a whole one would be worse than no closure at all. The
+	// session here holds more facts than a network takes, which reaches the same stop a rule
+	// that builds a new value on every pass would.
+	manyFacts = []
+	for index in range(1, 20001)
+		manyFacts.push(spo("person-" + str(index), "has-number", index))
+	end for
+		halting = startSession(manyFacts, [], ["/forward"])
+	h.check("a chain that hits its ceiling says it stopped there",
+		holds(halting.answers.lines, "the chain stopped at its ceiling of 20000 facts") and
+			holds(halting.answers.lines, "so this is not all of what follows"))
+	h.check("and the network the session keeps is the one that stopped",
+		halting.session.network.halted == 1 and halting.session.network.facts.len == 20000)
+
+	// The ceiling is a stop, not a verdict. Two facts taken out leave room again, and the network
+	// the session keeps takes the fact it had refused, so the count it reached is a count of what
+	// the chain holds now rather than a mark that it is finished for the run. The facts are handed
+	// over a copy, since a session's history writes into the list it was given.
+	recovering = startSession(manyFacts + [], [], ["/forward", "/retract has-number(person-1, 1)",
+		"/retract has-number(person-2, 2)", "/forward"])
+	h.check("a retraction that makes room takes the fact the ceiling refused",
+		recovering.session.network.halted == 0 and recovering.session.network.facts.len == 19999)
+	warnings = 0
+	for line in recovering.answers.lines
+		if line.indexOf("the chain stopped at its ceiling") != null then warnings = warnings + 1
+	end for
+	h.check("and the prompt stops saying it is not all of what follows", warnings == 1)
+
+	// What the chain cannot run is named rather than left looking like a predicate nothing
+	// follows for: the rule is a negation, and the search still answers through it.
+	negating = rules.Rule.make(spo(v("x"), "is-only-child-of", v("y")),
+		[spo(v("y"), "is-parent-of", v("x")), t.Not.make([spo(v("x"), "is-sibling-of", v("q"))])])
+	negated = startSession(kin + [], [negating], ["/forward is-only-child-of"])
+	h.check("a rule the chain cannot run is named",
+		printed(negated.answers.lines, "  nothing follows for is-only-child-of") and
+			holds(negated.answers.lines, "backward chaining still answers is-only-child-of"))
 
 	// ── Taking a fact back ───────────────────────────────────────────────────
 
@@ -1068,6 +1264,59 @@ run = function(t, rules, host, h, schema, knowledge, library)
 	h.check("/load-rules refuses a rule whose head the schema marks unique(...)",
 		holds(refusedRules.answers.lines, "concluded by a rule"))
 	h.check("and the session keeps the rules it had", refusedRules.session.rules.len == 0)
+
+	// ── What follows after a file replaces what the session holds ────────────
+	// A file loaded over the facts or the rules is the change the network cannot carry as an
+	// addition: the lines it was given are not there any more, so /forward is rebuilt from what
+	// the session holds now rather than answering from the file before it. Each case looks
+	// first, so there is a network to be wrong before the file arrives.
+
+	reloadFactsPath = scratch("forward-facts.kb")
+	writeFile(reloadFactsPath, ["is-parent-of(doris, tim)", "is-parent-of(doris, anna)"])
+	reloaded = startSession([spo("walter", "is-parent-of", "bill")], [childOf],
+		["/forward is-child-of", "/load-facts " + quoted(reloadFactsPath), "/forward is-child-of"])
+	file.delete(reloadFactsPath)
+	h.check("a closure before the facts are loaded over",
+		printed(reloaded.answers.lines, "  1 fact for is-child-of"))
+	h.check("/load-facts rebuilds it from the file's facts",
+		printed(reloaded.answers.lines, "  2 facts for is-child-of") and
+			printed(reloaded.answers.lines, "    is-child-of(tim, doris)"))
+	kept = []
+	for fact in reloaded.session.network.derivedOf("is-child-of")
+		kept.push(fact.text)
+	end for
+	h.check("and the fact the file replaced is no longer concluded",
+		holds(kept, "is-child-of(anna, doris)") and not holds(kept, "is-child-of(bill, walter)"))
+
+	// A file over the facts is a diff like any other: what the file does not hold is retracted
+	// with what stood on it, and what it does hold is added, so the closure is not derived
+	// again from nothing.
+	forwardLoadPath = scratch("forward-load.kb")
+	writeFile(forwardLoadPath, ["is-parent-of(walter, bill)", "has-gender(george, male)"])
+	forwardLoaded = startSession(kin + [], [childOf, isMale],
+		["/forward is-uncle-of", "/load-facts " + quoted(forwardLoadPath), "/forward is-uncle-of"])
+	file.delete(forwardLoadPath)
+	h.check("/load-facts retracts and adds rather than deriving the closure again",
+		forwardLoaded.session.network.stats.joins < 2 * forwardJoins(kin + [], [childOf, isMale]) and
+			forwardLoaded.session.network.derivedOf("is-uncle-of").len == 0)
+
+	// The rules are compared the same way, and a rule replaced by a file is not one the chain
+	// still runs: the conclusions it gave are gone with it.
+	reloadRulesPath = scratch("forward-rules.kb")
+	writeFile(reloadRulesPath,
+		["is-grandparent-of(?x, ?y) => is-parent-of(?x, ?p), is-parent-of(?p, ?y)"])
+	reruled = startSession([spo("walter", "is-parent-of", "bill"), spo("bill", "is-parent-of", "tim")],
+		[childOf], ["/forward is-child-of", "/load-rules " + quoted(reloadRulesPath),
+			"/forward is-child-of", "/forward is-grandparent-of"])
+	file.delete(reloadRulesPath)
+	h.check("a closure before the rules are loaded over",
+		printed(reruled.answers.lines, "  2 facts for is-child-of"))
+	h.check("/load-rules rebuilds it from the file's rules",
+		printed(reruled.answers.lines, "  nothing follows for is-child-of") and
+			printed(reruled.answers.lines, "  1 fact for is-grandparent-of"))
+	h.check("and the loaded rule is the one that concludes",
+		printed(reruled.answers.lines, "    is-grandparent-of(walter, tim)") and
+			reruled.session.network.derivedOf("is-child-of").len == 0)
 
 	// The same line typed at the prompt is the same hole, so it is refused there too rather
 	// than added to a schema that has no place to enforce it.

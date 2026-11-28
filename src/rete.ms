@@ -1,0 +1,767 @@
+// rete.ms — the forward chain: every fact the knowledge base implies, worked out once.
+//
+// The solver in triples.ms works backwards from a question: it looks for the facts and the
+// rules that would make that one goal true, and it looks again for the next question. A
+// forward chain starts at the facts instead and works out everything they imply, so a
+// question is answered by looking in the result rather than by searching for it. The two
+// agree on what is true; they differ in what an answer costs and in what they can say.
+//
+//   import "rete"
+//   import "facts"
+//   import "rules"
+//
+//   known = globals["facts"].build(triples)
+//   ruleSet = globals["rules"].build(triples)
+//   net = globals["rete"].Rete.make(triples, ruleSet)
+//   net.add(known)
+//   for entry in net.derived
+//       print entry.fact.text
+//   end for
+//   print net.explain(net.derived[0].fact).join(char(10))
+//
+// The session at the prompt uses it for /forward: src/session.ms keeps one network for the
+// run, holds it to the session's facts as they change - a fact taken back is retracted with
+// what stood on it - and builds a new one only when the rules change.
+//
+// What the network is
+// -------------------
+// This is the Rete algorithm: a dataflow graph in which the facts and the conditions they
+// meet are remembered, so that a fact arriving is compared only with the conditions it could
+// meet instead of with every rule in the knowledge base.
+//
+//   alpha memories  one per condition *shape* - a predicate, and whichever of its fields the
+//                   condition settled - holding the facts that pass it. Two rules that both
+//                   ask is-parent-of(?p, ?y) share one memory: the variable's name belongs to
+//                   the rule that wrote it, not to the shape, so the shape is what is keyed.
+//   join nodes      one chain per rule - per alternative when the body holds or(...). Each node
+//                   remembers the tokens that reached it, a token being a set of bindings and
+//                   the facts that bound them, and joins them with its condition's memory. A
+//                   token arriving meets every fact already remembered (left activation); a fact
+//                   arriving meets every token already waiting (right activation). Those two
+//                   directions are the point of the structure: nothing already matched is
+//                   matched a second time.
+//   productions     the end of a chain: the rule's head with the token's bindings applied,
+//                   added to working memory when it is not already there - which is itself a
+//                   fact arriving at every memory that could meet it, and so on until nothing
+//                   is left to add. What it adds keeps the reason it was added for - the rule,
+//                   and the facts the token joined - so a fact taken back can take with it
+//                   exactly what stood on it and nothing else. It also keeps what those facts
+//                   said about themselves: their moment, confidence and service, carried the
+//                   way a backward answer carries them, so annotated knowledge answers the
+//                   same both ways round.
+//
+// A constraint in a body - not-equal, equal, a comparison, years-since - is a node with no
+// memory of facts: it takes the token it is handed and passes it on only when the constraint
+// holds (and with the bindings equal leaves behind). An or(...) is lowered first: each
+// alternative is one way through the body, so a rule that can be read two ways becomes two
+// chains, which is what the alternatives mean.
+//
+// What it does not do
+// -------------------
+// A body holding not(...) is left out of the network, with its reason in net.skipped: an
+// absence is true only until a fact arrives to fill it, and this chain has no negation node
+// that could notice one no longer is. A rule with a head concluding a variable its body never
+// binds is left out too (there is no fact to add), and the network runs the rest. Rules are
+// read once, when the network is made: a chain's nodes are a rule's conditions in the order it
+// wrote them, so a rule replaced or added is a new network rather than a change to this one.
+// Backward chaining still answers through them, because a search can ask about an absence at
+// the moment it is asked - which is why the two belong side by side rather than as
+// replacements.
+
+Rete = {}
+
+Rete.make = function(triples, rules)
+	"The network for a rule set, built before any fact arrives: the memories exist from the start, so each fact is compared with a shape once."
+	net = new Rete
+	net.triples = triples
+	net.rules = rules
+	// The alpha layer: one memory per condition shape, found by the predicate a fact carries,
+	// with the shapes whose predicate is itself a variable kept apart since they meet any.
+	net.alphaByShape = {}
+	net.alphasByPredicate = {}
+	net.alphasAny = []
+	// The beta layer, and the ends of its chains.
+	net.betas = []
+	net.terminals = []
+	// Working memory, and what is already in it. A fact is remembered by the claim it makes -
+	// what it says and how sure it is, whatever service answered it or when - so a reading and
+	// a typed fact that say the same thing are one fact here, as they are one claim to the
+	// session.
+	net.facts = []
+	net.claims = {}
+	// A fact the caller added is one the chain may not take back on its own, so it is marked
+	// apart from the ones a rule concluded.
+	net.given = {}
+	// What was concluded, each with every reason it was concluded for, and the reverse index
+	// that finding them needs: which conclusions stood on a given fact.
+	net.derived = []
+	net.derivedByClaim = {}
+	net.conclusions = {}
+	// A rule's derivation of a claim the caller holds, whether the rule concluded it before or
+	// after their fact arrived: set aside, and given to the chain if they take their fact back.
+	net.setAside = {}
+	net.skipped = []
+	net.stats = {"joins": 0}
+	// A chain that builds a new value on every pass would run for ever, so the ceiling turns
+	// that mistake into a halt that can be seen rather than a hang.
+	net.maxFacts = 20000
+	net.halted = false
+	if rules != null then
+		for rule in rules
+			addRule(net, rule)
+		end for
+	end if
+	return net
+end function
+
+Rete.add = function(items)
+	"Adds a fact, or a list of them, to working memory and runs every activation their arrival sets off; answers how many were new."
+	before = self.facts.len
+	// Named apart from the type, since a local called list would be what `isa list` reads.
+	if items isa list then
+		for item in items
+			insertFact(self, item, null)
+		end for
+	else
+		insertFact(self, items, null)
+	end if
+	return self.facts.len - before
+end function
+
+Rete.derivedOf = function(predicate)
+	"The facts the chain derived whose predicate is this one, in the order they were derived."
+	found = []
+	for entry in self.derived
+		if entry.fact.predicate == predicate then found.push(entry.fact)
+	end for
+	return found
+end function
+
+Rete.explain = function(fact)
+	"Says where a fact came from, one level of its rule's body per line, or that it was given rather than derived."
+	lines = []
+	explainInto(self, fact, "", lines, {})
+	return lines
+end function
+
+// ── Building the network ─────────────────────────────────────────────────────
+// Every rule is read into chains before a fact exists. A rule the forward chain cannot run is
+// recorded with its reason rather than dropped quietly, so a caller can say what it left out.
+
+absenceReason = "a body holding not(...) asks for an absence, and a chain that only adds has no way to take a conclusion back when a fact fills it"
+
+addRule = function(net, rule)
+	"Adds one rule's chains to the network, or records why it has none."
+	ways = bodyWays(net.triples, rule.body)
+	if ways == null then
+		net.skipped.push({"rule": rule, "reason": absenceReason})
+		return
+	end if
+	// A head may conclude only what its body binds: a variable that stands only in the head is
+	// no fact to add. The rule is left out whole rather than in the alternatives that would
+	// work, since half a rule is a different rule.
+	for way in ways
+		if not headIsSafe(net.triples, rule.head, way) then
+			net.skipped.push({"rule": rule, "reason": "the head concludes a variable its body never binds, so there is no fact to add: " + rule.text})
+			return
+		end if
+	end for
+	for way in ways
+		addChain(net, rule, way)
+	end for
+end function
+
+addChain = function(net, rule, conditions)
+	"One way through a rule's body as a chain of join nodes, ending in the production that concludes its head."
+	// The root is only a place for the first node to hang: the chain starts at its successor,
+	// with the one token a chain begins from - no bindings, and no fact used yet. With no fact
+	// to meet it waits in the first node's memory, which is where an arriving fact finds it.
+	root = {"successor": null}
+	last = root
+	for condition in conditions
+		node = makeNode(net, condition)
+		last.successor = node
+		last = node
+	end for
+	terminal = {"kind": "terminal", "rule": rule}
+	last.successor = terminal
+	net.terminals.push(terminal)
+	arriveAt(net, root.successor, {"binds": {}, "facts": []})
+end function
+
+makeNode = function(net, condition)
+	"One condition's node: a memory to meet a fact against, or a test to meet a token against."
+	node = {"kind": "join", "left": [], "successor": null, "pattern": null, "alpha": null,
+		"constraint": null}
+	if condition isa net.triples.SpoTriple then
+		node.pattern = condition
+		node.alpha = alphaFor(net, condition)
+		node.alpha.betas.push(node)
+	else
+		node.kind = "test"
+		node.constraint = condition
+	end if
+	net.betas.push(node)
+	return node
+end function
+
+alphaFor = function(net, pattern)
+	"The memory for a condition's shape, made once and shared by every chain that asks the same thing."
+	shape = patternShape(net.triples, pattern)
+	if net.alphaByShape.hasIndex(shape) then return net.alphaByShape[shape]
+	alpha = {"pattern": pattern, "memory": [], "betas": []}
+	net.alphaByShape[shape] = alpha
+	if pattern.predicate isa net.triples.Var then
+		net.alphasAny.push(alpha)
+	else if net.alphasByPredicate.hasIndex(pattern.predicate) then
+		net.alphasByPredicate[pattern.predicate].push(alpha)
+	else
+		net.alphasByPredicate[pattern.predicate] = [alpha]
+	end if
+	return alpha
+end function
+
+patternShape = function(triples, pattern)
+	"Identifies a condition's shape: its predicate and whichever fields are settled, so two rules asking the same thing share one memory; a field still to be bound is '*' whoever its variable is."
+	shape = ""
+	for part in pattern.parts
+		if part isa triples.Var then
+			shape = shape + "*|"
+		else
+			shape = shape + triples.termText(part) + "|"
+		end if
+	end for
+	return shape
+end function
+
+// ── Bodies a chain can run ───────────────────────────────────────────────────
+// A body is a list of conditions, and an or(...) among them offers a choice. Every way through
+// the choice is one chain, so a rule with two readings is two chains with one head: the
+// structure says what the alternatives mean instead of the engine having to.
+
+bodyWays = function(triples, conditions)
+	"Every conjunction a body allows, one per alternative of each or(...) in it; null when the body asks for an absence."
+	ways = [[]]
+	for condition in conditions
+		if condition isa triples.Not then return null
+		if not (condition isa triples.Or) then
+			for way in ways
+				way.push(condition)
+			end for
+			continue
+		end if
+		grown = []
+		for way in ways
+			for alternative in condition.alternatives
+				inside = bodyWays(triples, alternative)
+				if inside == null then return null
+				for one in inside
+					grown.push(way + one)
+				end for
+			end for
+		end for
+		ways = grown
+	end for
+	return ways
+end function
+
+// ── What a head may conclude ────────────────────────────────────────────────
+
+headIsSafe = function(triples, head, conditions)
+	"Says whether every variable the head concludes is one the body binds, which is what makes the head a fact."
+	concluded = triples.unboundVars(head)
+	if concluded.len == 0 then return true
+	bound = {}
+	for condition in conditions
+		collectConditionVars(triples, condition, bound)
+	end for
+	for term in concluded
+		if bound.hasIndex(term.name) == 0 then return false
+	end for
+	return true
+end function
+
+collectVars = function(triples, term, names)
+	"Adds every variable a term mentions to names."
+	if term isa triples.Var then
+		names[term.name] = 1
+	else if term isa triples.Call then
+		for arg in term.args
+			collectVars(triples, arg, names)
+		end for
+	end if
+end function
+
+collectConditionVars = function(triples, condition, names)
+	"Adds every variable a condition mentions, whether it is a triple or a constraint."
+	if condition isa triples.SpoTriple then
+		collectVars(triples, condition.subject, names)
+		collectVars(triples, condition.predicate, names)
+		collectVars(triples, condition.object, names)
+		return
+	end if
+	if condition.hasIndex("left") then
+		collectVars(triples, condition.left, names)
+		collectVars(triples, condition.right, names)
+	end if
+	if condition.hasIndex("date") then
+		collectVars(triples, condition.date, names)
+		collectVars(triples, condition.years, names)
+	end if
+end function
+
+// ── Working memory ──────────────────────────────────────────────────────────
+// A fact is put in once and then runs through the network: into every memory whose shape it
+// passes, and from each of those into the tokens already waiting there. That is the whole of
+// the activation, and it is why a fact costs what its own conditions cost rather than what the
+// knowledge base costs.
+
+insertFact = function(net, fact, reason)
+	"Puts one fact in working memory and runs it through the memories that meet it, keeping the reason it was concluded for; answers whether it was new. A fact with no reason is one the caller added, which the chain may not take back on its own."
+	if net.halted then return false
+	claim = claimKey(net.triples, fact)
+	if net.claims.hasIndex(claim) then
+		// A fact already held can still arrive with another reason: two rules that agree on
+		// what follows are two ways to take it back, not two facts.
+		if reason == null then
+			net.given[claim] = fact
+			// What the caller holds is not a consequence, so the rule that also concluded it is
+			// no longer what says it is true: leaving the entry would list it among what follows.
+			dropConclusion(net, claim)
+		else if net.derivedByClaim.hasIndex(claim) then
+			justify(net, claim, reason.rule, reason.supports)
+		else
+			// The caller's fact is the claim itself here, so the rule's conclusion has no entry to
+			// be a reason on: it is set aside rather than dropped, since the caller may take their
+			// fact back while the support the rule stood on is still held.
+			setAsideReason(net, claim, reason.rule, reason.supports)
+		end if
+		return false
+	end if
+	if net.facts.len >= net.maxFacts then
+		net.halted = true
+		return false
+	end if
+	net.claims[claim] = fact
+	net.facts.push(fact)
+	if reason == null then
+		net.given[claim] = fact
+	else
+		entry = {"fact": fact, "reasons": []}
+		net.derived.push(entry)
+		net.derivedByClaim[claim] = entry
+		// The reason is kept before the fact is run through the network, so a conclusion drawn
+		// from this one finds it there and can be taken back with it.
+		justify(net, claim, reason.rule, reason.supports)
+	end if
+	for alpha in alphasFor(net, fact)
+		alpha.memory.push(fact)
+		for beta in alpha.betas
+			rightActivate(net, beta, fact)
+		end for
+	end for
+	return true
+end function
+
+claimKey = function(triples, fact)
+	"Identifies a fact by the claim it makes: what it says and how sure it is, whatever answered it or when."
+	return triples.termText(fact.subject) + "|" + triples.termText(fact.predicate) + "|" +
+		triples.termText(fact.object) + "|" + str(fact.at) + "|" + str(fact.confidence)
+end function
+
+alphasFor = function(net, fact)
+	"Every memory a new fact belongs in: the shapes naming its predicate, and the ones asking about any predicate."
+	candidates = []
+	if net.alphasByPredicate.hasIndex(fact.predicate) then
+		candidates = net.alphasByPredicate[fact.predicate] + net.alphasAny
+	else
+		candidates = net.alphasAny
+	end if
+	chosen = []
+	for alpha in candidates
+		if passesAlpha(net, alpha.pattern, fact) then chosen.push(alpha)
+	end for
+	return chosen
+end function
+
+passesAlpha = function(net, pattern, fact)
+	"Says whether a fact passes a condition's own tests - its predicate and the fields it settled - leaving the variables to the join."
+	if not (pattern.predicate isa net.triples.Var) and fact.predicate != pattern.predicate then return false
+	if not (pattern.subject isa net.triples.Var) and fact.subject != pattern.subject then return false
+	if not (pattern.object isa net.triples.Var) and fact.object != pattern.object then return false
+	return true
+end function
+
+// ── The token flow ──────────────────────────────────────────────────────────
+// Two functions carry the whole of the propagation: a token arriving at a node, and a fact
+// arriving at one. Neither reconsiders what the other already did, because each looks at the
+// memory the other fills.
+
+arriveAt = function(net, node, token)
+	"A token reaches a node, and every way it can go on is followed - the node's left activation."
+	if node.kind == "terminal" then
+		fire(net, node, token)
+		return
+	end if
+	if node.kind == "test" then
+		settled = net.triples.applyConstraint(node.constraint, token.binds)
+		if settled == null then return
+		arriveAt(net, node.successor, {"binds": settled, "facts": token.facts})
+		return
+	end if
+	// Only a join node remembers what reached it: a fact arriving later meets those tokens, and
+	// no fact ever arrives at a test or a production, so neither has anything to keep.
+	node.left.push(token)
+	for fact in node.alpha.memory
+		joined = joinToken(net, node, token, fact)
+		if joined != null then arriveAt(net, node.successor, joined)
+	end for
+end function
+
+rightActivate = function(net, node, fact)
+	"A fact reaches a node whose memory already holds tokens: the pairs it makes are the ones left activation has not made yet."
+	for token in node.left
+		joined = joinToken(net, node, token, fact)
+		if joined != null then arriveAt(net, node.successor, joined)
+	end for
+end function
+
+joinToken = function(net, node, token, fact)
+	"The token extended by one fact the node's condition meets, or null when they cannot agree."
+	net.stats.joins = net.stats.joins + 1
+	matched = net.triples.unify(node.pattern, fact, token.binds)
+	if matched == null then return null
+	return {"binds": matched, "facts": token.facts + [fact]}
+end function
+
+fire = function(net, terminal, token)
+	"A token reaching the end of a chain concludes its rule's head, carrying what its body's readings said about themselves."
+	head = net.triples.substitute(terminal.rule.head, token.binds)
+	// addRule refuses a head its body cannot bind, but a variable the body only *compares* is
+	// in the body and still unbound here: there is no fact to add.
+	if net.triples.unboundVars(head).len > 0 then return
+	insertFact(net, conclusionOf(net.triples, head, token.facts),
+		{"rule": terminal.rule, "supports": token.facts})
+end function
+
+// ── What a conclusion inherits from its body ────────────────────────────────
+// A rule says nothing about when its own conclusion holds, how sure it is, or which service
+// answered it: that is what the readings its body stood on say. The search has always carried
+// them the same way - the moment, service and day of the first reading that has any, and the
+// weakest confidence among them - so this is that same rule and not a second one: a knowledge
+// base with annotated facts answers forwards as it does backwards.
+//
+// A body of bare facts carries none, and then the conclusion is the bare head it always was,
+// so the family's knowledge base derives exactly the lines it used to.
+
+conclusionOf = function(triples, head, supports)
+	"A rule's head as the fact its body's readings make it: their first moment, service and day, and the weakest confidence."
+	at = null
+	confidence = 100
+	source = null
+	fetched = null
+	for support in supports
+		if at == null and support.at != null then at = support.at
+		if source == null and support.source != null then source = support.source
+		if fetched == null and support.fetched != null then fetched = support.fetched
+		if support.confidence < confidence then confidence = support.confidence
+	end for
+	if at == null and confidence == 100 and source == null then return head
+	return triples.SpoTriple.make(head.subject, head.predicate, head.object, at, confidence,
+		source, fetched)
+end function
+
+// ── Taking a fact back ──────────────────────────────────────────────────────
+// A chain that only adds cannot answer for a fact it no longer holds, so each conclusion keeps
+// the reason it was drawn for - the rule, and the facts its body joined. Taking a fact back then
+// takes back exactly what stood on it, and only what stood on nothing else: a fact two rules
+// conclude is still concluded by the one that did not use it.
+//
+// The memories go with it. A fact leaving working memory takes its entries out of the alpha
+// memories, and every token that used it out of the join memories, since a token is a match
+// among facts and a match among facts that are not all held is not a match. What remains is
+// exactly what the remaining facts support, so putting the fact back builds the same tokens
+// again - which is what lets /undo give back the closure it had.
+//
+// Every one of those removals asks whether a fact is one that left, and the network holds one
+// fact per claim - so the fact objects themselves are the test, kept in a set as they leave. That
+// is what makes taking a whole knowledge base back cost the network it visits: each fact, memory
+// entry, token and reason asks once, where a list of what left would be walked again for every
+// one of them - and with the whole closure leaving, a walk per entry costs more than the closure
+// did to build. Keying the set by the claim a fact makes would be a string of its five fields
+// built for every entry instead, which is the same walk by another name.
+
+justify = function(net, claim, rule, supports)
+	"Keeps the rule and the facts a conclusion stood on, so the conclusion can be taken back with them; a reason already kept is not recorded twice."
+	if not net.derivedByClaim.hasIndex(claim) then return
+	entry = net.derivedByClaim[claim]
+	for reason in entry.reasons
+		if sameReason(reason, rule, supports) then return
+	end for
+	entry.reasons.push({"rule": rule, "supports": supports})
+	for support in supports
+		key = claimKey(net.triples, support)
+		if net.conclusions.hasIndex(key) then
+			net.conclusions[key].push(claim)
+		else
+			net.conclusions[key] = [claim]
+		end if
+	end for
+end function
+
+sameReason = function(reason, rule, supports)
+	"Says whether a reason is this conclusion drawn the same way, so one match is not counted twice; the same match is the same rule and the same fact objects."
+	if not refEquals(reason.rule, rule) then return false
+	if reason.supports.len != supports.len then return false
+	for index in range(0, supports.len - 1)
+		if not refEquals(reason.supports[index], supports[index]) then return false
+	end for
+	return true
+end function
+
+Rete.retract = function(items)
+	"Takes a fact, or a list of them, out of working memory along with everything that stood on them, and answers how many facts left. Only facts the caller added can be taken back: a conclusion is removed by taking back a fact it stood on, so retracting one here does nothing."
+	// A fact named twice is named once, which the map says without a second lookup.
+	keys = {}
+	if items isa list then
+		for item in items
+			keys[claimKey(self.triples, item)] = 1
+		end for
+	else
+		keys[claimKey(self.triples, items)] = 1
+	end if
+	// Only what the caller holds is the caller's to take back. What the walk below reaches is
+	// another matter: those leave because the reason they stood on is gone, which is the
+	// retraction the chain has to do.
+	pending = []
+	for key in keys.indexes
+		if self.given.hasIndex(key) then pending.push(key)
+	end for
+	// Two sets rather than a list: the claims given up, and the facts with them, so an entry, a
+	// token or a reason asks once whether it used one instead of being compared with all of them.
+	gone = {}
+	takenBack = {}
+	// Each conclusion losing a reason may lose its last one, which is a fact leaving too - so
+	// the walk is a queue rather than a list of what stood on the fact named.
+	while pending.len > 0
+		claim = pending.pop
+		if gone.hasIndex(claim) or not self.claims.hasIndex(claim) then continue
+		// A claim the caller holds that a rule also concluded: taking their fact back hands it
+		// to the chain rather than out of working memory, since the rule still says it is true.
+		if self.setAside.hasIndex(claim) then
+			if restoreConclusion(self, claim) then continue
+		end if
+		gone[claim] = 1
+		takenBack[self.claims[claim]] = 1
+		loseSupport(self, claim, gone, takenBack, pending)
+	end while
+	if gone.len == 0 then return 0
+	for claim in gone.indexes
+		// Out of every index at once: taking out a key that is not there is nothing.
+		self.claims.remove(claim)
+		self.given.remove(claim)
+		self.derivedByClaim.remove(claim)
+		self.setAside.remove(claim)
+		// The conclusions of a fact that left are not asked for again: each is looked up before
+		// it is used, so a list left behind can only say what is no longer there.
+		self.conclusions.remove(claim)
+	end for
+	// The two lists the network answers with are rebuilt from the maps that hold what is left
+	// rather than filtered: a map keeps the order its keys arrived in, so this is the same list,
+	// and it asks nothing of each entry - filtering them is a hash of every fact, and the strings
+	// that would hash more cheaply cost more to build than the hash they save. That order is the
+	// arrival order `net.facts` promises and test/rete.ms pins: what stays keeps its place, and a
+	// fact that arrives again is listed last.
+	self.facts = []
+	for claim in self.claims.indexes
+		self.facts.push self.claims[claim]
+	end for
+	// The ceiling is a stop rather than a verdict: a retraction that leaves room is room again,
+	// so the chain takes facts once more. A fact refused while it was stopped was never claimed,
+	// so it is not held here - a caller that offers it again gets it in, and the chain runs on
+	// from the closure that is left.
+	if self.facts.len < self.maxFacts then self.halted = false
+	for shape in self.alphaByShape.indexes
+		alpha = self.alphaByShape[shape]
+		alpha.memory = factsStillHeld(alpha.memory, takenBack)
+	end for
+	for node in self.betas
+		if node.kind == "join" then node.left = tokensStillHeld(node.left, takenBack)
+	end for
+	self.derived = []
+	for claim in self.derivedByClaim.indexes
+		self.derived.push self.derivedByClaim[claim]
+	end for
+	return gone.len
+end function
+
+Rete.hold = function(items)
+	"Holds exactly these facts: the ones that left are retracted with what stood on them, the ones that arrived are added. Answers how many of each."
+	held = {}
+	for item in items
+		held[claimKey(self.triples, item)] = item
+	end for
+	left = []
+	for claim in self.given.indexes
+		if not held.hasIndex(claim) then left.push(self.given[claim])
+	end for
+	arrived = []
+	for claim in held.indexes
+		if not self.given.hasIndex(claim) then arrived.push(held[claim])
+	end for
+	retracted = 0
+	if left.len > 0 then retracted = self.retract(left)
+	added = 0
+	if arrived.len > 0 then added = self.add(arrived)
+	return {"retracted": retracted, "added": added}
+end function
+
+dropConclusion = function(net, claim)
+	"Forgets that a fact was concluded, for one now held for another reason: an entry with no reason is not a conclusion. The derivation is set aside rather than thrown away, since taking the caller's fact back makes it a conclusion again."
+	// Nothing was concluded under this claim, which is the usual case for a fact arriving: the
+	// list is only touched when there is an entry to take out of it.
+	if not net.derivedByClaim.hasIndex(claim) then return
+	entry = net.derivedByClaim[claim]
+	net.derivedByClaim.remove(claim)
+	kept = []
+	for existing in net.derived
+		if claimKey(net.triples, existing.fact) != claim then kept.push(existing)
+	end for
+	net.derived = kept
+	// What stood on it is left in the index: every reader looks the claim up before using it, so
+	// a list that still names it finds no conclusion there. Pruning those lists was written and
+	// made no check fail, so it is not here.
+	if entry.reasons.len > 0 then net.setAside[claim] = entry
+end function
+
+setAsideReason = function(net, claim, rule, supports)
+	"Keeps a derivation of a claim the caller already holds, so taking their fact back hands it to the chain rather than out of working memory."
+	if not net.claims.hasIndex(claim) then return
+	// The fact a restored conclusion speaks for is the caller's, and the reasons are the chain's:
+	// a rule that concludes the same claim twice is kept once, by the rule and the facts it joined.
+	if not net.setAside.hasIndex(claim) then
+		net.setAside[claim] = {"fact": net.claims[claim], "reasons": []}
+	end if
+	entry = net.setAside[claim]
+	for known in entry.reasons
+		if sameReason(known, rule, supports) then return
+	end for
+	entry.reasons.push({"rule": rule, "supports": supports})
+end function
+
+restoreConclusion = function(net, claim)
+	"Hands a claim the caller had also claimed back to the chain, keeping the reasons whose facts are all still held; answers whether any was, since otherwise the fact does leave."
+	entry = net.setAside[claim]
+	kept = []
+	for reason in entry.reasons
+		if reasonStillHeld(net, reason) then kept.push(reason)
+	end for
+	net.setAside.remove(claim)
+	if kept.len == 0 then return false
+	net.given.remove(claim)
+	restored = {"fact": net.claims[claim], "reasons": []}
+	net.derivedByClaim[claim] = restored
+	net.derived.push(restored)
+	for reason in kept
+		restored.reasons.push(reason)
+		// What it stands on is still held, so the index of what a retraction would take with it is
+		// put back with it.
+		for support in reason.supports
+			key = claimKey(net.triples, support)
+			if net.conclusions.hasIndex(key) then
+				net.conclusions[key].push(claim)
+			else
+				net.conclusions[key] = [claim]
+			end if
+		end for
+	end for
+	return true
+end function
+
+reasonStillHeld = function(net, reason)
+	"Says whether every fact a reason stood on is still in working memory."
+	for support in reason.supports
+		if not net.claims.hasIndex(claimKey(net.triples, support)) then return false
+	end for
+	return true
+end function
+
+loseSupport = function(net, claim, gone, takenBack, pending)
+	"Takes a claim out of every reason that stood on it, and queues the conclusions left with no reason at all."
+	if not net.conclusions.hasIndex(claim) then return
+	for concluded in net.conclusions[claim]
+		if gone.hasIndex(concluded) then continue
+		if not net.derivedByClaim.hasIndex(concluded) then continue
+		entry = net.derivedByClaim[concluded]
+		kept = []
+		for reason in entry.reasons
+			if not reasonUses(reason, takenBack) then kept.push(reason)
+		end for
+		if kept.len == entry.reasons.len then continue
+		entry.reasons = kept
+		if entry.reasons.len == 0 then
+			// A fact the caller added is still held whether or not a rule concludes it any more,
+			// and stops being a conclusion of the chain; anything else leaves with its reason.
+			if net.given.hasIndex(concluded) then
+				dropConclusion(net, concluded)
+			else
+				pending.push(concluded)
+			end if
+		end if
+	end for
+end function
+
+reasonUses = function(reason, takenBack)
+	"Says whether a reason stood on any fact that was taken back."
+	for support in reason.supports
+		if takenBack.hasIndex(support) then return true
+	end for
+	return false
+end function
+
+factsStillHeld = function(items, takenBack)
+	"The facts among these that were not taken back."
+	kept = []
+	for item in items
+		if not takenBack.hasIndex(item) then kept.push(item)
+	end for
+	return kept
+end function
+
+tokensStillHeld = function(tokens, takenBack)
+	"The tokens among these whose facts are all still held, since a match that used a fact taken back is no match."
+	kept = []
+	for token in tokens
+		used = false
+		for fact in token.facts
+			if takenBack.hasIndex(fact) then
+				used = true
+				break
+			end if
+		end for
+		if not used then kept.push(token)
+	end for
+	return kept
+end function
+
+// ── Saying where a derivation came from ─────────────────────────────────────
+// A forward chain knows what it added and why, because the token carries the facts it joined
+// and the production carries the rule. The lines below read the way a proof tree does: the
+// fact, the rule that concluded it, and under it the facts its body stood on.
+
+explainInto = function(net, fact, indent, lines, seen)
+	"One fact's line, then the lines of what its rule's body stood on."
+	claim = claimKey(net.triples, fact)
+	entry = null
+	if net.derivedByClaim.hasIndex(claim) then entry = net.derivedByClaim[claim]
+	if entry == null then
+		lines.push(indent + fact.text + "  => fact")
+		return
+	end if
+	lines.push(indent + fact.text + "  => rule " + entry.reasons[0].rule.text)
+	if seen.hasIndex(claim) then return
+	seen[claim] = 1
+	for support in entry.reasons[0].supports
+		explainInto(net, support, indent + "  ", lines, seen)
+	end for
+end function
