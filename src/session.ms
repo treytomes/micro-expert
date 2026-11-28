@@ -1268,8 +1268,58 @@ askQuestion = function(session, question)
 	end while
 end function
 
+// ── What a claim held twice counts as ──────────────────────────────────────
+// The session keeps every reading of a claim - that is what /facts lists, what /conflicts reports
+// and what an answer's "also held" line names - but a claim answers only once, at its most certain
+// reading: the line a file put first, or the order two services replied in, must not decide how
+// sure an answer is. A tie at the top keeps every reading, since two services at one certainty are
+// two sources and neither is surer. The readings below the top stay held and stay reportable; they
+// simply do not answer.
+//
+// The comparison is sameClaimAt, the one claimFor and /conflicts use, so the prompt, the report and
+// the replacement rule cannot disagree about what one claim is. The preference sits at the
+// session's edge rather than inside proveGoals: the solver is handed the facts a question may use,
+// so it stays a plain engine over the list it was given, and the pass costs one per question
+// instead of one per goal.
+
+certainReadings = function(session, facts)
+	"The facts a question may answer from: every reading no surer reading of the same claim stands above."
+	// A cheap spelling of each fact groups the few that could be one claim, so the comparisons are
+	// between duplicates rather than every pair of facts; sameClaimAt still decides which are one
+	// claim, so a bucket can only cost the preference and never drop a reading that is alone.
+	buckets = {}
+	order = []
+	for fact in facts
+		key = session.triples.termText(fact.subject) + "|" +
+			session.triples.termText(fact.predicate) + "|" +
+			session.triples.termText(fact.object) + "|" + str(fact.at)
+		if buckets.hasIndex(key) then
+			buckets[key].push(fact)
+		else
+			buckets[key] = [fact]
+			order.push(key)
+		end if
+	end for
+	kept = []
+	for key in order
+		for fact in buckets[key]
+			beaten = false
+			for other in buckets[key]
+				if other.confidence <= fact.confidence then continue
+				if session.triples.sameClaimAt(other, fact) then
+					beaten = true
+					break
+				end if
+			end for
+			if not beaten then kept.push(fact)
+		end for
+	end for
+	return kept
+end function
+
 answersFor = function(session, question, facts)
-	"Every proof of the question: its goal's answers, or the ways its body holds when it has no head."
+	"Every proof of the question: its goal's answers, or the ways its body holds when it has no head, over the readings a claim may answer with."
+	facts = certainReadings(session, facts)
 	if question.goal != null then
 		return session.triples.proveGoals(question.goal, facts, session.rules, session.depth)
 	end if
@@ -1277,7 +1327,8 @@ answersFor = function(session, question, facts)
 end function
 
 needsOf = function(session, question, facts)
-	"Every way the question could still be answered: a goal's needs, or a body's."
+	"Every way the question could still be answered: a goal's needs, or a body's, over the readings a claim may answer with."
+	facts = certainReadings(session, facts)
 	if question.goal != null then
 		return session.triples.needsFor(question.goal, facts, session.rules, session.depth)
 	end if

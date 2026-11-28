@@ -885,10 +885,11 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 	// the answer that stands on one of them, where the percentage is read.
 
 	twice = ancestry + [t.SpoTriple.parse("is-parent-of(bill, tim) ~ 90%")]
+	// The answer stands on the 90% reading, which is the surer one and the one a claim answers
+	// with, so 40% is the other one.
 	h.check("an answer that stands on a claim held twice says so",
 		printed(startSession(twice, [grandRule], ["is-grandparent-of(bill, ?g)"]).answers.lines,
-			"  also held at 90%: is-parent-of(bill, tim)"))
-	// The answer stands on the 40% reading, which the search tries first, so 90% is the other one.
+			"  also held at 40%: is-parent-of(bill, tim)"))
 	h.check("and says nothing when the claim is held at one certainty",
 		not holds(startSession(ancestry, [grandRule], ["is-grandparent-of(bill, ?g)"]).answers.lines,
 			"also held"))
@@ -901,12 +902,44 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 	// answer, with one line under the first one said.
 	h.check("a fact the session holds twice is said under the answer too",
 		printed(startSession([wetLow, wetHigh], [], ["has-precipitation(berlin, ?p)"]).answers.lines,
-			"  also held at 90%: has-precipitation(berlin, 4.1) @ 2026-11-22"))
+			"  also held at 40%: has-precipitation(berlin, 4.1) @ 2026-11-22"))
 	// --nlp says the claim in words, as it says every other fact. The certainties keep their numbers
 	// rather than the sentence's 'confident', since the pair is the point of the line.
 	h.check("--nlp says the claim in words as well",
 		printed(saying(twice, [grandRule], ["is-grandparent-of(bill, ?g)"]).answers.lines,
-			"  also held at 90%: bill is parent of tim"))
+			"  also held at 40%: bill is parent of tim"))
+
+	// ── What a claim held at several certainties counts as ──────────────────
+	// Every reading stays held - /facts lists both, /conflicts reports the pair, the answer's line
+	// names the other one - but a claim answers only at its most certain reading, so neither the
+	// order a file puts two lines in nor the order two services replied in decides how sure an
+	// answer is.
+
+	surer = startSession(twice, [grandRule], ["is-grandparent-of(bill, ?g)"])
+	h.check("a claim held at two certainties answers at the surer one",
+		printed(surer.answers.lines, "  is-grandparent-of(bill, anna) ~ 90%"))
+	// The same two readings the other way round: the answer does not move, so the order the facts
+	// arrived in is not what picked the reading.
+	otherWay = [t.SpoTriple.parse("is-parent-of(bill, tim) ~ 90%"),
+		t.SpoTriple.parse("is-parent-of(tim, anna) ~ 90%"),
+		t.SpoTriple.parse("is-parent-of(bill, tim) ~ 40%")]
+	otherLines = startSession(otherWay, [grandRule], ["is-grandparent-of(bill, ?g)"]).answers.lines
+	h.check("and does not depend on which reading was loaded first",
+		printed(otherLines, "  is-grandparent-of(bill, anna) ~ 90%") and
+			not holds(otherLines, "~ 40%"))
+	// A tie at the top keeps both readings answering: two services at one certainty are two
+	// sources, and neither is surer than the other.
+	tied = [t.SpoTriple.parse("is-parent-of(bill, tim) ~ 40% # open-meteo/forecast 2026-11-22"),
+		t.SpoTriple.parse("is-parent-of(bill, tim) ~ 40% # met/forecast 2026-11-22")]
+	tiedLines = startSession(tied, [], ["is-parent-of(bill, ?p)"]).answers.lines
+	h.check("a tie at the top answers as every reading of it",
+		printed(tiedLines, "  is-parent-of(bill, tim) ~ 40% # open-meteo/forecast 2026-11-22") and
+			printed(tiedLines, "  is-parent-of(bill, tim) ~ 40% # met/forecast 2026-11-22") and
+			not holds(tiedLines, "also held"))
+	// Answering at the top does not take the reading below it out of the session: the report still
+	// has the pair to name.
+	h.check("the reading below the top is still held, and still reported",
+		printed(startSession(twice, [], ["/facts"]).answers.lines, "    is-parent-of(bill, tim) ~ 40%"))
 
 	// ── Taking a fact back ───────────────────────────────────────────────────
 

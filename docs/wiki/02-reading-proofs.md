@@ -219,6 +219,12 @@ however many answers that claim stands behind. Two services answering one claim 
 `/conflicts`' business and not this line's, which is about a second certainty; with `--nlp` the
 claim is said in words as every other fact is.
 
+Only one reading of a claim answers: the most certain. Neither the order a file puts two lines in
+nor the order two services replied in decides how sure an answer is, and where two readings tie at
+the top both answer, since two services at one certainty are two sources and neither is surer. The
+readings below the top are not taken out of the session - `/facts` lists them, `/conflicts` reports
+them, and the line under the answer names them - they simply do not answer.
+
 ## Why keep the tree at all
 
 The tree is the difference between "the system says so" and an answer you can check. If a result is
