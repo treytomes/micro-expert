@@ -369,12 +369,11 @@ run = function(t, rules, h)
 	h.check("a span's ends can hold a variable and a call",
 		windowGoal.at isa t.AtSpan and windowGoal.text ==
 			"has-temperature-2m(berlin, ?t) @ [?now, add-hours(?now, 8)]")
-	windowVars = t.unboundVars(windowGoal)
-	nows = 0
-	for term in windowVars
-		if term.name == "now" then nows = nows + 1
+	windowVars = []
+	for term in t.unboundVars(windowGoal)
+		windowVars.push term.name
 	end for
-	h.check("the variable both ends of a span name is asked for once", nows == 1)
+	h.check("both ends of a span name one variable, asked for once", windowVars.join(",") == "t,now")
 	clockBinds = {"now": "2026-11-25 11:45:00"}
 	h.check("a reading inside the window is an answer",
 		t.unify(windowGoal, clockFacts[0], clockBinds) != null)

@@ -574,7 +574,7 @@ end function
 
 readSpanTerms = function(text)
 	"Reads a span after '@' - [start, finish] - whose ends may be variables or calls, as {text, rest}, or says what is wrong with it. A span of two written moments stays the text a fact stores."
-	closeAt = squareBracketClose(text)
+	closeAt = text.indexOf("]")
 	if closeAt == null then
 		return err("'@' needs a date, a time or a span in brackets: " + text)
 	end if
@@ -601,30 +601,6 @@ readSpanTerms = function(text)
 		return {"text": written, "rest": text[closeAt + 1:]}
 	end if
 	return {"text": AtSpan.make(started.text, finished.text), "rest": text[closeAt + 1:]}
-end function
-
-squareBracketClose = function(text)
-	"Where the ']' closing the span at the front of text stands, or null: brackets inside a call's arguments and text in quotes do not close it."
-	depth = 0
-	quoted = false
-	for at in range(0, text.len - 1)
-		c = text[at]
-		if quoted then
-			if c == quoteChar then quoted = false
-			continue
-		end if
-		if c == quoteChar then
-			quoted = true
-		else if c == "(" or c == "[" then
-			depth = depth + 1
-		else if c == ")" then
-			depth = depth - 1
-		else if c == "]" then
-			depth = depth - 1
-			if depth == 0 then return at
-		end if
-	end for
-	return null
 end function
 
 readMoment = function(text)
@@ -935,8 +911,8 @@ substitute = function(term, binds)
 	if term isa AtSpan then
 		// A span's ends can be worked out with the bindings, which is what makes the window an
 		// answer carries the one the question asked about rather than the terms it asked with.
-		worked = settledSpan(term, binds)
-		if worked != null then return worked
+		window = spanWindow(term, binds)
+		if window != null then return "[" + window.from + ", " + window.to + "]"
 		return AtSpan.make(substitute(term.start, binds), substitute(term.finish, binds))
 	end if
 	return deref(term, binds)
@@ -951,39 +927,37 @@ answerTriple = function(goal, binds, at=null, confidence=100, source=null, fetch
 		fetched)
 end function
 
-settledSpan = function(span, binds)
-	"The span's ends worked out under the bindings, as the text an answer carries, or null while an end is still free."
+spanWindow = function(span, binds)
+	"The ends of a question's window worked out under the bindings, as {binds, from, to}, or null while an end is still free: an end may be a moment, a variable, or a call that works one out."
 	started = evaluate(span.start, binds)
 	if started == null then return null
 	finished = evaluate(span.finish, started.binds)
 	if finished == null then return null
-	if not (started.value isa string) or not (finished.value isa string) then return null
-	if started.value[:1] == "[" or finished.value[:1] == "[" then return null
-	return "[" + started.value + ", " + finished.value + "]"
-end function
-
-unifySpan = function(pattern, fact, binds)
-	"The bindings extended so a question's span holds a fact's moment, or null: the reading has to stand inside the window the question asked for, and a fact that holds over a span has to stand inside it whole."
-	started = evaluate(pattern.start, binds)
-	if started == null then return null
-	finished = evaluate(pattern.finish, started.binds)
-	if finished == null then return null
-	binds = finished.binds
 	from = started.value
 	to = finished.value
 	if not (from isa string) or not (to isa string) then return null
 	if from[:1] == "[" or to[:1] == "[" then return null
-	window = temporal.TimeSpan.between(temporal.DateTime.receive(from), temporal.DateTime.receive(to))
-	if window isa error then return null
+	return {"binds": finished.binds, "from": from, "to": to}
+end function
+
+unifySpan = function(pattern, fact, binds)
+	"The bindings extended so a question's span holds a fact's moment, or null: the reading has to stand inside the window the question asked for, and a fact that holds over a span has to stand inside it whole."
+	window = spanWindow(pattern, binds)
+	if window == null then return null
+	asked = temporal.TimeSpan.between(temporal.DateTime.receive(window.from),
+		temporal.DateTime.receive(window.to))
+	if asked isa error then return null
 	if fact.at[:1] == "[" then
-		held = temporal.TimeSpan.receive(fact.at)
-		if held isa error then return null
-		if window.contains(held.start) == true and window.contains(held.finish) == true then return binds
+		reading = temporal.TimeSpan.receive(fact.at)
+		if reading isa error then return null
+		if asked.contains(reading.start) == true and asked.contains(reading.finish) == true then
+			return window.binds
+		end if
 		return null
 	end if
 	when = temporal.DateTime.receive(fact.at)
 	if when isa error then return null
-	if window.contains(when) == true then return binds
+	if asked.contains(when) == true then return window.binds
 	return null
 end function
 
