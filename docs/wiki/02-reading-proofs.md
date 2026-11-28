@@ -202,6 +202,23 @@ With nothing held twice it says so and stops:
   every claim the session holds, it holds once
 ```
 
+The report is not the only place it shows. An answer that stands on one of those readings carries
+the other certainties under it, where the number is read:
+
+```text
+> is-parent-of(bill, ?p)
+  is-parent-of(bill, tim)
+  also held at 40%: is-parent-of(bill, tim)
+  is-parent-of(bill, tim) ~ 40%
+```
+
+The line names the certainties the answer's reading does not carry - as a number, since a 100%
+reading prints with none - and the claim as it reads with no annotations, because the second
+certainty is what the session holds twice and not the service. It is said once per question,
+however many answers that claim stands behind. Two services answering one claim at one certainty is
+`/conflicts`' business and not this line's, which is about a second certainty; with `--nlp` the
+claim is said in words as every other fact is.
+
 ## Why keep the tree at all
 
 The tree is the difference between "the system says so" and an answer you can check. If a result is
