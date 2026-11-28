@@ -1244,6 +1244,20 @@ run = function(providers, declared, apiClient, triples, uid, ipwhois, geocode, o
 	h.check("and a question that stays unanswered announces none",
 		not holds(cozyAsked.answers.lines, "from an earlier reading") and
 			holds(cozyAsked.answers.lines, "no solution found"))
+	// The arithmetic in a rule's constraint can hold the variable a service would answer: the
+	// plan has to see the reading inside equal(?f, add(?c, 32)) as the fact it would list, or the
+	// branch is dropped and a cold question says "no solution" instead of asking the forecast.
+	converted = triples.parseRule(
+		"warm-f(?p, ?f) => has-temperature-2m(?p, ?c), equal(?f, add(divide(multiply(?c, 9), 5), 32))")
+	convertedStub = stubFor(weatherReply)
+	convertedAsked = startSession(providers.registry(convertedStub, declared, uid, [weatherDecl]),
+		["warm-f(" + located + ", ?f)", "quit"], [locatedLat, locatedLon],
+		[rules.Rule.make(converted.head, converted.body)])
+	h.check("a rule's arithmetic waits on the reading a service answers, and asks it",
+		convertedStub.calls == 1 and not holds(convertedAsked.answers.asked, "?f = "))
+	h.check("so the derived value is worked out from the reading that arrives",
+		holds(convertedAsked.answers.lines, "has-temperature-2m(" + located + ", 18.4)") and
+			holds(convertedAsked.answers.lines, "warm-f(" + located + ", 65.12)"))
 	triples.today = savedStaleDay
 
 	// ── A provider's fact says who answered it, and when ────────────────────

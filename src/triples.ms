@@ -1784,7 +1784,7 @@ bodyRequirements = function(conditions, facts, rules, depth, binds, open, newVar
 		// settles a field of its own once it can be judged, so a condition after it waiting on
 		// that field waits on the same fact: years-since gives ?n a value, and a comparison
 		// reading ?n is carried along rather than ending the branch.
-		if promisedBy(constraintTerms(first), binds, newVars) then
+		if waitsForFact(first, binds, newVars) then
 			return bodyRequirements(conditions[1:], facts, rules, depth, binds, open,
 				promiseVars(newVars, settles(first)), reportOpen)
 		end if
@@ -1862,22 +1862,58 @@ settles = function(constraint)
 	return []
 end function
 
+// Whether every variable a term holds is bound already or a fact the plan lists would bind it.
+settledByFacts = function(term, binds, newVars)
+	"The variables in a term, each one bound or one of the listed facts' to bind."
+	for part in varsIn(term)
+		value = substitute(part, binds)
+		if value isa Var then
+			if newVars.hasIndex(part.name) == 0 and newVars.hasIndex(value.name) == 0 then
+				return false
+			end if
+		end if
+	end for
+	return true
+end function
+
+// Whether a constraint can only be judged once a fact already listed arrives. equal is the one
+// that binds a free side from the other, so a side whose variables are all settled asks nothing
+// of its own: the rule deriving Fahrenheit writes equal(?f, add(?c, 32)), and ?f is no fact's to
+// bind - it is the answer, worked out when ?c arrives. Reading every field as a fact to wait for
+// dropped that branch, and a cold question never asked the service that answers ?c.
+waitsForFact = function(constraint, binds, newVars)
+	if not (constraint isa Equal) then return promisedBy(constraintTerms(constraint), binds, newVars)
+	leftReady = settledByFacts(constraint.left, binds, newVars)
+	rightReady = settledByFacts(constraint.right, binds, newVars)
+	if leftReady and rightReady then
+		return promisedBy([constraint.left, constraint.right], binds, newVars)
+	else if leftReady then
+		return promisedBy([constraint.left], binds, newVars)
+	else if rightReady then
+		return promisedBy([constraint.right], binds, newVars)
+	end if
+	return false
+end function
+
 promisedBy = function(terms, binds, newVars)
 	"Says whether a fact already listed would settle every field still free, so the check can only be judged once that fact exists."
 	waiting = false
+	// A field can be an expression rather than a variable - equal(?f, add(?c, 32)) - and the
+	// variable it waits on sits inside the call, where reading the field itself finds no Var.
+	// varsIn walks a call's arguments, so the reading the plan lists is seen as the promise it is.
 	for term in terms
-		if term isa Var then
-			value = substitute(term, binds)
+		for part in varsIn(term)
+			value = substitute(part, binds)
 			if value isa Var then
 				waiting = true
 				// A rule's variables are renamed and the head is unified with the goal's, so one free
 				// variable can stand under two names here: the one the constraint writes and the one
 				// it derefs to. Either of them promised is the same promise.
-				if newVars.hasIndex(term.name) == 0 and newVars.hasIndex(value.name) == 0 then
+				if newVars.hasIndex(part.name) == 0 and newVars.hasIndex(value.name) == 0 then
 					return false
 				end if
 			end if
-		end if
+		end for
 	end for
 	return waiting
 end function
