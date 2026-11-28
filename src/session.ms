@@ -303,63 +303,72 @@ end function
 // /conflicts is for: it groups the facts by the claim they make and prints the groups holding more
 // than one.
 //
-// The grouping is sameClaimAt - the comparison claimFor makes through sameClaim, with the certainty
-// left out - so the report and the prompt cannot read one claim two ways. A key hashed from the
-// terms and the moment would be a second opinion about identity: the moment is compared as a value
-// there and would be compared as its spelling here, and the two need not agree. The bucket of the
-// predicate only saves comparisons, so a session holding thousands of facts does not pay a
-// sameClaimAt for every pair of them.
+// The test is sameClaimAt - the comparison claimFor makes through sameClaim, with the certainty
+// left out - and the grouping is triples.ms's, so the report and the prompt cannot read one claim
+// two ways.
 //
 // The day a reading was answered on is not part of the grouping, since a re-answer on another day
 // is the case claimFor already replaces. What is left is one claim at two certainties, or from two
 // services, and a reader should know the session disagrees with itself before trusting either line.
 
 conflictsCommand = function(session, command, argument)
-	"Groups the facts the session holds by the claim they make, and prints every claim held more than once."
-	groups = {}
-	order = []
-	for known in session.facts
-		bucket = known.predicate
-		if not groups.hasIndex(bucket) then
-			groups[bucket] = []
-			order.push(bucket)
-		end if
-		matched = null
-		for group in groups[bucket]
-			if session.triples.sameClaimAt(group[0], known) then
-				matched = group
-				break
-			end if
-		end for
-		if matched == null then
-			groups[bucket].push([known])
-		else
-			matched.push(known)
-		end if
-	end for
+	"Groups the facts the session holds by the claim they make, printing every claim held more than once and every question answered two ways."
 	shared = []
-	for bucket in order
-		for group in groups[bucket]
-			if group.len > 1 then shared.push(group)
-		end for
+	for claim in session.triples.groupBy(session.facts, ["predicate"],
+			@session.triples.sameClaimAt)
+		if claim.len > 1 then shared.push(claim)
 	end for
-	if shared.len == 0 then
+	disputed = disputedGroups(session)
+	if shared.len == 0 and disputed.len == 0 then
 		repl.say(session, "note", "  every claim the session holds, it holds once")
 		return false
 	end if
-	repl.say(session, "note", "  " + repl.countText(shared.len, "claim") +
-		" the session holds more than once")
-	for held in shared
-		// The claim as it reads with no certainty and no service, then each reading of it as it
-		// is held, in the order search tries them.
-		claim = session.triples.SpoTriple.make(held[0].subject, held[0].predicate, held[0].object,
-			held[0].at)
-		session.io.say("    " + session.triples.paint(session.style, "fact", claim.text))
-		for known in held
-			session.io.say("      " + session.triples.paint(session.style, "fact", known.text))
+	if shared.len > 0 then
+		repl.say(session, "note", "  " + repl.countText(shared.len, "claim") +
+			" the session holds more than once")
+		for held in shared
+			// The claim as it reads with no certainty and no service, then each reading of it as
+			// it is held, in the order search tries them.
+			claim = session.triples.SpoTriple.make(held[0].subject, held[0].predicate,
+				held[0].object, held[0].at)
+			session.io.say("    " + session.triples.paint(session.style, "fact", claim.text))
+			for known in held
+				session.io.say("      " + session.triples.paint(session.style, "fact", known.text))
+			end for
 		end for
-	end for
+	end if
+	if disputed.len > 0 then
+		repl.say(session, "note", "  " + repl.countText(disputed.len, "question") +
+			" the session answers two ways")
+		for held in disputed
+			// The question the answers belong to, its object left open, then what each one says.
+			question = session.triples.SpoTriple.make(held[0].subject, held[0].predicate,
+				session.triples.Var.make("?"), held[0].at)
+			session.io.say("    " + session.triples.paint(session.style, "fact", question.text))
+			for known in held
+				session.io.say("      " + session.triples.paint(session.style, "fact", known.text))
+			end for
+		end for
+	end if
 	return false
+end function
+
+// ── One question answered two ways ────────────────────────────────────────
+// Two services can answer one question at one moment with different values. That is not a claim
+// held twice - the objects differ, so certainty is not what is at stake and the report above
+// cannot see it - and it is the reading a person has to judge, since a rule will use whichever
+// fact it meets first. What makes two answers a disagreement rather than one answer with several
+// values is contradicts in triples.ms: the same question at the same moment answered two ways,
+// with a service's reading on one side.
+
+disputedGroups = function(session)
+	"Every question the session holds two answers for at one moment, each with the readings that answer it."
+	answered = []
+	for question in session.triples.groupBy(session.facts, ["subject", "predicate", "at"],
+			@session.triples.sameMomentOf)
+		if session.triples.contradictionIn(question) then answered.push(question)
+	end for
+	return answered
 end function
 
 depthCommand = function(session, command, argument)
@@ -670,7 +679,7 @@ doubledReadings = function(session, question, proof)
 	"Every claim a proof's readings stand on that the session also holds at another certainty, with those other certainties as text."
 	claims = []
 	for reading in readsFromQuestion(session, question, proof)
-		if claimIn(session, claims, reading) then continue
+		if heldIn(session, claims, reading, @session.triples.sameClaimAt) then continue
 		claims.push(reading)
 	end for
 	found = []
@@ -691,10 +700,27 @@ doubledReadings = function(session, question, proof)
 	return found
 end function
 
-claimIn = function(session, claims, one)
-	"Says whether a list of facts already makes this one's claim."
-	for claim in claims
-		if session.triples.sameClaimAt(claim, one) then return true
+disputedReadings = function(session, question, proof)
+	"Every reading behind a proof that the session answers another way at one moment, with those other answers."
+	found = []
+	// A proof can rest on several readings of one question - a rule's two conditions, or two
+	// alternatives that agree - and the question is the same one, so it is named once.
+	for moment in session.triples.groupBy(readsFromQuestion(session, question, proof),
+			["subject", "predicate", "at"], @session.triples.sameMomentOf)
+		reading = moment[0]
+		others = []
+		for held in session.facts
+			if session.triples.contradicts(held, reading) then others.push(held)
+		end for
+		if others.len > 0 then found.push({"reading": reading, "others": others})
+	end for
+	return found
+end function
+
+heldIn = function(session, facts, one, same)
+	"Says whether these facts already hold one that `same` says is this one's: the same claim, or the same question at one moment."
+	for known in facts
+		if same(known, one) then return true
 	end for
 	return false
 end function
@@ -1284,34 +1310,17 @@ end function
 
 certainReadings = function(session, facts)
 	"The facts a question may answer from: every reading no surer reading of the same claim stands above."
-	// A cheap spelling of each fact groups the few that could be one claim, so the comparisons are
-	// between duplicates rather than every pair of facts; sameClaimAt still decides which are one
-	// claim, so a bucket can only cost the preference and never drop a reading that is alone.
-	buckets = {}
-	order = []
-	for fact in facts
-		key = session.triples.termText(fact.subject) + "|" +
-			session.triples.termText(fact.predicate) + "|" +
-			session.triples.termText(fact.object) + "|" + str(fact.at)
-		if buckets.hasIndex(key) then
-			buckets[key].push(fact)
-		else
-			buckets[key] = [fact]
-			order.push(key)
-		end if
-	end for
 	kept = []
-	for key in order
-		for fact in buckets[key]
-			beaten = false
-			for other in buckets[key]
-				if other.confidence <= fact.confidence then continue
-				if session.triples.sameClaimAt(other, fact) then
-					beaten = true
-					break
-				end if
-			end for
-			if not beaten then kept.push(fact)
+	for claim in session.triples.groupBy(facts, ["subject", "predicate", "object", "at"],
+			@session.triples.sameClaimAt)
+		// A tie at the top keeps every reading: two services at one certainty are two sources, and
+		// neither is surer than the other.
+		surest = 0
+		for fact in claim
+			if fact.confidence > surest then surest = fact.confidence
+		end for
+		for fact in claim
+			if fact.confidence == surest then kept.push(fact)
 		end for
 	end for
 	return kept
@@ -1342,6 +1351,7 @@ showAnswers = function(session, question, proofs)
 	// The trees above are each proof's own, since two ways to a fact are two arguments for it.
 	seen = {}
 	saidClaims = []
+	saidQuestions = []
 	saidTrue = 0
 	for proof in proofs
 		// --verbose gives the steps before the answer they arrive at, so a run reads in the
@@ -1380,10 +1390,19 @@ showAnswers = function(session, question, proofs)
 		// The percentage an answer carries is not the only one the session holds for the claim it
 		// stands on: one line per such claim, once per question however many answers stand on it.
 		for doubled in doubledReadings(session, question, proof)
-			if claimIn(session, saidClaims, doubled.claim) then continue
+			if heldIn(session, saidClaims, doubled.claim, @session.triples.sameClaimAt) then continue
 			saidClaims.push(doubled.claim)
 			repl.say(session, "note", "  also held at " + doubled.certainties.join(" and ") + ": " +
 				session.triples.speak(doubled.claim, session.nlp))
+		end for
+		// The same question at one moment answered two ways: the value the answer passes over is
+		// worth a line, and one line per question however many answers stand on it.
+		for disputed in disputedReadings(session, question, proof)
+			if heldIn(session, saidQuestions, disputed.reading, @session.triples.sameMomentOf) then continue
+			saidQuestions.push(disputed.reading)
+			for other in disputed.others
+				repl.say(session, "note", "  also held: " + session.triples.speak(other, session.nlp))
+			end for
 		end for
 	end for
 end function

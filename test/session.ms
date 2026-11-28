@@ -909,6 +909,43 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 		printed(saying(twice, [grandRule], ["is-grandparent-of(bill, ?g)"]).answers.lines,
 			"  also held at 40%: bill is parent of tim"))
 
+	// ── One question answered two ways ──────────────────────────────────────
+	// Two services can answer one question at one moment with different values. The objects
+	// differ, so it is not a claim held twice and certainty is not what is at stake: the values
+	// are, and a rule will use whichever fact it meets first.
+
+	labWarm = t.SpoTriple.parse("has-temperature(lab, 21.5) @ 2026-11-25 ~ 60% # other.local/reading 2026-11-25")
+	labCold = t.SpoTriple.parse("has-temperature(lab, 19.0) @ 2026-11-25 ~ 80% # desk.local/reading 2026-11-25")
+	disagree = startSession([labWarm, labCold], [], ["/conflicts"])
+	h.check("/conflicts names a question the session answers two ways",
+		printed(disagree.answers.lines, "  1 question the session answers two ways") and
+			printed(disagree.answers.lines, "    has-temperature(lab, ?) @ 2026-11-25"))
+	// One service's reading against another's is the case this is for; two lines written by hand
+	// are not a disagreement, since a relation may hold more than one object at one moment.
+	familyKin = [t.SpoTriple.parse("is-parent-of(henry, oliver) @ 2026-11-25"),
+		t.SpoTriple.parse("is-parent-of(henry, clara) @ 2026-11-25")]
+	h.check("two typed facts of one moment are not a disagreement",
+		not holds(startSession(familyKin, [], ["/conflicts"]).answers.lines, "two ways"))
+	h.check("and the prompt stays quiet about them too",
+		not holds(startSession(familyKin, [], ["is-parent-of(henry, ?p)"]).answers.lines,
+			"also held"))
+	h.check("and prints both answers with their certainty and their service",
+		printed(disagree.answers.lines, "      " + labWarm.text) and
+			printed(disagree.answers.lines, "      " + labCold.text))
+	// Two moments are two questions, even when their values differ.
+	splitValues = [labWarm, t.SpoTriple.parse("has-temperature(lab, 19.0) @ 2026-11-26 ~ 80%")]
+	h.check("another moment is another question",
+		not holds(startSession(splitValues, [], ["/conflicts"]).answers.lines, "two ways"))
+	// Both kinds in one report: a claim held twice, and a question answered two ways.
+	bothKinds = startSession([wetLow, wetHigh, labWarm, labCold], [], ["/conflicts"])
+	h.check("/conflicts reports both kinds at once",
+		printed(bothKinds.answers.lines, "  1 claim the session holds more than once") and
+			printed(bothKinds.answers.lines, "  1 question the session answers two ways"))
+	// Under the answer: the value the answer passes over is named there too, once per question.
+	contradicted = startSession([labWarm, labCold], [], ["has-temperature(lab, ?t)"])
+	h.check("the prompt names the other answer under the answer",
+		printed(contradicted.answers.lines, "  also held: " + labCold.text))
+
 	// ── What a claim held at several certainties counts as ──────────────────
 	// Every reading stays held - /facts lists both, /conflicts reports the pair, the answer's line
 	// names the other one - but a claim answers only at its most certain reading, so neither the

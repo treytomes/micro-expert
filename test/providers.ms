@@ -1258,6 +1258,17 @@ run = function(providers, declared, apiClient, triples, uid, ipwhois, geocode, o
 	h.check("so the derived value is worked out from the reading that arrives",
 		holds(convertedAsked.answers.lines, "has-temperature-2m(" + located + ", 18.4)") and
 			holds(convertedAsked.answers.lines, "warm-f(" + located + ", 65.12)"))
+	// Which side of equal carries the answer is the rule's business, so the side that arrives is
+	// the side the plan reads: written the other way round, the question still asks the service.
+	reversed = triples.parseRule(
+		"warm-c(?p, ?f2) => has-temperature-2m(?p, ?c), equal(add(divide(multiply(?c, 9), 5), 32), ?f2)")
+	reversedStub = stubFor(weatherReply)
+	reversedAsked = startSession(providers.registry(reversedStub, declared, uid, [weatherDecl]),
+		["warm-c(" + located + ", ?f)", "quit"], [locatedLat, locatedLon],
+		[rules.Rule.make(reversed.head, reversed.body)])
+	h.check("and the other side of equal asks the service too",
+		reversedStub.calls == 1 and holds(reversedAsked.answers.lines,
+			"warm-c(" + located + ", 65.12)"))
 	triples.today = savedStaleDay
 
 	// ── A provider's fact says who answered it, and when ────────────────────

@@ -307,16 +307,100 @@ SpoTriple.parse = function(line)
 	return triple
 end function
 
+sameMomentOf = function(one, other)
+	"Says whether two facts ask one question at one moment - the same subject, predicate and moment, whatever value each answers with."
+	return termText(one.subject) == termText(other.subject) and
+		termText(one.predicate) == termText(other.predicate) and one.at == other.at
+end function
+
 sameClaimAt = function(one, other)
 	"Says whether two facts make the same claim at any certainty - the same subject, predicate, object and moment, which is sameClaim with its confidence left out."
-	return termText(one.subject) == termText(other.subject) and
-		termText(one.predicate) == termText(other.predicate) and
-		termText(one.object) == termText(other.object) and one.at == other.at
+	return sameMomentOf(one, other) and termText(one.object) == termText(other.object)
+end function
+
+disagreeWith = function(one, other)
+	"Says whether two facts answer one question at one moment differently: the same subject, predicate and moment, and a different object."
+	return sameMomentOf(one, other) and termText(one.object) != termText(other.object)
 end function
 
 sameClaim = function(one, other)
 	"Says whether two facts make the same claim - the same subject, predicate, object, moment and confidence - whatever service answered them, or on what day."
 	return sameClaimAt(one, other) and one.confidence == other.confidence
+end function
+
+// ── Two facts that cannot both hold ─────────────────────────────────────────
+// A question answered two ways at one moment is not a claim held twice: the objects differ, so the
+// certainty is not what is at stake. It is a disagreement all the same, and one a person has to
+// judge, since a rule uses whichever fact it meets first.
+//
+// One side of it must come from a service. Two lines written by hand about one moment are not a
+// contradiction - henry is a parent of oliver and of clara, and both are true - while a service
+// states a reading, and two readings of one moment cannot both hold. The gate is here, once, so a
+// report of the disagreement and the note under an answer count the same ones.
+
+contradicts = function(one, other)
+	"Says whether two facts contradict: one question at one moment answered two ways, with a service's reading on one side."
+	if not disagreeWith(one, other) then return false
+	return one.source != null or other.source != null
+end function
+
+contradictionIn = function(facts)
+	"Says whether any two of these facts contradict, which is what makes their question a disagreement rather than one answer with several values."
+	if facts.len < 2 then return false
+	for at in range(0, facts.len - 2)
+		for other in range(at + 1, facts.len - 1)
+			if contradicts(facts[at], facts[other]) then return true
+		end for
+	end for
+	return false
+end function
+
+// ── Grouping by one identity test ───────────────────────────────────────────
+// Three reports ask the same question of a list of facts - which of them say the same thing by
+// some test - and differ only in the test: sameClaimAt for a claim held twice, sameMomentOf for a
+// question answered two ways, and sameClaimAt again for the readings a question may answer from.
+// So the loop is here once, and each caller says which test it means.
+//
+// A group has to be found by comparing facts rather than by hashing a key: sameClaimAt compares a
+// moment as the value it is, and a hashed spelling would compare the text, so the two could
+// disagree about identity. The fields only bucket the facts that could be one group - a cheap
+// spelling of what the test reads - so a bucket can cost comparisons and never merge two groups.
+// That is also why each caller names the fields its own test reads: leaving one out makes a bucket
+// larger, which is only slower, while adding one makes it smaller than the test allows.
+
+groupBy = function(facts, fields, same)
+	"Groups the facts by one identity test: the fields spell a bucket key that facts the test would group agree on, and the test decides. The groups come back in the order their first fact was seen."
+	buckets = {}
+	order = []
+	for fact in facts
+		key = ""
+		for field in fields
+			key = key + "|" + str(termText(fact[field]))
+		end for
+		if not buckets.hasIndex(key) then
+			buckets[key] = []
+			order.push(key)
+		end if
+		found = null
+		for group in buckets[key]
+			if same(group[0], fact) then
+				found = group
+				break
+			end if
+		end for
+		if found == null then
+			buckets[key].push([fact])
+		else
+			found.push(fact)
+		end if
+	end for
+	groups = []
+	for key in order
+		for group in buckets[key]
+			groups.push(group)
+		end for
+	end for
+	return groups
 end function
 
 
