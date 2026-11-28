@@ -18,7 +18,8 @@
 //       "depth": 8, "minConfidence": 0, "verbose": 0, "nlp": 0, "style": style,
 //       "schema": schema, "types": types, "paths": paths, "knowledge": knowledge,
 //       "providers": registry,
-//       "io": {"read": reader, "say": writer}, "askWhy": reason}
+//       "io": {"read": reader, "say": writer}, "askWhy": reason, "askType": type,
+//       "askKind": kind, "askFact": fact}
 //
 // verbose prints the proof tree before each answer, and nlp says an answer - and the tree
 // above it - as sentences instead of facts. Both are off unless the run asked for them.
@@ -51,7 +52,15 @@
 // askWhy is set while a question waits for a value: what a value there stands for, and the
 // question the fact is needed for when it is a rule's. A host that reads at a terminal has
 // the report right above the prompt and ignores it; a notebook draws the question in a box
-// under its own cell, and the box can outlive that report.
+// under its own cell, and the box can outlive that report. askType is set for the same
+// moment: the field's schema type, so a host can put up the control the value takes - a
+// checkbox for a boolean, a list for an enum, a calendar for a date - rather than a blank
+// line the reader has to guess the shape of. Both are cleared again once the value is in.
+//
+// askKind and askFact are set for the other question a session puts. A fact a question completed
+// is offered rather than assumed, and a host can put that offer its own way - Add and Don't add
+// rather than a [y/N] line - if it knows which offer it is and which fact it would add: askKind
+// says "confirm", askFact names the fact, and both are cleared once the offer is answered.
 //
 // A line starting with / is a command for the session itself (see commandList); any
 // other line is knowledge or a question, and the report already draws the difference:
@@ -121,6 +130,8 @@ commandTable = function()
 		{"name": "/rules", "note": "list the rules", "run": @listRules},
 		{"name": "/mermaid", "note": "draw the facts as Mermaid, or write them to a file",
 			"parameters": [{"name": "file", "optional": 1}], "run": @mermaidCommand},
+		{"name": "/forward", "note": "print what follows from the facts, or for one predicate",
+			"parameters": [{"name": "predicate", "optional": 1}], "run": @forwardCommand},
 		{"name": "/verbose", "note": "show the proof tree before each answer, or stop showing it",
 			"parameters": [{"name": "on|off", "optional": 1}], "run": @verboseCommand},
 		{"name": "/nlp", "note": "say answers as sentences, or as the facts they are",
@@ -397,6 +408,116 @@ picturePath = function(path)
 	return path + ".svg"
 end function
 
+// ── What the facts imply ────────────────────────────────────────────────────
+// /forward runs the same rules the other way round: src/rete.ms derives what follows from
+// everything the session holds, so the command prints a closure rather than answering one
+// question. The network is kept between calls, which is what the structure is for, and it is
+// held to the session's facts rather than to the facts it happened to be given.
+//
+// Holding it costs a comparison of claims: a fact the session no longer holds is retracted,
+// and everything that stood on nothing else goes with it, while a fact that arrived since is
+// added. So /retract, /undo, a corrected unique(...) value and a file loaded over the facts are
+// all the same change to the chain - what left and what arrived - and none of them is a reason
+// to build the network again. The rules are: a chain's nodes are a rule's conditions in the
+// order it wrote them, so a rule added, replaced or loaded is a new network.
+
+forwardCommand = function(session, command, parameters)
+	"Prints the facts that follow from what the session holds, or the ones that follow for one predicate."
+	wanted = null
+	if parameters.len > 0 then
+		wanted = parameters[0]
+		problem = session.triples.predicateProblem(wanted)
+		if problem != null then
+			repl.say(session, "warning", "  " + problem + ": " + wanted)
+			return false
+		end if
+	end if
+	net = forwardNetwork(session)
+	// A rule set that builds a new value on every pass runs until the network's own ceiling
+	// stops it, and a session handed more facts than that stops there too. Saying so is what
+	// keeps an incomplete closure from passing for a whole one.
+	if net.halted then
+		repl.say(session, "warning", "  the chain stopped at its ceiling of " +
+			repl.countText(net.facts.len, "fact") + ", so this is not all of what follows")
+	end if
+	follows = []
+	if wanted == null then
+		for entry in net.derived
+			follows.push(entry.fact)
+		end for
+	else
+		follows = net.derivedOf(wanted)
+	end if
+	if follows.len == 0 then
+		if wanted == null then
+			repl.say(session, "note", "  nothing follows from what the session holds")
+		else
+			repl.say(session, "note", "  nothing follows for " + wanted)
+		end if
+		forwardLeftOut(session, net, wanted)
+		return false
+	end if
+	if wanted == null then
+		verb = " follow from the "
+		if follows.len == 1 then verb = " follows from the "
+		repl.say(session, "note", "  " + repl.countText(follows.len, "fact") + verb +
+			str(session.facts.len) + " the session holds")
+	else
+		repl.say(session, "note", "  " + repl.countText(follows.len, "fact") + " for " + wanted)
+	end if
+	for known in follows
+		session.io.say("    " + session.triples.paint(session.style, "fact", known.text))
+	end for
+	forwardLeftOut(session, net, wanted)
+	return false
+end function
+
+forwardLeftOut = function(session, net, wanted)
+	"Names the rules the chain could not run, so a predicate with no facts here is not taken for one with no answer."
+	named = []
+	seen = {}
+	for entry in net.skipped
+		predicate = entry.rule.head.predicate
+		if wanted != null and predicate != wanted then continue
+		if seen.hasIndex(predicate) then continue
+		seen[predicate] = 1
+		named.push(predicate)
+	end for
+	if named.len == 0 then return
+	repl.say(session, "note", "  backward chaining still answers " + named.join(", ") +
+		": a forward chain cannot conclude from not(...)")
+end function
+
+forwardNetwork = function(session)
+	"The session's forward chain: the one it has while its rules are still the ones that network was built from, held to the facts the session holds now; a new one when they are not."
+	if session.hasIndex("network") == 0 then session.network = null
+	if session.network == null or not forwardRulesFit(session) then
+		session.network = session.rete.Rete.make(session.triples, session.rules)
+		session.network.add(session.facts)
+		session.forwardRules = []
+		for rule in session.rules
+			session.forwardRules.push(rule.text)
+		end for
+		return session.network
+	end if
+	// The facts are the change a chain can take: what left is retracted with what stood on it
+	// and what arrived is added, so the closure follows the session without being built again.
+	session.network.hold(session.facts)
+	return session.network
+end function
+
+forwardRulesFit = function(session)
+	"Says whether the network was built from the rules the session holds now, which is the one change a network cannot take."
+	if session.hasIndex("forwardRules") == 0 then return false
+	if session.forwardRules.len != session.rules.len then return false
+	// range(0, -1) counts down rather than being empty, so an empty rule set is passed over.
+	if session.forwardRules.len == 0 then return true
+	for index in range(0, session.forwardRules.len - 1)
+		if session.forwardRules[index] != session.rules[index].text then return false
+	end for
+	return true
+end function
+
 // ── The components ───────────────────────────────────────────────────────────
 // The three data files the session is made of, described the way the repl library builds its save and
 // load commands from: what each is called, one of them for the messages, and the two calls that
@@ -524,9 +645,18 @@ prepare = function(session)
 	// Only changes the session makes can be taken back, never the knowledge base it
 	// started from: /undo reads the list this starts empty.
 	session.changes = []
-	// A question sets the reason it asks while it waits and puts this back after; a host that
-	// draws the question away from the report above it reads it there.
+	// /forward builds its network on first use and keeps it for the run; nothing has been
+	// given to a network yet.
+	session.network = null
+	// A question sets the reason it asks, and the type the value takes, while it waits and puts
+	// both back after; a host that draws the question away from the report above it reads them
+	// there.
 	session.askWhy = ""
+	session.askType = null
+	// The other question a session puts offers a fact it completed, and publishes itself the same
+	// way: which offer it is, and the fact it would add.
+	session.askKind = null
+	session.askFact = null
 	// What the library needs from this module: how to read a line that is not a command,
 	// and the commands the session answers itself. The loop is the repl library's.
 	session.fallback = @handleLine
@@ -1447,7 +1577,13 @@ end function
 confirmFact = function(session, triple)
 	"Offers to add a missing fact that has no variables to fill in; says whether that changed the knowledge base."
 	session.io.say("  " + session.triples.paint(session.style, "fact", triple.text))
+	// Published while the offer waits, the way a value's askWhy and askType are: a host can ask
+	// with Add and Don't add rather than a [y/N] line, and knows which fact it is offering.
+	session.askKind = "confirm"
+	session.askFact = triple.text
 	answer = repl.ask(session, "  add it? [y/N] ")
+	session.askKind = null
+	session.askFact = null
 	if answer == null then return "stopped"
 	answer = session.triples.trimSpace(answer)
 	// The commands a question honours are read before the answer is lowered, since a fact's
@@ -1550,8 +1686,10 @@ askValue = function(session, triple, variable, labels, question)
 		choices = choiceValues(type)
 		showChoices(session, choices)
 		session.askWhy = meaning
+		session.askType = type
 		value = repl.ask(session, "  ?" + labels[variable.name] + " = ")
 		session.askWhy = ""
+		session.askType = null
 		if value == null then return null
 		value = session.triples.trimSpace(value)
 		if value == "" then return null

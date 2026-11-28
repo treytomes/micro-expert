@@ -31,6 +31,7 @@ import "facts"
 import "rules"
 import "schema"
 import "knowledge"
+import "rete"
 
 build = function(triples, Rule, options, style)
 	"The session a run is made of, or an error naming the file that would not read."
@@ -75,6 +76,7 @@ build = function(triples, Rule, options, style)
 		"types": types,
 		"paths": paths,
 		"knowledge": knowledge,
+		"rete": rete,
 		"providers": null,
 	}
 end function
