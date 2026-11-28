@@ -66,6 +66,7 @@ build = function(triples, Rule, options, style)
 		"facts": loadedFacts,
 		"rules": loadedRules,
 		"depth": options.values.depth,
+		"minConfidence": options.values["min-confidence"],
 		"verbose": options.values.verbose,
 		"nlp": options.values.nlp,
 		"offline": options.values.offline,

@@ -68,7 +68,7 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 	// ── A scripted session ───────────────────────────────────────────────────
 
 	// A session over a script of typed lines, recording what it printed and asked.
-	startSession = function(facts, ruleList, script, style=null, verbose=0, types=null, paths=null, nlp=0)
+	startSession = function(facts, ruleList, script, style=null, verbose=0, types=null, paths=null, nlp=0, floor=0)
 		if paths == null then paths = {}
 		answers = {"lines": [], "asked": [], "whys": [], "kinds": [], "facts": [], "at": 0}
 		reader = function(question)
@@ -86,8 +86,8 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 			answers.lines.push(line)
 		end function
 		session = {"triples": t, "Rule": rules.Rule, "facts": facts, "rules": ruleList,
-			"depth": 8, "verbose": verbose, "nlp": nlp, "style": style, "schema": schema, "types": types,
-			"paths": paths, "knowledge": knowledge, "rete": rete,
+			"depth": 8, "minConfidence": floor, "verbose": verbose, "nlp": nlp, "style": style,
+			"schema": schema, "types": types, "paths": paths, "knowledge": knowledge, "rete": rete,
 			"io": {"read": @reader, "say": @writer}}
 		answers.session = session
 		host.run(session)
@@ -1014,6 +1014,44 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 			same.session.facts.len == 1)
 	other = startSession([spo("zed", "has-age", 24)], [], ["has-age(tim, 17)"], null, 0, uniqueAge)
 	h.check("another subject is another pair", other.session.facts.len == 2)
+	// A correction is only a correction if it is at least as certain: a guess does not take the
+	// place of a fact the session was sure of, which is what a fuzzy reading would otherwise do.
+	lessSure = startSession([t.SpoTriple.parse("has-age(zed, 24) ~ 90%")], [],
+		["has-age(zed, 17) ~ 40%"], null, 0, uniqueAge)
+	h.check("a less certain value does not take a surer one's place",
+		printed(lessSure.answers.lines,
+			"  kept has-age(zed, 24) ~ 90%: has-age(zed, 17) ~ 40% is less certain"))
+	h.check("and the value it would have replaced is still the one held",
+		lessSure.session.facts.len == 1 and lessSure.session.facts[0].text == "has-age(zed, 24) ~ 90%")
+	surer = startSession([t.SpoTriple.parse("has-age(zed, 24) ~ 40%")], [],
+		["has-age(zed, 17) ~ 90%"], null, 0, uniqueAge)
+	h.check("a surer value does take a less certain one's place",
+		surer.session.facts.len == 1 and surer.session.facts[0].text == "has-age(zed, 17) ~ 90%")
+	equal = startSession([t.SpoTriple.parse("has-age(zed, 24) ~ 40%")], [],
+		["has-age(zed, 17) ~ 40%"], null, 0, uniqueAge)
+	h.check("and equal certainty still corrects the value",
+		equal.session.facts[0].text == "has-age(zed, 17) ~ 40%")
+
+	// ── A confidence floor ────────────────────────────────────────────────────
+	// --min-confidence hides nothing: an answer below the floor is still answered, with the
+	// percentage at the end of its line and a sentence saying it is a guess.
+	sure = t.SpoTriple.parse("has-age(zed, 90) ~ 90%")
+	guess = t.SpoTriple.parse("has-age(ann, 30) ~ 40%")
+	ageQuestion = ["has-age(?p, ?n)"]
+	quiet = startSession([sure, guess], [], ageQuestion, null, 0, uniqueAge)
+	h.check("a run with no floor says nothing about how sure an answer is",
+		not holds(quiet.answers.lines, "below the"))
+	floored = startSession([sure, guess], [], ageQuestion, null, 0, uniqueAge, null, 0, 50)
+	h.check("an answer below the floor is answered, and said in words to be a guess",
+		printed(floored.answers.lines, "  has-age(ann, 30) ~ 40%") and
+			printed(floored.answers.lines, "  answered at 40%, below the 50% floor"))
+	h.check("and one above the floor is answered without the words",
+		printed(floored.answers.lines, "  has-age(zed, 90) ~ 90%") and
+			not printed(floored.answers.lines, "  answered at 90%, below the 50% floor"))
+	atFloor = startSession([t.SpoTriple.parse("has-age(ann, 30) ~ 50%")], [], ageQuestion,
+		null, 0, uniqueAge, null, 0, 50)
+	h.check("an answer exactly at the floor is not below it",
+		not holds(atFloor.answers.lines, "below the"))
 
 	// A value given at the prompt is set the same way one typed at the prompt is: a unique(...)
 	// field's value is corrected rather than duplicated. Nobody has 30, so the question is open

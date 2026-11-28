@@ -19,6 +19,13 @@ declare = function(cli, cmd)
 		"description": "Maximum backward-chaining depth.",
 	})
 	cli.add(cmd, {
+		"name": "min-confidence",
+		"aliases": ["--min-confidence"],
+		"type": "number",
+		"default": 0,
+		"description": "Say in words which answers fall below this confidence: 0 to 100, default 0.",
+	})
+	cli.add(cmd, {
 		"name": "verbose",
 		"aliases": ["--verbose"],
 		"type": "flag",

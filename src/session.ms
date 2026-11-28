@@ -15,12 +15,17 @@
 // without a seven-argument list:
 //
 //   session = {"triples": triples, "Rule": Rule, "facts": facts, "rules": rules,
-//       "depth": 8, "verbose": 0, "nlp": 0, "style": style, "schema": schema,
-//       "types": types, "paths": paths, "knowledge": knowledge, "providers": registry,
+//       "depth": 8, "minConfidence": 0, "verbose": 0, "nlp": 0, "style": style,
+//       "schema": schema, "types": types, "paths": paths, "knowledge": knowledge,
+//       "providers": registry,
 //       "io": {"read": reader, "say": writer}, "askWhy": reason}
 //
 // verbose prints the proof tree before each answer, and nlp says an answer - and the tree
 // above it - as sentences instead of facts. Both are off unless the run asked for them.
+//
+// minConfidence is --min-confidence, and it hides nothing: an answer less certain than it is
+// still answered, and said in words as a guess, since a percentage at the end of a line is
+// easy to read past. Zero is no floor at all, which is what a run naming none asked for.
 //
 // schema is schema.ms, the module that knows the field-type format, and types is what it
 // loaded from data/schema.kb - or null for a session that checks nothing. A fact typed
@@ -730,7 +735,16 @@ addFact = function(session, triple)
 		end if
 	end if
 	taken = takenFact(session, triple)
-	if taken != null then return replaceFact(session, triple, taken)
+	if taken != null then
+		// A correction has to be at least as certain as what it corrects: a reading a service was
+		// 40% sure of does not take the place of the 90% one the session already holds.
+		if triple.confidence < taken.held.confidence then
+			repl.say(session, "warning", "  kept " + taken.held.text + ": " + triple.text +
+				" is less certain")
+			return false
+		end if
+		return replaceFact(session, triple, taken)
+	end if
 	session.facts.push(triple)
 	noteChange(session, {"kind": "add", "added": triple})
 	repl.say(session, "added", "  added " + triple.text)
@@ -739,7 +753,9 @@ end function
 
 // A unique(...) field takes one value, so a second one is a correction rather than a second
 // fact: has-gender(zed, male) and then has-gender(zed, female) leaves one gender, and the new
-// one stands where the old one stood, since search tries facts in the order they are held.
+// one stands where the old one stood, since search tries facts in the order they are held. What
+// the two are sure of decides it: equal or greater certainty corrects, and a guess among two
+// readings does not take the place of the surer one.
 
 replaceFact = function(session, triple, taken)
 	"Puts a fact where the one a unique(...) field already had stood, so the value is corrected rather than duplicated."
@@ -984,8 +1000,23 @@ showAnswers = function(session, question, proofs)
 			if seen.hasIndex(answer.text) then continue
 			seen[answer.text] = 1
 			repl.say(session, "answer", "  " + session.triples.speak(answer, session.nlp))
+			// --min-confidence does not hide the answer: it says in words what the percentage at
+			// the end of the line says quietly, since a guess read past is a guess believed.
+			if belowFloor(session, answer.confidence) then
+				repl.say(session, "note", "  answered at " + answer.confidence + "%, below the " +
+					session.minConfidence + "% floor")
+			end if
 		end for
 	end for
+end function
+
+belowFloor = function(session, confidence)
+	"Says whether an answer is less certain than the floor a run was given, so it is said as a guess too."
+	// A host's session need not carry the field, and a map says Key Not Found for a name it does
+	// not hold rather than answering null, so it is asked for before it is read.
+	if not session.hasIndex("minConfidence") then return false
+	if session.minConfidence == null or session.minConfidence <= 0 then return false
+	return confidence < session.minConfidence
 end function
 
 groundedFacts = function(session, question, proof)

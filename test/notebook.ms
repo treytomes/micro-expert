@@ -120,6 +120,15 @@ run = function(notebook, engine, sessionModule, triples, rules, cli, options, h)
 	// /online, so a cell that asks where the session is prompts rather than reaching the network.
 	h.check("a notebook's session asks no service until it is told to",
 		not (first isa error) and first.providers == null)
+	// --min-confidence reaches the session through the same record --depth does, and its name on
+	// the command line has a dash in it while the field does not: a run that asked for a floor
+	// must not be handed null and answer as if it had asked for nothing.
+	floored = engine.build(triples, rules.Rule,
+		parsed(["--domain", "data", "--min-confidence", "50"]), null)
+	h.check("--min-confidence is the floor the session answers under",
+		not (floored isa error) and floored.minConfidence == 50)
+	h.check("and a run that named no floor has none",
+		not (first isa error) and first.minConfidence == 0)
 
 	// ── The services are a cell's choice ────────────────────────────────────
 	// /online is what attaches the registry: a notebook asks nothing until a cell runs it, and a

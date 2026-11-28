@@ -163,6 +163,7 @@ Verbose run: depth 8
 | Option | Meaning |
 | --- | --- |
 | `--depth <NUM>` | Maximum backward-chaining depth, default `8`; `0` is facts only |
+| `--min-confidence <NUM>` | Say in words which answers fall below this confidence, `0` to `100`; default `0`, which says nothing |
 | `--verbose` | Print the proof tree before each answer |
 | `--nlp` | Say answers, and the trees above them, as sentences |
 | `--offline` | Refuse network calls: answer from the files and the prompt |
