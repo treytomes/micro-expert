@@ -879,6 +879,35 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 			"  refused: less-than-or-equal(3, 18): the predicate is a constraint, checked in a " +
 				"rule body rather than stored or asked"))
 
+	// ── A reading the session holds twice ────────────────────────────────────
+	// A fact is identified by what it says and how sure it is, so a claim stated again at another
+	// certainty is a second fact: /conflicts reports the pair on request, and this says it under
+	// the answer that stands on one of them, where the percentage is read.
+
+	twice = ancestry + [t.SpoTriple.parse("is-parent-of(bill, tim) ~ 90%")]
+	h.check("an answer that stands on a claim held twice says so",
+		printed(startSession(twice, [grandRule], ["is-grandparent-of(bill, ?g)"]).answers.lines,
+			"  also held at 90%: is-parent-of(bill, tim)"))
+	// The answer stands on the 40% reading, which the search tries first, so 90% is the other one.
+	h.check("and says nothing when the claim is held at one certainty",
+		not holds(startSession(ancestry, [grandRule], ["is-grandparent-of(bill, ?g)"]).answers.lines,
+			"also held"))
+	// The moment is part of the claim, so two hours of one variable are two claims and no line.
+	hoursApart = [wetLow, t.SpoTriple.parse("has-precipitation(berlin, 4.1) @ 2026-11-23 ~ 90%")]
+	h.check("two moments are two claims, and nothing is said",
+		not holds(startSession(hoursApart, [], ["has-precipitation(berlin, ?p)"]).answers.lines,
+			"also held"))
+	// A fact the session holds twice stands on its own: ask for a value and each reading is an
+	// answer, with one line under the first one said.
+	h.check("a fact the session holds twice is said under the answer too",
+		printed(startSession([wetLow, wetHigh], [], ["has-precipitation(berlin, ?p)"]).answers.lines,
+			"  also held at 90%: has-precipitation(berlin, 4.1) @ 2026-11-22"))
+	// --nlp says the claim in words, as it says every other fact. The certainties keep their numbers
+	// rather than the sentence's 'confident', since the pair is the point of the line.
+	h.check("--nlp says the claim in words as well",
+		printed(saying(twice, [grandRule], ["is-grandparent-of(bill, ?g)"]).answers.lines,
+			"  also held at 90%: bill is parent of tim"))
+
 	// ── Taking a fact back ───────────────────────────────────────────────────
 
 	taken = startSession(family + [], [], ["is-parent-of(walter, susan)", "/undo", "/undo"])

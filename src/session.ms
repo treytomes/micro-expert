@@ -659,6 +659,46 @@ weakestReadings = function(session, proof)
 	return found
 end function
 
+// ── A reading the session holds twice ──────────────────────────────────────
+// A fact is identified by what it says and how sure it is, so one claim can sit in the session
+// twice at two certainties. /conflicts reports that on request; an answer that stands on one of
+// those readings says it where the number is read, since the percentage on the answer line is not
+// the only one the session has for the claim behind it. The test is sameClaimAt - the one the
+// report and claimFor use - so the prompt and /conflicts cannot differ over what one claim is.
+
+doubledReadings = function(session, question, proof)
+	"Every claim a proof's readings stand on that the session also holds at another certainty, with those other certainties as text."
+	claims = []
+	for reading in readsFromQuestion(session, question, proof)
+		if claimIn(session, claims, reading) then continue
+		claims.push(reading)
+	end for
+	found = []
+	for claim in claims
+		others = []
+		for held in session.facts
+			if held.confidence == claim.confidence then continue
+			if not session.triples.sameClaimAt(held, claim) then continue
+			certainty = str(held.confidence) + "%"
+			if others.indexOf(certainty) == null then others.push(certainty)
+		end for
+		if others.len == 0 then continue
+		// The claim without its annotations: the certainties are said beside it in numbers of
+		// their own, and a service is not what was held twice.
+		found.push({"claim": session.triples.SpoTriple.make(claim.subject, claim.predicate,
+			claim.object, claim.at), "certainties": others})
+	end for
+	return found
+end function
+
+claimIn = function(session, claims, one)
+	"Says whether a list of facts already makes this one's claim."
+	for claim in claims
+		if session.triples.sameClaimAt(claim, one) then return true
+	end for
+	return false
+end function
+
 // ── The components ───────────────────────────────────────────────────────────
 // The three data files the session is made of, described the way the repl library builds its save and
 // load commands from: what each is called, one of them for the messages, and the two calls that
@@ -1250,6 +1290,7 @@ showAnswers = function(session, question, proofs)
 	// or a condition written twice - so a fact is said once, whichever proof got there first.
 	// The trees above are each proof's own, since two ways to a fact are two arguments for it.
 	seen = {}
+	saidClaims = []
 	saidTrue = 0
 	for proof in proofs
 		// --verbose gives the steps before the answer they arrive at, so a run reads in the
@@ -1284,6 +1325,14 @@ showAnswers = function(session, question, proofs)
 				repl.say(session, "note", "  answered at " + answer.confidence + "%, below the " +
 					session.minConfidence + "% floor")
 			end if
+		end for
+		// The percentage an answer carries is not the only one the session holds for the claim it
+		// stands on: one line per such claim, once per question however many answers stand on it.
+		for doubled in doubledReadings(session, question, proof)
+			if claimIn(session, saidClaims, doubled.claim) then continue
+			saidClaims.push(doubled.claim)
+			repl.say(session, "note", "  also held at " + doubled.certainties.join(" and ") + ": " +
+				session.triples.speak(doubled.claim, session.nlp))
 		end for
 	end for
 end function
