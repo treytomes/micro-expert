@@ -361,6 +361,30 @@ run = function(t, rules, h)
 	h.check("another place's clock is moved by how far the two stand from UTC",
 		placeClock("tokyo").value == "2026-11-26 02:45:00")
 	h.check("a place with no known clock has none", placeClock("lima") == null)
+	// ── The window a question asks about ─────────────────────────────────
+	// A span's ends can name terms, so a question asks about the hours it wants rather than one
+	// instant: '[?now, add-hours(?now, 8)]' is the next eight hours, and a reading is an answer
+	// only when its moment stands inside them.
+	windowGoal = t.SpoTriple.parse("has-temperature-2m(berlin, ?t) @ [?now, add-hours(?now, 8)]")
+	h.check("a span's ends can hold a variable and a call",
+		windowGoal.at isa t.AtSpan and windowGoal.text ==
+			"has-temperature-2m(berlin, ?t) @ [?now, add-hours(?now, 8)]")
+	windowVars = t.unboundVars(windowGoal)
+	nows = 0
+	for term in windowVars
+		if term.name == "now" then nows = nows + 1
+	end for
+	h.check("the variable both ends of a span name is asked for once", nows == 1)
+	clockBinds = {"now": "2026-11-25 11:45:00"}
+	h.check("a reading inside the window is an answer",
+		t.unify(windowGoal, clockFacts[0], clockBinds) != null)
+	h.check("a reading after the window's end is not",
+		t.unify(windowGoal, clockFacts[2], clockBinds) == null)
+	h.check("a reading before the window's start is not",
+		t.unify(windowGoal, t.SpoTriple.make("berlin", "has-temperature-2m", 4.4, "2026-11-25 08:00"),
+			clockBinds) == null)
+	h.check("the window is worked out under the bindings the question made",
+		t.substitute(windowGoal, clockBinds).at == "[2026-11-25 11:45:00, 2026-11-25 19:45:00]")
 	t.clock = "2026-11-25 17:45:00"
 	threeAtPlace = t.SpoTriple.parse("has-temperature-2m(berlin, ?t) @ add-hours(has-time(berlin, ?now), 3)")
 	h.check("three hours from the place's clock is the reading that covers it",

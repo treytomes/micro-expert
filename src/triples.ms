@@ -91,7 +91,7 @@ indexOfOutside = function(text, needle, brackets=true)
 end function
 
 splitOutside = function(text, separator, brackets=true)
-	"One piece per separator that stands outside quotes and brackets."
+	"One piece per separator that stands outside quotes and brackets - square ones too, since a span is written [start, finish] and its comma is its own."
 	pieces = []
 	current = ""
 	depth = 0
@@ -100,9 +100,9 @@ splitOutside = function(text, separator, brackets=true)
 		if c == quoteChar then
 			quoted = not quoted
 		else if not quoted then
-			if brackets and c == "(" then
+			if brackets and (c == "(" or c == "[") then
 				depth = depth + 1
-			else if brackets and c == ")" then
+			else if brackets and (c == ")" or c == "]") then
 				depth = depth - 1
 			else if c == separator and depth == 0 then
 				pieces.push(current)
@@ -187,6 +187,26 @@ Call.text = function
 	return self.name + "(" + written.join(", ") + ")"
 end function
 
+// A span a question asks for can be written with terms where a stored one holds text:
+// '[?now, add-hours(?now, 8)]' is the eight hours beginning now, and each end is worked out with
+// the bindings the question has made - ?now coming from has-time in the same body. A fact's '@'
+// stays the text it was read as, since a span a fact holds over is a moment it was given rather
+// than one it works out; only a question's span, whose ends can still be variables, is this.
+AtSpan = {}
+
+AtSpan.make = function(start, finish)
+	"Builds a question's span from the two terms it lies between."
+	span = new AtSpan
+	span.start = start
+	span.finish = finish
+	return span
+end function
+
+AtSpan.text = function
+	"Writes the span the way it was read: [?now, add-hours(?now, 8)]."
+	return "[" + termText(self.start) + ", " + termText(self.finish) + "]"
+end function
+
 // A call is a value, never a fact: has-time reads the clock into a field, add-hours moves a
 // moment by hours, and the four arithmetic names work out a number - which is what a conversion
 // between units is written with, in the constraint field that compared it.
@@ -247,6 +267,7 @@ end function
 
 termText = function(term)
 	if term isa Call then return term.text
+	if term isa AtSpan then return term.text
 	"Renders one term: a Var as '?x', a value in quotes when it needs them, and anything else as it is."
 	if term isa Var then return term.text
 	if needsQuotes(term) then return quoteChar + term + quoteChar
@@ -532,6 +553,9 @@ readAtTerm = function(text)
 			return {"text": called, "rest": text[endAt + 1:]}
 		end if
 	end for
+	// A span holds a comma of its own, so it is read whole rather than as one moment: either end
+	// may be a variable or a call, which is how a question names the window it asks about.
+	if text[:1] == "[" then return readSpanTerms(text)
 	if text[:1] != "?" then return readMoment(text)
 	// A variable ends at the first space or at the next annotation's sign, so '@ ?when ~ 80%'
 	// would still be two annotations rather than one name with a sign in it.
@@ -546,6 +570,61 @@ readAtTerm = function(text)
 	written = trimSpace(text[:last])
 	if written.len < 2 then return err("'@' needs a date, a time, a span, or a variable to hold one: " + text)
 	return {"text": Var.make(written), "rest": text[last:]}
+end function
+
+readSpanTerms = function(text)
+	"Reads a span after '@' - [start, finish] - whose ends may be variables or calls, as {text, rest}, or says what is wrong with it. A span of two written moments stays the text a fact stores."
+	closeAt = squareBracketClose(text)
+	if closeAt == null then
+		return err("'@' needs a date, a time or a span in brackets: " + text)
+	end if
+	written = trimSpace(text[:closeAt + 1])
+	pieces = splitOutside(written[1:written.len - 1], ",")
+	if pieces == null or pieces.len != 2 then
+		return err("a span is [start, finish], two values with a comma between: " + written)
+	end if
+	started = readAtTerm(pieces[0])
+	if started isa error then return started
+	if trimSpace(started.rest) != "" then
+		return err("a span's start is one value: " + written)
+	end if
+	finished = readAtTerm(pieces[1])
+	if finished isa error then return finished
+	if trimSpace(finished.rest) != "" then
+		return err("a span's finish is one value: " + written)
+	end if
+	// Two written moments are a span a fact can hold, and are kept as the text they were read as;
+	// a variable or a call in either end is a window a question works out, so it is a term.
+	if started.text isa string and finished.text isa string then
+		span = temporal.TimeSpan.receive(written)
+		if span isa error then return err(span.message)
+		return {"text": written, "rest": text[closeAt + 1:]}
+	end if
+	return {"text": AtSpan.make(started.text, finished.text), "rest": text[closeAt + 1:]}
+end function
+
+squareBracketClose = function(text)
+	"Where the ']' closing the span at the front of text stands, or null: brackets inside a call's arguments and text in quotes do not close it."
+	depth = 0
+	quoted = false
+	for at in range(0, text.len - 1)
+		c = text[at]
+		if quoted then
+			if c == quoteChar then quoted = false
+			continue
+		end if
+		if c == quoteChar then
+			quoted = true
+		else if c == "(" or c == "[" then
+			depth = depth + 1
+		else if c == ")" then
+			depth = depth - 1
+		else if c == "]" then
+			depth = depth - 1
+			if depth == 0 then return at
+		end if
+	end for
+	return null
 end function
 
 readMoment = function(text)
@@ -775,6 +854,7 @@ unifyAt = function(pattern, fact, binds)
 	if pattern.at == null then return binds
 	if fact.at == null then return null
 	if pattern.at isa Var then return withBinding(binds, pattern.at.name, fact.at)
+	if pattern.at isa AtSpan then return unifySpan(pattern.at, fact, binds)
 	// A call works out the moment it stands for, and what it settled - the clock it read - comes
 	// with it, so a question can name the hour as an offset from now.
 	if pattern.at isa Call then
@@ -852,6 +932,13 @@ substitute = function(term, binds)
 		end for
 		return Call.make(term.name, args)
 	end if
+	if term isa AtSpan then
+		// A span's ends can be worked out with the bindings, which is what makes the window an
+		// answer carries the one the question asked about rather than the terms it asked with.
+		worked = settledSpan(term, binds)
+		if worked != null then return worked
+		return AtSpan.make(substitute(term.start, binds), substitute(term.finish, binds))
+	end if
 	return deref(term, binds)
 end function
 
@@ -862,6 +949,42 @@ answerTriple = function(goal, binds, at=null, confidence=100, source=null, fetch
 	if at == null and confidence == 100 and source == null then return settled
 	return SpoTriple.make(settled.subject, settled.predicate, settled.object, at, confidence, source,
 		fetched)
+end function
+
+settledSpan = function(span, binds)
+	"The span's ends worked out under the bindings, as the text an answer carries, or null while an end is still free."
+	started = evaluate(span.start, binds)
+	if started == null then return null
+	finished = evaluate(span.finish, started.binds)
+	if finished == null then return null
+	if not (started.value isa string) or not (finished.value isa string) then return null
+	if started.value[:1] == "[" or finished.value[:1] == "[" then return null
+	return "[" + started.value + ", " + finished.value + "]"
+end function
+
+unifySpan = function(pattern, fact, binds)
+	"The bindings extended so a question's span holds a fact's moment, or null: the reading has to stand inside the window the question asked for, and a fact that holds over a span has to stand inside it whole."
+	started = evaluate(pattern.start, binds)
+	if started == null then return null
+	finished = evaluate(pattern.finish, started.binds)
+	if finished == null then return null
+	binds = finished.binds
+	from = started.value
+	to = finished.value
+	if not (from isa string) or not (to isa string) then return null
+	if from[:1] == "[" or to[:1] == "[" then return null
+	window = temporal.TimeSpan.between(temporal.DateTime.receive(from), temporal.DateTime.receive(to))
+	if window isa error then return null
+	if fact.at[:1] == "[" then
+		held = temporal.TimeSpan.receive(fact.at)
+		if held isa error then return null
+		if window.contains(held.start) == true and window.contains(held.finish) == true then return binds
+		return null
+	end if
+	when = temporal.DateTime.receive(fact.at)
+	if when isa error then return null
+	if window.contains(when) == true then return binds
+	return null
 end function
 
 // ── Constraints ──────────────────────────────────────────────────────────────
@@ -2020,6 +2143,7 @@ end function
 varsIn = function(term)
 	"The variables a term holds, a call's arguments included: ?now inside add-hours(has-time(session, ?now), 9) is one the question still has to settle."
 	if term isa Var then return [term]
+	if term isa AtSpan then return varsOnce(varsIn(term.start) + varsIn(term.finish))
 	if term isa Call then
 		found = []
 		for arg in term.args
@@ -2028,6 +2152,18 @@ varsIn = function(term)
 		return found
 	end if
 	return []
+end function
+
+varsOnce = function(vars)
+	"The variables in order, each named once: a span can name one variable in both of its ends."
+	seen = {}
+	found = []
+	for term in vars
+		if seen.hasIndex(term.name) then continue
+		seen[term.name] = 1
+		found.push(term)
+	end for
+	return found
 end function
 
 hasUnknowns = function(triple)
