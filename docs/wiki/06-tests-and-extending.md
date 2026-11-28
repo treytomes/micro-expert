@@ -12,7 +12,7 @@ shell:
 ```text
 > "%MINISCRIPT_EXE_PATH%" test\run.ms
 ...
-1604 passed, 0 failed
+1612 passed, 0 failed
 ```
 
 On Linux, `"$MINISCRIPT_EXE_PATH"` — a plain shell does not read `.env`, so export it or paste the
@@ -44,8 +44,8 @@ While working on one rule, run only the checks that cover it:
 PASS  a rule line parses
 ##TEST {"name":"a rule line parses","status":"pass","file":"session.ms","line":31}
 
-5 passed, 0 failed, 1599 skipped
-##END {"passed":5,"failed":0,"skipped":1599}
+5 passed, 0 failed, 1607 skipped
+##END {"passed":5,"failed":0,"skipped":1607}
 ```
 
 | Argument | Meaning |
@@ -138,13 +138,13 @@ birthday cannot change them — so the focused run is a shortcut, not the final 
 
 ## The suite's own shape
 
-The 1604 checks cover the program itself, split by area: display and parsing (71), the knowledge data
+The 1612 checks cover the program itself, split by area: display and parsing (71), the knowledge data
 format (154), the predicate schema (50), the date and time types (79), the loaders (26), proofs and
 explanations (89), the missing-fact report (34), recursion and cycle handling (13), relations
-including the family rules (104), the session at the prompt (316), the notebook's cells (44), the
+including the family rules (104), the session at the prompt (323), the notebook's cells (44), the
 notes example on the repl library (1), the command line (10), the domain (10), the Mermaid diagram
 (49), the forward chain (91), the id generator (21), the location module (16), the declared writer
-(29), the provider registry (150), the geocode mapping (58), the Open-Meteo mapping (44), the
+(29), the provider registry (151), the geocode mapping (58), the Open-Meteo mapping (44), the
 provider document reader (58), the service loader (6), the folder scan and the three shipped
 declarations (4), and the API layer's argument split, parameter engine and .env reader (77).
 

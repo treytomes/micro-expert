@@ -606,7 +606,7 @@ there is no checked-in binary to fall back on.
 
 ```
 > "%MINISCRIPT_EXE_PATH%" test\run.ms
-1604 passed, 0 failed
+1612 passed, 0 failed
 ```
 
 `micro-expert.bat` and `micro-expert.sh` read that variable out of `.env`; a plain shell
@@ -623,8 +623,8 @@ per check to read:
 PASS  a rule line parses
 ##TEST {"name":"a rule line parses","status":"pass","file":"session.ms","line":31}
 
-5 passed, 0 failed, 1599 skipped
-##END {"passed":5,"failed":0,"skipped":1599}
+5 passed, 0 failed, 1607 skipped
+##END {"passed":5,"failed":0,"skipped":1607}
 ```
 
 `--filter` takes a substring of a check's name, `--file` the name of a case module, and
@@ -641,13 +641,13 @@ The parser, the logger and the repl library are their own repositories with thei
 by the same interpreter, and this suite imports none of them. It keeps one check about the
 repl library, and that one is about this repository rather than the library: `examples/notes.ms`
 is a whole program written on the library and nothing else, and `test/repl.ms` is what says so.
-The 1604 cover the program itself: display and parsing (71), the knowledge data format (154),
+The 1612 cover the program itself: display and parsing (71), the knowledge data format (154),
 the predicate schema (50), the date and time types (79), the loaders (26), proofs and
 explanations (89), the missing-fact report (34), recursion and cycle handling (13), relations
-including the family rules (104), the session at the prompt (316), the notebook's cells (44),
+including the family rules (104), the session at the prompt (323), the notebook's cells (44),
 the notes example on the repl library (1), the command line (10), the domain (10), the Mermaid
 diagram (49), the forward chain (91), the id generator (21), the location module (16), the
-declared writer (29), the provider registry (150), the geocode mapping (58), the Open-Meteo
+declared writer (29), the provider registry (151), the geocode mapping (58), the Open-Meteo
 mapping (44), the provider document reader (58), the service loader (6), the folder scan and the
 three shipped declarations (4), and the API layer's argument split, parameter engine and .env
 reader (77).
@@ -680,7 +680,7 @@ examples/explore.msnb  a MiniScript notebook that loads the family knowledge bas
 src/cli/             submodule: micro-cli, the argument parser
 src/logging/         submodule: micro-logging, the logger
 src/repl/            submodule: micro-repl, the loop and its commands
-test/                the 1604 checks and their runner
+test/                the 1612 checks and their runner
 docs/articles/       the long-form write-up
 docs/kb-grammar.md   the .kb grammar, its constraints and its schema
 docs/constraints.md  the seven built-in constraints, one by one

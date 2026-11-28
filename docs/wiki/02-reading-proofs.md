@@ -184,6 +184,14 @@ Each claim is printed once, with no certainty and no service, and under it every
 holds, in the order the search tries them. One claim at two certainties, one claim from two services,
 one claim a file and a service both state - each reads this way.
 
+The report has a second section for the other way a session can disagree with itself: one question at
+one moment answered two ways. Its objects differ, so it is not a claim held twice and certainty is not
+what is at stake - a rule uses whichever fact it meets first. At least one side has to be a service's
+reading, since two lines written by hand may both be true (henry is a parent of oliver and of clara),
+and the question is printed with its object left open, each answer under it in the order the search
+tries them. An answer that stands on one of those readings names the other under it, as
+`also held: has-temperature(lab, 21.5) @ 2026-11-25`.
+
 The comparison is the one `claimFor` makes when a service answers again - same subject, predicate,
 object and moment - with the certainty left out. `sameClaim` counts the certainty, which is why a
 re-answer at another certainty stands beside the earlier line instead of taking its place. The day
