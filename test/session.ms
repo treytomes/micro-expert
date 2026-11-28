@@ -826,6 +826,19 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 		printed(startSession(momentary, [grandRule],
 			["/why is-grandparent-of(bill, ?g) @ 2026-11-22"]).answers.lines,
 			"  weakest: is-parent-of(bill, tim) @ 2026-11-22 ~ 40%"))
+	// --nlp says the answer and the reading under it both in words, since a tree of sentences with
+	// one fact-shaped line at the bottom would be the flag abandoned halfway down the answer.
+	spoken = saying(ancestry, [grandRule], ["/why is-grandparent-of(bill, ?g)"])
+	h.check("--nlp says the weakest reading in words too",
+		printed(spoken.answers.lines, "  bill is grandparent of anna, 40% confident") and
+			printed(spoken.answers.lines, "  weakest: bill is parent of tim, 40% confident"))
+	// A constraint is refused in the prompt's own words, which is the same message the prompt
+	// gives a line that would store one: /why goes through refuseConstraint rather than saying
+	// it again in its own vocabulary.
+	h.check("/why refuses a constraint in the prompt's words",
+		printed(startSession([], [], ["/why less-than-or-equal(3, 18)"]).answers.lines,
+			"  refused: less-than-or-equal(3, 18): the predicate is a constraint, checked in a " +
+				"rule body rather than stored or asked"))
 
 	// ── Taking a fact back ───────────────────────────────────────────────────
 

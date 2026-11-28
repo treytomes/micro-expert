@@ -1,7 +1,8 @@
 # 2. Reading a proof
 
 By the end of this chapter you can turn on proof trees, read one line by line, explain why one answer
-can carry two derivations, and use `--depth` to bound the search.
+can carry two derivations, name the reading that set an answer's confidence, and use `--depth` to
+bound the search.
 
 ## Turn the trees on
 
@@ -138,6 +139,30 @@ Facts and rule heads become sentences by the same dashes-to-spaces rule. A condi
 constraint rather than a goal, such as `not-equal(?x, ?y)`, stays as written, because it has no
 sentence to be said in. The structure is unchanged: one line per step, indented by body level, and
 each line names either a fact or a rule as its reason.
+
+## Naming the weakest reading
+
+An answer a rule concludes carries the weakest confidence among the readings its body stood on, and
+the tree shows where each reading came from but not which one set the number. `/why` names it:
+
+```text
+> /why is-grandparent-of(bill, ?g)
+  is-grandparent-of(bill, anna) ~ 40%
+  weakest: is-parent-of(bill, tim) ~ 40%
+```
+
+The answer is printed as the prompt would print it, and the line under it is the reading the number
+was inherited from - here a parent fact a service was 40% sure of, beside one it was 90% sure of.
+Readings that tie are named together, since they decided it together. A certain answer inherited
+nothing less, and a fact the session holds is its own reading, so neither gets a second line.
+
+`/why` takes a question, so it carries what a question may: the moment named in `@`, and none of the
+`~` or `#` a stored fact speaks for itself with. `/why is-uncle-of(bill, ?who) ~ 60%` is refused
+rather than answered with the annotation dropped, which is what the prompt does with the same line.
+With `--nlp` the answer and the line under it are both said in words.
+
+The tree remains the answer to "how was this proved"; `/why` answers the narrower question of where a
+confidence came from, and the two are read side by side.
 
 ## Why keep the tree at all
 
