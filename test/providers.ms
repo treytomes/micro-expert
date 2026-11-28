@@ -1144,6 +1144,37 @@ run = function(providers, declared, apiClient, triples, uid, ipwhois, geocode, o
 	h.check("and says it once, however many readings the reply carried",
 		countOf(disagreed.answers.lines, "another way") == 1)
 
+	// A refresh that comes back less sure than the reading the session holds is today's reading
+	// all the same: the day is what made the held line stale, so it takes that line, and the
+	// question answers from it with nothing held beside it to own up to. The forecast is the one
+	// shipped path where an answer can be less certain than 100, since a precipitation reading
+	// carries the reply's own chance of rain, so a reply at 10% is such a refresh.
+	softReply = {"latitude": 32.7555, "longitude": -97.3308,
+		"hourly": {"time": ["2026-11-25T09:00"], "precipitation": [0],
+			"precipitation_probability": [10]}}
+	softPlace = uid.of("place", ["Fort Worth less sure"])
+	softLat = triples.SpoTriple.make(softPlace, "has-latitude", 32.7555)
+	softLon = triples.SpoTriple.make(softPlace, "has-longitude", -97.3308)
+	// The moment is the one the mapping writes: a reply's hour becomes a datetime with a space,
+	// and a moment is compared as the text it was written with.
+	softHeld = triples.SpoTriple.make(softPlace, "has-precipitation", 0, "2026-11-25 09:00",
+		100, "open-meteo/forecast", "2026-11-20")
+	softStub = stubFor(softReply)
+	softAsked = startSession(providers.registry(softStub, declared, uid, [weatherDecl]),
+		["has-precipitation(" + softPlace + ", ?p)", "quit"], [softLat, softLon, softHeld])
+	softKept = null
+	for fact in softAsked.session.facts
+		if fact.predicate == "has-precipitation" then softKept = fact
+	end for
+	h.check("a forecast from a later day takes the held line, less sure or not",
+		softStub.calls == 1 and softKept != null and softKept.confidence == 10 and
+			softKept.fetched != "2026-11-20" and softAsked.session.facts.len == 3)
+	h.check("so the question answers from today's reading, and owns up to no earlier one",
+		holds(softAsked.answers.lines, "has-precipitation(" + softPlace + ", 0)") and
+			holds(softAsked.answers.lines, "~ 10%") and
+			not holds(softAsked.answers.lines, "from an earlier reading") and
+			not holds(softAsked.answers.asked, "  ?p = "))
+
 	// A reading fetched today is today's already, and a typed fact was never a service's to
 	// fetch: neither asks anything.
 	todayStub = stubFor(newerReply)
@@ -1354,6 +1385,55 @@ run = function(providers, declared, apiClient, triples, uid, ipwhois, geocode, o
 		changed and readingSession.facts.len == 1 and
 			readingSession.facts[0].fetched == "2026-11-20")
 
+	// Two answers to one claim are not decided the same way: the day one was read on decides a
+	// refresh, since it is what makes the held line stale, and the certainty decides two readings
+	// of one day, the way it decides a unique(...) correction.
+	answeredAgain = function(facts, triple)
+		"Adds a reading beside the facts given, and says what addFact made of it and what it said."
+		said = []
+		kept = {"triples": triples, "Rule": rules.Rule, "facts": facts, "rules": [],
+			"depth": 8, "verbose": 0, "nlp": 0, "style": null, "paths": {},
+			"knowledge": knowledge, "providers": null,
+			"io": {"read": null, "say": function(line)
+				said.push(line)
+			end function}}
+		return {"changed": sessionModule.addFact(kept, triple), "session": kept, "said": said}
+	end function
+	oldDay = triples.SpoTriple.make(refetched, "has-latitude", 32.7555)
+	oldDay.source = "geocode.maps.co/search"
+	oldDay.fetched = "2026-11-20"
+	oldDay.confidence = 90
+	softDay = triples.SpoTriple.make(refetched, "has-latitude", 32.7555)
+	softDay.source = "geocode.maps.co/search"
+	softDay.fetched = "2026-11-21"
+	softDay.confidence = 60
+	refreshed = answeredAgain([oldDay], softDay)
+	h.check("a refresh from a later day takes the held line, less sure or not",
+		refreshed.changed and refreshed.session.facts.len == 1 and
+			refreshed.session.facts[0].text == softDay.text and
+			refreshed.session.changes.len == 1 and refreshed.session.changes[0].kind == "replace")
+	dayHigh = triples.SpoTriple.make(refetched, "has-latitude", 32.7555)
+	dayHigh.source = "geocode.maps.co/search"
+	dayHigh.fetched = "2026-11-21"
+	dayHigh.confidence = 90
+	dayLow = triples.SpoTriple.make(refetched, "has-latitude", 32.7555)
+	dayLow.source = "geocode.maps.co/search"
+	dayLow.fetched = "2026-11-21"
+	dayLow.confidence = 60
+	doubted = answeredAgain([dayHigh], dayLow)
+	h.check("two readings of one day are decided by certainty: the less sure one is kept out",
+		not doubted.changed and doubted.session.facts.len == 1 and
+			doubted.session.facts[0].text == dayHigh.text and
+			holds(doubted.said, "kept " + dayHigh.text + ": " + dayLow.text + " is less certain"))
+	surerDay = triples.SpoTriple.make(refetched, "has-latitude", 32.7555)
+	surerDay.source = "geocode.maps.co/search"
+	surerDay.fetched = "2026-11-21"
+	sured = answeredAgain([dayLow], surerDay)
+	h.check("and the surer reading of one day does take its place",
+		sured.changed and sured.session.facts.len == 1 and
+			sured.session.facts[0].text == surerDay.text and
+			sured.session.changes.len == 1 and sured.session.changes[0].kind == "replace")
+
 	// A typed fact that says the same thing is not written over by an answer: the claim is
 	// already known, so the service's line is not a second copy of it.
 	typedRead = triples.SpoTriple.make(refetched, "has-latitude", 32.7555)
@@ -1367,6 +1447,21 @@ run = function(providers, declared, apiClient, triples, uid, ipwhois, geocode, o
 	h.check("a typed fact saying the same thing is not written over by an answer",
 		not changed and typedSession.facts.len == 1 and typedSession.facts[0].source == null and
 			holds(typedSaid, "already known"))
+
+	// A typed fact the answer is surer than is the exception: the person's line stays, and the
+	// reading is held beside it rather than lost to it, so the surer of the two is what answers.
+	typedGuess = triples.SpoTriple.make(refetched, "has-latitude", 32.7555, null, 40)
+	guessSaid = []
+	guessSession = {"triples": triples, "Rule": rules.Rule, "facts": [typedGuess], "rules": [],
+		"depth": 8, "verbose": 0, "nlp": 0, "style": null, "paths": {}, "knowledge": knowledge,
+		"providers": null, "io": {"read": null, "say": function(line)
+			guessSaid.push(line)
+		end function}}
+	changed = sessionModule.addFact(guessSession, secondRead)
+	h.check("a service answer surer than a typed fact is held rather than known already",
+		changed and guessSession.facts.len == 2 and
+			guessSession.facts[1].text == secondRead.text and
+			not holds(guessSaid, "already known"))
 
 	// ── --offline is the run's own switch ──────────────────────────────────
 

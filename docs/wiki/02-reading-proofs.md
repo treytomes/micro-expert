@@ -193,11 +193,13 @@ tries them. An answer that stands on one of those readings names the other under
 `also held: has-temperature(lab, 21.5) @ 2026-11-25`.
 
 The comparison is the one `claimFor` makes when a service answers again: same subject, predicate,
-object, moment and certainty, which is what `sameClaim` compares. So a re-answer at another
-certainty is another fact and stands beside the earlier line instead of taking its place. The day
-a reading was answered on is not part of the claim, so the same reading from the same service on
-two days is one fact and the earlier line goes; the moment in `@` is part of it, so two hours of one
-variable are two claims and no disagreement.
+object and moment, whatever the certainty. The day a reading was answered on is what decides the
+replacement, since it is what makes the held line stale: an answer from a later day takes the line
+the earlier one stood on however sure it is, and two readings of one day are decided by certainty
+the way a `unique(...)` correction is, so a reading a service was 40% sure of does not take the
+place of the 90% one of the same day. The moment in `@` is part of the claim, so two hours of one
+variable are two claims and no disagreement. A claim still reaches the session twice when a file
+holds both lines, or when both are typed at the prompt, which is what `/conflicts` reports.
 
 `/conflicts` reports and does not reconcile by itself: nothing is merged or replaced, and both
 lines stay things a rule may use until you say otherwise. To settle one, `/retract` the reading you

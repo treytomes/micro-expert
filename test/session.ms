@@ -781,11 +781,12 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 			holds(negated.answers.lines, "backward chaining still answers is-only-child-of"))
 
 	// ── Claims the session holds twice ───────────────────────────────────────
-	// A fact is identified by what it says and how sure it is, so a claim answered again at
-	// another certainty is a second fact rather than the first replaced: claimFor compares with
-	// sameClaim, which counts the certainty, so the README's "a re-answer takes the place of the
-	// earlier line" holds only while the certainty is unchanged. /conflicts is where the session
-	// says that out loud instead of leaving two lines to be noticed by eye.
+	// A fact is identified by what it says and how sure it is, so a file holding one claim at two
+	// certainties holds two facts: sameClaim counts the certainty, and /conflicts is where the
+	// session says that out loud instead of leaving two lines to be noticed by eye. An answer
+	// coming in again is the other case - claimFor compares it with sameClaimAt, the day read
+	// decides the replacement, and the certainty decides two readings of one day - which
+	// test/providers.ms pins in both directions.
 
 	// The comparison is the one claimFor makes, with the certainty left out, so a claim at two
 	// certainties is one claim to both and two moments are two.
