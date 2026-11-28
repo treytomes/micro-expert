@@ -466,7 +466,7 @@ being restarted, and a cell that says `on` can be run twice.
 | `/undo` | Take back the last change: an added fact, a replacement, a retraction, or a service's whole answer, and forget the request it came from |
 | `/retract <FACT>` | Take a stored fact out, wherever it stands |
 | `/facts` | List the facts the session holds |
-| `/conflicts` | List the claims the session holds more than once: one claim at two certainties, or from two services |
+| `/conflicts` | List what the session holds twice: one claim at two certainties or from two services, and one question at one moment answered two ways |
 | `/rules` | List the rules the session holds |
 | `/mermaid [FILE]` | Draw the facts as a Mermaid flowchart, or write the diagram and its picture to a file |
 | `/why <line>` | Name the reading that set an answer's confidence: the weakest one its body stood on |

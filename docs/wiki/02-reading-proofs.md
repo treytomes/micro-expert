@@ -199,9 +199,11 @@ a reading was answered on is not part of the claim, so the same reading from the
 two days is one fact and the earlier line goes; the moment in `@` is part of it, so two hours of one
 variable are two claims and no disagreement.
 
-`/conflicts` reports and does not reconcile: nothing is merged, replaced or retracted, and both
-lines stay things a rule may use. Where `/why` says where one answer's number came from, this says
-when two lines are one claim at two numbers - a thing to see before trusting either.
+`/conflicts` reports and does not reconcile by itself: nothing is merged or replaced, and both
+lines stay things a rule may use until you say otherwise. To settle one, `/retract` the reading you
+would rather not answer from; the other keeps answering, and `/undo` puts it back. Where `/why`
+says where one answer's number came from, this says when two lines are one claim at two numbers - a
+thing to see before trusting either.
 
 With nothing held twice it says so and stops:
 

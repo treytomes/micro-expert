@@ -545,7 +545,7 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 		"  /undo  take back the last change",
 		"  /retract  take a stored fact out",
 		"  /facts  list the facts",
-		"  /conflicts  list the claims the session holds more than once",
+		"  /conflicts  list the claims held twice and the questions answered two ways",
 		"  /rules  list the rules",
 		"  /mermaid [FILE]  draw the facts as Mermaid, or write them to a file",
 		"  /forward [PREDICATE]  print what follows from the facts, or for one predicate",

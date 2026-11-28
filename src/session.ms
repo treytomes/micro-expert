@@ -127,7 +127,7 @@ commandTable = function()
 		{"name": "/undo", "note": "take back the last change", "run": @undoCommand},
 		{"name": "/retract", "note": "take a stored fact out", "run": @retractCommand},
 		{"name": "/facts", "note": "list the facts", "run": @listFacts},
-		{"name": "/conflicts", "note": "list the claims the session holds more than once",
+		{"name": "/conflicts", "note": "list the claims held twice and the questions answered two ways",
 			"run": @conflictsCommand},
 		{"name": "/rules", "note": "list the rules", "run": @listRules},
 		{"name": "/mermaid", "note": "draw the facts as Mermaid, or write them to a file",
