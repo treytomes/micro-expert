@@ -127,6 +127,8 @@ commandTable = function()
 		{"name": "/undo", "note": "take back the last change", "run": @undoCommand},
 		{"name": "/retract", "note": "take a stored fact out", "run": @retractCommand},
 		{"name": "/facts", "note": "list the facts", "run": @listFacts},
+		{"name": "/conflicts", "note": "list the claims the session holds more than once",
+			"run": @conflictsCommand},
 		{"name": "/rules", "note": "list the rules", "run": @listRules},
 		{"name": "/mermaid", "note": "draw the facts as Mermaid, or write them to a file",
 			"parameters": [{"name": "file", "optional": 1}], "run": @mermaidCommand},
@@ -291,6 +293,71 @@ listFacts = function(session, command, argument)
 	repl.say(session, "note", "  " + repl.countText(session.facts.len, "fact"))
 	for known in session.facts
 		session.io.say("    " + session.triples.paint(session.style, "fact", known.text))
+	end for
+	return false
+end function
+
+// ── Claims the session holds twice ─────────────────────────────────────────
+// A fact is identified by what it says and how sure it is, so two answers that agree on the claim
+// and disagree on the certainty are two facts, standing side by side and unremarked. That is what
+// /conflicts is for: it groups the facts by the claim they make and prints the groups holding more
+// than one.
+//
+// The grouping is sameClaimAt - the comparison claimFor makes through sameClaim, with the certainty
+// left out - so the report and the prompt cannot read one claim two ways. A key hashed from the
+// terms and the moment would be a second opinion about identity: the moment is compared as a value
+// there and would be compared as its spelling here, and the two need not agree. The bucket of the
+// predicate only saves comparisons, so a session holding thousands of facts does not pay a
+// sameClaimAt for every pair of them.
+//
+// The day a reading was answered on is not part of the grouping, since a re-answer on another day
+// is the case claimFor already replaces. What is left is one claim at two certainties, or from two
+// services, and a reader should know the session disagrees with itself before trusting either line.
+
+conflictsCommand = function(session, command, argument)
+	"Groups the facts the session holds by the claim they make, and prints every claim held more than once."
+	groups = {}
+	order = []
+	for known in session.facts
+		bucket = known.predicate
+		if not groups.hasIndex(bucket) then
+			groups[bucket] = []
+			order.push(bucket)
+		end if
+		matched = null
+		for group in groups[bucket]
+			if session.triples.sameClaimAt(group[0], known) then
+				matched = group
+				break
+			end if
+		end for
+		if matched == null then
+			groups[bucket].push([known])
+		else
+			matched.push(known)
+		end if
+	end for
+	shared = []
+	for bucket in order
+		for group in groups[bucket]
+			if group.len > 1 then shared.push(group)
+		end for
+	end for
+	if shared.len == 0 then
+		repl.say(session, "note", "  every claim the session holds, it holds once")
+		return false
+	end if
+	repl.say(session, "note", "  " + repl.countText(shared.len, "claim") +
+		" the session holds more than once")
+	for held in shared
+		// The claim as it reads with no certainty and no service, then each reading of it as it
+		// is held, in the order search tries them.
+		claim = session.triples.SpoTriple.make(held[0].subject, held[0].predicate, held[0].object,
+			held[0].at)
+		session.io.say("    " + session.triples.paint(session.style, "fact", claim.text))
+		for known in held
+			session.io.say("      " + session.triples.paint(session.style, "fact", known.text))
+		end for
 	end for
 	return false
 end function

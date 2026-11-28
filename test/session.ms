@@ -533,11 +533,11 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 			printed(commandLines, "  /save-schema [FILE]  write the schema to its file, or to one named"))
 
 	// The block as the program itself prints it, pinned line for line: the first line is the
-	// greeting the session gives before the loop, the eighteen after it are /help. The labels are
+	// greeting the session gives before the loop, the nineteen after it are /help. The labels are
 	// the library's and the notes are this host's, so this is where the two meet - a change to
 	// either shows up here, rather than only in a run someone happens to be watching.
 	pinned = startSession([], [], ["/help", "q"])
-	h.check("the program's greeting and /help block are exactly these nineteen lines",
+	h.check("the program's greeting and /help block are exactly these twenty lines",
 		pinned.answers.lines == [
 		"Type a fact, a question or a rule as 'head => conditions', or a value to see how it reads. /help lists the commands; /exit leaves.",
 		"  /exit  leave the session",
@@ -545,6 +545,7 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 		"  /undo  take back the last change",
 		"  /retract  take a stored fact out",
 		"  /facts  list the facts",
+		"  /conflicts  list the claims the session holds more than once",
 		"  /rules  list the rules",
 		"  /mermaid [FILE]  draw the facts as Mermaid, or write them to a file",
 		"  /forward [PREDICATE]  print what follows from the facts, or for one predicate",
@@ -778,6 +779,44 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 	h.check("a rule the chain cannot run is named",
 		printed(negated.answers.lines, "  nothing follows for is-only-child-of") and
 			holds(negated.answers.lines, "backward chaining still answers is-only-child-of"))
+
+	// ── Claims the session holds twice ───────────────────────────────────────
+	// A fact is identified by what it says and how sure it is, so a claim answered again at
+	// another certainty is a second fact rather than the first replaced: claimFor compares with
+	// sameClaim, which counts the certainty, so the README's "a re-answer takes the place of the
+	// earlier line" holds only while the certainty is unchanged. /conflicts is where the session
+	// says that out loud instead of leaving two lines to be noticed by eye.
+
+	// The comparison is the one claimFor makes, with the certainty left out, so a claim at two
+	// certainties is one claim to both and two moments are two.
+	dryLow = t.SpoTriple.parse("has-precipitation(berlin, 4.1) @ 2026-11-23 ~ 40%")
+	wetLow = t.SpoTriple.parse("has-precipitation(berlin, 4.1) @ 2026-11-22 ~ 40% # open-meteo/forecast 2026-11-22")
+	wetHigh = t.SpoTriple.parse("has-precipitation(berlin, 4.1) @ 2026-11-22 ~ 90% # met/forecast 2026-11-22")
+	h.check("a claim at two certainties is one claim, and two moments are two",
+		t.sameClaimAt(wetLow, wetHigh) and not t.sameClaim(wetLow, wetHigh) and
+			not t.sameClaimAt(wetLow, dryLow) and t.sameClaim(dryLow, dryLow))
+	apart = startSession([wetLow, wetHigh], [], ["/conflicts"])
+	h.check("/conflicts names a claim the session holds more than once",
+		printed(apart.answers.lines, "  1 claim the session holds more than once") and
+			printed(apart.answers.lines, "    has-precipitation(berlin, 4.1) @ 2026-11-22"))
+	h.check("and prints every reading of it, with its certainty and its service",
+		printed(apart.answers.lines, "      " + wetLow.text) and
+			printed(apart.answers.lines, "      " + wetHigh.text))
+	// Two services answering one claim at one certainty are two lines a file can hold, and a
+	// disagreement about who said it even though the number agrees.
+	byTwo = [t.SpoTriple.parse("has-precipitation(berlin, 4.1) ~ 40% # open-meteo/forecast 2026-11-22"),
+		t.SpoTriple.parse("has-precipitation(berlin, 4.1) ~ 40% # met/forecast 2026-11-22")]
+	h.check("/conflicts reports one claim answered by two services",
+		printed(startSession(byTwo, [], ["/conflicts"]).answers.lines,
+			"  1 claim the session holds more than once"))
+	// The moment is part of the claim, so two hours of one variable are two claims.
+	hours = [wetLow, t.SpoTriple.parse("has-precipitation(berlin, 4.1) @ 2026-11-23 ~ 90%")]
+	h.check("another moment is another claim",
+		printed(startSession(hours, [], ["/conflicts"]).answers.lines,
+			"  every claim the session holds, it holds once"))
+	h.check("/conflicts says so when every claim is held once",
+		printed(startSession(family + [], [], ["/conflicts"]).answers.lines,
+			"  every claim the session holds, it holds once"))
 
 	// ── Why an answer is as sure as it is ────────────────────────────────────
 	// The confidence an answer carries is the weakest of the readings its body stood on, so

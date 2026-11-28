@@ -307,12 +307,16 @@ SpoTriple.parse = function(line)
 	return triple
 end function
 
-sameClaim = function(one, other)
-	"Says whether two facts make the same claim - the same subject, predicate, object, moment and confidence - whatever service answered them, or on what day."
+sameClaimAt = function(one, other)
+	"Says whether two facts make the same claim at any certainty - the same subject, predicate, object and moment, which is sameClaim with its confidence left out."
 	return termText(one.subject) == termText(other.subject) and
 		termText(one.predicate) == termText(other.predicate) and
-		termText(one.object) == termText(other.object) and
-		one.at == other.at and one.confidence == other.confidence
+		termText(one.object) == termText(other.object) and one.at == other.at
+end function
+
+sameClaim = function(one, other)
+	"Says whether two facts make the same claim - the same subject, predicate, object, moment and confidence - whatever service answered them, or on what day."
+	return sameClaimAt(one, other) and one.confidence == other.confidence
 end function
 
 
