@@ -54,6 +54,7 @@ import "../src/rules"
 import "../src/facts"
 import "../src/schema"
 import "../src/mermaid"
+import "../src/rete"
 env["MS_IMPORT_PATH"] = savedImportPath
 
 // The API layer's client reaches the bundled json and stringUtil libraries, which a src/-only
@@ -87,6 +88,7 @@ import "temporal"
 import "repl"
 import "schema"
 import "mermaid"
+import "rete"
 import "loaders"
 import "serviceLoader"
 import "document"
@@ -240,6 +242,9 @@ factsLoader = globals["../src/facts"]
 schemaLoader = globals["../src/schema"]
 // mermaid.ms draws the facts a session holds; `mermaid` below is this suite's case module.
 mermaidModule = globals["../src/mermaid"]
+// rete.ms works the same rules forward; `rete` is this suite's case module for it.
+reteModule = globals["../src/rete"]
+reteCases = globals["rete"]
 
 if triples == null or rules == null or parser == null or replLibrary == null then
 	print "error: could not import ../src/triples, ../src/rule, ../src/knowledge and ../src/repl/repl"
@@ -327,11 +332,13 @@ proofs.run(triples, rules, harness)
 absence.run(triples, rules, harness)
 recursion.run(triples, rules, harness)
 relations.run(triples, rules, harness)
-sessionCases.run(triples, rules, sessionModule, harness, schemaLoader, parser, replLibrary)
+sessionCases.run(triples, rules, sessionModule, harness, schemaLoader, parser, replLibrary,
+	reteModule)
 replCases.run(harness)
 dateCases.run(triples, parser, dates, harness)
 schema.run(triples, parser, schemaLoader, harness)
 mermaidCases.run(triples, mermaidModule, parser, schemaLoader, factsLoader, rulesLoader, harness)
+reteCases.run(triples, rules, reteModule, factsLoader, rulesLoader, harness)
 loaders.run(triples, rulesLoader, factsLoader, schemaLoader, harness)
 serviceLoaderCases.run(loaderModule, documentModule, globals["../src/knowledge"], harness)
 globals["domain"].run(domainModule, harness)
