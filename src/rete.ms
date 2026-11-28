@@ -636,7 +636,6 @@ end function
 
 setAsideReason = function(net, claim, rule, supports)
 	"Keeps a derivation of a claim the caller already holds, so taking their fact back hands it to the chain rather than out of working memory."
-	if not net.claims.hasIndex(claim) then return
 	// The fact a restored conclusion speaks for is the caller's, and the reasons are the chain's:
 	// a rule that concludes the same claim twice is kept once, by the rule and the facts it joined.
 	if not net.setAside.hasIndex(claim) then
@@ -662,18 +661,10 @@ restoreConclusion = function(net, claim)
 	restored = {"fact": net.claims[claim], "reasons": []}
 	net.derivedByClaim[claim] = restored
 	net.derived.push(restored)
+	// The reasons come back the way drawing the conclusion kept them: the entry is there again,
+	// so the one call that records a reason records these, index of what stands on it and all.
 	for reason in kept
-		restored.reasons.push(reason)
-		// What it stands on is still held, so the index of what a retraction would take with it is
-		// put back with it.
-		for support in reason.supports
-			key = claimKey(net.triples, support)
-			if net.conclusions.hasIndex(key) then
-				net.conclusions[key].push(claim)
-			else
-				net.conclusions[key] = [claim]
-			end if
-		end for
+		justify(net, claim, reason.rule, reason.supports)
 	end for
 	return true
 end function
