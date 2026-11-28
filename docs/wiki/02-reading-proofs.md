@@ -1,8 +1,8 @@
 # 2. Reading a proof
 
 By the end of this chapter you can turn on proof trees, read one line by line, explain why one answer
-can carry two derivations, name the reading that set an answer's confidence, and use `--depth` to
-bound the search.
+can carry two derivations, name the reading that set an answer's confidence, see when the session
+holds one claim twice, and use `--depth` to bound the search.
 
 ## Turn the trees on
 
@@ -163,6 +163,44 @@ With `--nlp` the answer and the line under it are both said in words.
 
 The tree remains the answer to "how was this proved"; `/why` answers the narrower question of where a
 confidence came from, and the two are read side by side.
+
+## A claim the session holds twice
+
+A fact is identified by what it says and how sure it is, so the same claim at two certainties is two
+facts. State a reading at 40% beside the one the session already holds and `/facts` lists both
+without remarking that they are one claim:
+
+```text
+> is-parent-of(bill, tim) ~ 40%
+  added is-parent-of(bill, tim) ~ 40%
+> /conflicts
+  1 claim the session holds more than once
+    is-parent-of(bill, tim)
+      is-parent-of(bill, tim)
+      is-parent-of(bill, tim) ~ 40%
+```
+
+Each claim is printed once, with no certainty and no service, and under it every reading the session
+holds, in the order the search tries them. One claim at two certainties, one claim from two services,
+one claim a file and a service both state - each reads this way.
+
+The comparison is the one `claimFor` makes when a service answers again - same subject, predicate,
+object and moment - with the certainty left out. `sameClaim` counts the certainty, which is why a
+re-answer at another certainty stands beside the earlier line instead of taking its place. The day
+a reading was answered on is not part of the claim, so the same reading from the same service on
+two days is one fact and the earlier line goes; the moment in `@` is part of it, so two hours of one
+variable are two claims and no disagreement.
+
+`/conflicts` reports and does not reconcile: nothing is merged, replaced or retracted, and both
+lines stay things a rule may use. Where `/why` says where one answer's number came from, this says
+when two lines are one claim at two numbers - a thing to see before trusting either.
+
+With nothing held twice it says so and stops:
+
+```text
+> /conflicts
+  every claim the session holds, it holds once
+```
 
 ## Why keep the tree at all
 
