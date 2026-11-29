@@ -1,0 +1,21 @@
+// facts.kb — a tiny network, as stored triples.
+//
+// One fact per line: predicate(subject, object). Nothing derived is written here;
+// rules.kb says what follows from these.
+
+has-role(rtr-1, router)
+has-role(sw-1, switch)
+has-role(srv-1, server)
+
+// The link direction is the power or cabling direction: a device is plugged into
+// the one on its right.
+is-connected-to(rtr-1, sw-1)
+is-connected-to(sw-1, srv-1)
+
+// Only the switch has a manager on record. Who manages the router is what the rule
+// works out; the server sits downstream of the switch, so the link does not reach it.
+managed-by(sw-1, alice)
+
+has-cpu-percent(rtr-1, 91)
+has-cpu-percent(sw-1, 42)
+has-cpu-percent(srv-1, 88)

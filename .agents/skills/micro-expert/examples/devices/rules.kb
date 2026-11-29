@@ -1,0 +1,16 @@
+// rules.kb — what follows from facts.kb.
+//
+// One rule per line: head => body. The head is the one triple the rule proves; the
+// body is one condition, or a comma-delimited list that is an implied and.
+
+// A device is managed by whoever manages the device it is plugged into. The stored
+// managed-by(sw-1, alice) therefore also answers for rtr-1, one link up the chain.
+managed-by(?device, ?person) => and(is-connected-to(?device, ?upstream), managed-by(?upstream, ?person))
+
+// A device is worth a look when its CPU is over 80%. The comparison needs a number
+// on both sides, so has-cpu-percent has to come first and bind ?cpu.
+needs-attention(?device, high-cpu) => and(has-cpu-percent(?device, ?cpu), greater-than(?cpu, 80))
+
+// Two devices on the same link share a manager. equal(...) is the one constraint that
+// binds: it carries the first person's name into the second condition.
+same-manager(?a, ?b) => and(managed-by(?a, ?person), equal(?person, ?other), managed-by(?b, ?other), not-equal(?a, ?b))

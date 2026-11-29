@@ -1,0 +1,15 @@
+// schema.kb — the type of each predicate's fields, in the order a fact writes them.
+//
+// Stored predicates and derived ones are both listed: the prompt checks a typed fact
+// and a typed question against this file, so every predicate a rule concludes is
+// typed too.
+
+has-role(text, router|switch|server)
+is-connected-to(text, text)
+// Stored for a switch, derived for the devices upstream of it — one line types both.
+managed-by(text, text)
+has-cpu-percent(text, number)
+
+// Derived by rules, and typed so a question can only ask for the words a rule writes.
+needs-attention(text, high-cpu)
+same-manager(text, text)
