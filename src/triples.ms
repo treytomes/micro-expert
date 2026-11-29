@@ -857,7 +857,18 @@ unifyAt = function(pattern, fact, binds)
 		if moment isa error then return null
 		span = temporal.TimeSpan.receive(fact.at)
 		if span isa error then return null
-		if span.contains(moment) == true then return binds
+		if span.contains(moment) == true then
+			// Readings abut, and contains counts both ends, so a moment on the seam would be held
+			// by the reading that ends there and the one that starts there. The one that starts
+			// at the moment is the reading for it, so a span of datetimes stops at its later end.
+			// A date's day is still its own, all of it, so only a shorter span is made half-open.
+			if moment.kind != "date" then
+				later = span.start
+				if span.finish.value > later.value then later = span.finish
+				if moment.value >= later.value then return null
+			end if
+			return binds
+		end if
 	end if
 	return null
 end function

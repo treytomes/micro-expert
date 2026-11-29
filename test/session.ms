@@ -1808,6 +1808,19 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 			"  has-temperature-2m(berlin, 7.3) @ [2026-11-22 17:00, 2026-11-22 18:00]") and
 			not printed(nowAsked.answers.lines,
 				"  has-temperature-2m(berlin, 9.8) @ [2026-11-22 20:00, 2026-11-22 21:00]"))
+	// Two hourly readings meet at a moment, and the one that starts there is the reading for it:
+	// both ends of a span count, so without that the seam would be answered twice.
+	t.clock = "2026-11-22 18:00:00"
+	seamFacts = [
+		t.SpoTriple.make("berlin", "has-temperature-2m", 7.3, "[2026-11-22 17:00, 2026-11-22 18:00]"),
+		t.SpoTriple.make("berlin", "has-temperature-2m", 8.1, "[2026-11-22 18:00, 2026-11-22 19:00]")]
+	seamAsked = startSession(seamFacts, [],
+		["and(has-time(session, ?now), has-temperature-2m(berlin, ?t) @ ?now)"], null, 0, offsetTypes)
+	h.check("the moment two readings meet is answered by the one that starts there",
+		printed(seamAsked.answers.lines,
+			"  has-temperature-2m(berlin, 8.1) @ [2026-11-22 18:00, 2026-11-22 19:00]") and
+			not printed(seamAsked.answers.lines,
+				"  has-temperature-2m(berlin, 7.3) @ [2026-11-22 17:00, 2026-11-22 18:00]"))
 	// A place the machine is not at takes its clock from the offsets a service answered with -
 	// the machine's own and the place's, moved by the difference - which is the fallback
 	// has-time keeps for a place that is not here.
