@@ -1798,6 +1798,16 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 	h.check("a question asks for the hour at the place's own clock",
 		printed(placeAsked.answers.lines,
 			"  has-temperature-2m(berlin, 9.8) @ [2026-11-22 20:00, 2026-11-22 21:00]"))
+	// A moment the body already settled is one asked for rather than a blank to fill: has-time
+	// reads the clock into ?now, and '@ ?now' takes the reading that covers that moment instead of
+	// taking every reading and moving ?now onto each in turn.
+	nowAsked = startSession(offsetFacts, [],
+		["and(has-time(session, ?now), has-temperature-2m(berlin, ?t) @ ?now)"], null, 0, offsetTypes)
+	h.check("a moment the body already settled is asked for, not filled in",
+		printed(nowAsked.answers.lines,
+			"  has-temperature-2m(berlin, 7.3) @ [2026-11-22 17:00, 2026-11-22 18:00]") and
+			not printed(nowAsked.answers.lines,
+				"  has-temperature-2m(berlin, 9.8) @ [2026-11-22 20:00, 2026-11-22 21:00]"))
 	// A place the machine is not at takes its clock from the offsets a service answered with -
 	// the machine's own and the place's, moved by the difference - which is the fallback
 	// has-time keeps for a place that is not here.
@@ -1859,6 +1869,19 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 	h.check("and a Fahrenheit value converts back to Celsius with the same hour",
 		printed(backAgain.answers.lines,
 			"  has-celsius-value(berlin, 10.4) @ [2026-11-25 15:00, 2026-11-25 16:00]"))
+	// A rule's answer is picked by the same settled moment: the conversion carries the hour the
+	// reading covers through, so '@ ?now' takes only the reading the clock stands in.
+	t.clock = "2026-11-25 15:30:00"
+	hourly = [
+		t.SpoTriple.make("berlin", "has-temperature-2m", 10.4, "[2026-11-25 15:00, 2026-11-25 16:00]"),
+		t.SpoTriple.make("berlin", "has-temperature-2m", 3.2, "[2026-11-25 20:00, 2026-11-25 21:00]")]
+	nowConverted = startSession(hourly, conversions,
+		["and(has-time(session, ?now), has-fahrenheit-value(berlin, ?f) @ ?now)"], null, 0, offsetTypes)
+	h.check("and a derived reading is picked by the moment the body settled",
+		printed(nowConverted.answers.lines,
+			"  has-fahrenheit-value(berlin, 50.72) @ [2026-11-25 15:00, 2026-11-25 16:00]") and
+			not printed(nowConverted.answers.lines, "has-fahrenheit-value(berlin, 37.76)"))
+	t.clock = null
 	// The shipped pair cancels exactly rather than landing a hair off, because the rule back rounds
 	// the value it works out: 50.72 out of 10.4 comes back as 10.4 and not 10.400000000000006.
 	shippedBack = t.proveGoals(t.SpoTriple.parse("has-celsius-value(berlin, ?c)"),

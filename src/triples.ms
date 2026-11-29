@@ -826,24 +826,29 @@ unifyTerms = function(left, right, binds)
 end function
 
 unifyAt = function(pattern, fact, binds)
-	"The bindings extended so a goal's '@' agrees with a fact's, or null when they cannot: a variable takes the moment the fact holds, and a moment asked for is the one the fact covers - inside the span when it holds for a span."
+	"The bindings extended so a goal's '@' agrees with a fact's, or null when they cannot: a variable still free takes the moment the fact holds, and a moment asked for - written, worked out by a call, or settled by an earlier condition - is the one the fact covers, inside the span when the fact holds for one."
 	if pattern.at == null then return binds
 	if fact.at == null then return null
-	if pattern.at isa Var then return withBinding(binds, pattern.at.name, fact.at)
-	if pattern.at isa AtSpan then return unifySpan(pattern.at, fact, binds)
+	// A variable is only the question's to fill while nothing has settled it: a condition before
+	// this one may already have read the clock into it - has-time(?place, ?now) then '@ ?now' - and
+	// binding it again would move the moment onto each fact in turn instead of asking for the one
+	// whose span covers it, so every reading in the list would answer.
+	asked = pattern.at
+	if asked isa Var then
+		settled = deref(asked, binds)
+		if settled isa Var then return withBinding(binds, asked.name, fact.at)
+		asked = settled
+	end if
+	if asked isa AtSpan then return unifySpan(asked, fact, binds)
 	// A call works out the moment it stands for, and what it settled - the clock it read - comes
 	// with it, so a question can name the hour as an offset from now.
-	if pattern.at isa Call then
-		evaluated = evaluate(pattern.at, binds)
+	if asked isa Call then
+		evaluated = evaluate(asked, binds)
 		if evaluated == null then return null
 		binds = evaluated.binds
 		asked = evaluated.value
-		if not (asked isa string) then return null
-	else
-		// A stored moment is text and is compared as the text it was written as; termText would
-		// quote a span, since a span holds a comma of its own.
-		asked = pattern.at
 	end if
+	if not (asked isa string) then return null
 	if asked == fact.at then return binds
 	// A question about an instant is asking for the reading that covers it: three hours from
 	// now lands on the hour whose span holds it, not on a line that says the same thing.
