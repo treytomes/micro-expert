@@ -1,36 +1,49 @@
-# What `~/projects/lisp-expert` does about time and confidence
+# What `~/projects/lisp-expert` still does that `micro-expert` cannot
 
-A review of the sibling project (`~/projects/lisp-expert`, Cog-Lisp on Pharo) for the
-question this project is stuck on: **how do you keep a fact that is only true for an
-hour, or only 80% believed, in a store that only has room for subject, predicate and
-object?** Reviewed 2026-11-22 at the working tree (last commit 2026-11-16).
+Reviewed 2026-11-29 against the working trees: `~/projects/lisp-expert` at `9af692c`
+(2026-11-16), `micro-expert` at `87ba7dc` (2026-11-29) plus its uncommitted working-tree
+changes, the seam handling in `src/triples.ms` among them. This replaces the review of
+2026-11-22, whose sections on time, confidence and "no arithmetic" were overtaken by the
+spans, clock calls and arithmetic added here on 28–29 November.
 
-Short answer: they do not put time or confidence in the fact at all. The triple stays
-exactly three terms, and time and certainty live in **hash tables keyed by the triple**.
-Time is never read from a clock inside the engine — it is a parameter threaded in from
-the edge. The two lessons that matter most for us are at the end: the interval design
-solves our staleness problem for free, and it requires a fact identity we do not
-currently have.
+Short answer: the time and confidence stories are no longer the gap they were. `micro-expert`
+can now name a moment or a window in a question, work one out from the clock, and do arithmetic
+on a value, and it carries confidence and provenance from a reading to the answer that stands on
+it. What it cannot do is derive **when** a conclusion holds from the facts its body stood on, and
+that is a correctness gap, not a missing convenience: a rule that reasons across two hours
+answers for one of them, and no question can ask for the span a derived fact covers.
 
----
-
-## 1. The shape of the thing
-
-| Piece | Where |
+| lisp-expert can… | micro-expert today |
 | --- | --- |
-| Facts, CFs, intervals, recency, working memory | `expert/knowledge-base.lisp` (553 lines) |
-| Rules, unification, `defrule` validation | `expert/inference-core.lisp` (507) |
-| Backward querying, `*current-time*`, `valid?`/`at` | `expert/backward-chaining.lisp` (626) |
-| Forward chaining, Rete, truth maintenance, derived windows | `expert/forward-chaining.lisp` (716) |
-| Save/load of facts + CFs + intervals + recency | `expert/persistence.lisp` |
-| Tables that *show* CF and the window | `expert/views.lisp` |
-| Open-Meteo → facts, the closest prior art to us | `weather/model.lisp`, `weather/load.lisp`, `weather/rules.lisp` |
-| A clock, outside the engine | `system/src/clock.lisp` |
+| Give a conclusion the window its supports share (`firing-intervals`, `derived-intervals`) | stamp it with the **first** support's `@` (`src/rete.ms:457-470`, `src/triples.ms:1587-1597`) |
+| Evaluate a rule *as of* a time, and ask `valid?`/`at` inside a body | `@` is a fact and question annotation; a rule's head and conditions are written bare and an annotation there is refused (`src/knowledge.ms:583`) |
+| Aggregate: `(count ?n <goal>)`, `(sum ?total ?value <goal>)`, nested, in both directions | no aggregate; `count(`/`sum(` appear nowhere in `src/` |
+| A certainty-factor algebra: rule CFs, conjunction, consensus, a threshold, negative evidence | a 0–100 annotation that propagates as the weakest link and never decides a match |
+| Forward chaining over rules that ask for an absence (`not(...)`) | the network skips them, named in `net.skipped`, and `/forward` warns; only the search answers |
+| A built-in `inherits?` over `has-class`/`subclass-of`, and OAV frames beside the triples | `is-a` is an ordinary rule over coordinates; a subclass chain is a recursive rule you write yourself |
+| An agenda: salience, then specificity, then recency | a monotone fixpoint; no agenda, no salience |
 
-Both inference directions share one fact store; queries see derived facts as well as
-base ones.
+Everything else that looked like a gap in the last review is now parity or close to it, and
+§8 lists the places where this project is ahead.
 
-## 2. The representation: one triple, four side tables
+## 1. The shape of the sibling
+
+| Piece | Where | Lines |
+| --- | --- | --- |
+| Facts, CFs, intervals, recency, derived windows, inheritance | `expert/knowledge-base.lisp` | 553 |
+| Rules, unification, `defrule` validation, agenda comparator | `expert/inference-core.lisp` | 507 |
+| Backward querying, `*current-time*`, `valid?`/`at`, memoization | `expert/backward-chaining.lisp` | 626 |
+| Rete, truth maintenance, derived windows | `expert/forward-chaining.lisp` | 716 |
+| Proofs, traces, missing facts, `ask-query` | `expert/explanation.lisp`, `expert/views.lisp` | 507 + 357 |
+| Save/load of facts + CFs + intervals + recency | `expert/persistence.lisp` | 192 |
+| Open-Meteo → records → facts, reload by provenance | `weather/model.lisp`, `weather/load.lisp` | 191 + 145 |
+| The weather REPL's commands | `weather/commands.lisp` | 874 |
+
+Both inference directions share one fact store, and a query sees derived facts as well as base
+ones. 5,573 lines of Lisp across `expert/` and `weather/`; the reference interpreter lives outside
+the repository.
+
+## 2. One triple, four side tables
 
 ```lisp
 (define *spo-kb* '())                    ; the base facts, newest first
@@ -41,328 +54,351 @@ base ones.
 (define *derived-intervals* (make-hash-table)) ; triple -> when a derived fact holds
 ```
 
-Four things are worth copying from this alone:
+Three properties are worth naming, because each one is a decision this project has not made:
 
-1. **The triple is untouched.** `has-temperature` still takes two fields. Every
-   `has-temperature(berlin@2026-11-22T00:00, 2.5)` we have been agonising about is
-   `(berlin temperature_2m 2.5)` plus one entry in `*temporal-kb*`. No `@`, no opaque
-   term, no pointer facts, no `has-instant` duplication.
-2. **Validity and recency are separate.** `*temporal-kb*` says *when the fact is true*;
-   `*recency-kb*` says *when it was asserted or its CF changed*. Their comment is
-   explicit: "Recency is independent of temporal validity." We conflated these in the
-   `has-fetched-at` / `has-resolved-instant` sketch; two questions, two columns.
-3. **A triple may hold in many intervals.** `assert-temporal` on the same triple again
-   appends an interval rather than replacing it:
+1. **The triple is untouched.** `has-temperature` still takes two fields; the hour lives in
+   `*temporal-kb*`, not in the subject. No composite term, no pointer fact.
+2. **A triple may hold in many intervals.** `assert-temporal` on the same triple appends an
+   interval rather than replacing it, so a reading that comes back at 04:00 after being 2 °C at
+   02:00 is one fact with two windows. `micro-expert` writes one line per hour, which is two
+   facts — workable, but it means a repeated reading is repeated storage, and identity is the
+   whole line.
+3. **Validity and recency are separate.** `*temporal-kb*` says when a fact is true;
+   `*recency-kb*` says when it was asserted or its CF changed. They answer different questions.
 
-   ```lisp
-   ;; "Another call adds another interval to the same triple."
-   (%add-interval! triple (cons start end))
-   ```
+The reason this matters for the rest of the document is the identity a triple has: a Lisp list
+keyed in a hash table, independent of its text. `micro-expert` identifies a fact by its line —
+`sameClaimAt` compares subject, predicate, object and `at`, `sameClaim` adds confidence
+(`src/triples.ms:334-350`) — which is why "when does this hold" has nowhere to be answered
+except in `at`, and why a computed window would change which claim a fact is.
 
-   So `0–1 °C` and then `2–3 °C` at 02:00 is two intervals on one triple. A day's hourly
-   series is *one fact repeated 24 times with 24 windows* — not 24 subjects. Compare our
-   `session.ms`, where `alreadyKnown` dedups by `triple.text`, which would silently
-   collapse those two hours into one.
-4. **Base CF and derived CF are separate tables.** `*cf-kb*` is reset to a *copy* of
-   `*base-cf-kb*`, "so a derived CF never changes a base one" — the same discipline as
-   keeping working memory apart from the knowledge base.
-
-And the display treats both as first-class: `views.lisp`'s facts table has columns
-*Subject, Predicate, Object, CF, Holds, Kind*. If it is in the model, it is on screen.
-
-## 3. Time is a parameter, never a clock read
+## 3. Time: a parameter over half-open windows
 
 ```lisp
 ;; expert/backward-chaining.lisp:21
 ;; The time queries are evaluated at (#f: always): a parameter, so with-time
 ;; gives it back however its thunk is left.
 (define *current-time* (make-parameter #f))
-
-(define (eval-query-at pattern env time) ...)
-(define (query-as-of time pattern) ...)
-(define (with-time time thunk) (parameterize ((*current-time* time)) (thunk)))
 ```
 
-There is **no wall-clock read anywhere that produces a fact's time.** `system/src/clock.lisp`
-exists and exports `now-seconds`, and it is required only by `logging/` — for log
-timestamps and rotated file names. The only clock in the engine's own domain is a
-*monotonic* one, `weather/transport.lisp:151`, used to wait between retries; it never
-reaches a fact. The weather REPL never asks what time it is.
-
-`#f` means *always*, and `%valid-when?` short-circuits on it:
-
-```lisp
-(define (%valid-when? triple time)
-  (or (not time) (apply valid-at? (append triple (list time)))))
-```
-
-This gives two query modes and they mean genuinely different things:
+There is no wall-clock read that produces a fact's time. `system/clock.lisp` exports `now-seconds`,
+and nothing in `expert/` or `weather/` requires it: the only clock a run reads is
+`weather/transport.lisp`'s monotonic one (`millisecondClockValue`), for the retry wait and the
+cache's TTL, and it never reaches a fact. The engine is handed an instant:
 
 | Call | Meaning |
 | --- | --- |
-| `(eval-query '(berlin temperature_2m ?t) '())` | **every hour loaded** — "an hour of the forecast" |
-| `(eval-query-at '(berlin temperature_2m ?t) '() 1762653600)` | **only the hour containing that second** — "then" |
+| `(eval-query '(berlin temperature_2m ?t) '())` | every hour loaded |
+| `(eval-query-at '(berlin temperature_2m ?t) '() 1762653600)` | only the hour containing that second |
+| `(with-time 1762653600 (lambda () (eval-query ...)))` | the same, for a whole query |
+| `(valid? berlin temperature_2m 2.5 1762653600)` | is that fact true then |
+| `(at 1762653600 (berlin temperature_2m ?t))` | prove the goal as of then |
 
-`weather/rules.lisp` documents exactly this, and the offline example uses it:
+`#f` means always and `%valid-when?` short-circuits on it. An interval is `[start, end)`:
+`%interval-contains?` takes the start and not the end, so at 7200 only the `[7200,10800)` fact
+holds and at 7199 only `[3600,7200)`. `expert/TODO.md` records the inclusive-end bug that made
+both hold at the boundary.
 
-```lisp
-;; over the whole forecast (an hour below freezing exists)
-(show-query '(oslo has-freezing-hours yes))
-;; and as of 02:30 (2.0 degrees then)
-(with-time (at-half-past 2) (lambda () (show-query '(oslo has-freezing-hours yes))))
+### What `micro-expert` now does instead
+
+Facts carry `@` — a moment or a span — and the span is a value like any other, not only an
+annotation:
+
+```prolog
+has-temperature-2m(berlin, -1.5) @ [2026-11-22 00:00:00, 2026-11-22 01:00:00]
+has-temperature-2m(berlin, -2.0) @ [2026-11-22 01:00:00, 2026-11-22 02:00:00]
 ```
 
-`at-half-past` computes its own second in Lisp: `(+ 1794182400 (* hour 3600) 1800)`.
-**That is the answer to our "in 3 hours" question, and it is not an answer the engine
-gives.** They never solved horizon arithmetic inside the KB either; the caller does it
-and passes an absolute second. Their `at` goal takes the time *as a term*:
+A question may name a moment or a window whose ends are terms, and the engine matches a reading
+whose span covers it (`unifyAt`, `unifySpan`, `src/triples.ms:828-975`). `has-time(place, ?now)`
+reads a clock — the machine's, or a place's moved by the UTC offset a service answered — and
+`add-hours`, `add`, `subtract`, `multiply`, `divide` and `round` work a moment or a value out, so
+the question that used to be impossible reads like this:
 
-```lisp
-(at 15 (a p ?x))          ; the `at` goal: evaluate a goal as of a second
-(valid? a p b 15)         ; the `valid?` goal: is this fact true then
+```prolog
+? has-temperature-2m(berlin, ?t) @ add-hours(has-time(session, ?now), 3)
 ```
 
-So the micro-expert equivalent of "what will it be in 3 hours" is a client-side
-`session.now + 10800`, not a `{now+3h}` token and not a horizon label. The horizon label
-is still the better *human* interface, but it is a writer/nlu decision, not something
-the inference engine can express.
+A question pins its clock once (`beginQuestion`), so two `has-time` calls in one body agree. That
+is the same guarantee `parameterize` gives the sibling, reached from the other end: the instant is
+read inside the engine but fixed per question, rather than threaded in from the caller.
 
-## 4. Intervals: three rules, each learned the hard way
+Three differences remain, and two of them are small:
 
-**Half-open, `[start, end)`.** `TODO.md` records the bug: `valid-at?` counted the end as
-inside, so at exactly 13:00 a query saw both the 12:00 and the 13:00 temperature.
+| | `lisp-expert` | `micro-expert` |
+| --- | --- | --- |
+| **Scope** | a parameter over a whole query, `#f` for always | an annotation per fact, and per goal in a question; never in a rule |
+| **Ends** | half-open, `[start, end)` | closed, both ends inside (`TimeSpan.contains`), with a seam rule that drops the reading finishing at an asked moment when another starts there (`mergeAnswer`, `src/triples.ms:1804-1818`) — right for hourly series, wrong for a hand-written `[09:00, 17:00]`, which includes 17:00 |
+| **Unit** | a window on a fact, queried at an instant | a window that can also be *asked for*, as a term with computed ends |
+
+The third row is the direction this project got right and the sibling did not: a caller has to
+compute `(* hour 3600)` by hand for `lisp-expert`, while here the window is part of the query.
+
+The first row is the one that becomes §4. Because a rule's head and conditions are written bare,
+a rule has no moment of its own: a condition takes a timed fact without saying which moment it
+matched, and time enters by filtering the *conclusion's* `@` against the question's. That is why the whole day-of-readings
+vocabulary in `data/rules.kb` stops at unit conversion, and why the next section's bug exists.
+
+## 4. The gap that matters: a conclusion's window
+
+`lisp-expert` computes a derived fact's validity from its supports, and the code is small
+(`expert/forward-chaining.lisp:455-536`):
 
 ```lisp
-(define (%interval-contains? iv time)
-  (and (or (not (car iv)) (>= time (car iv)))
-       (or (not (cdr iv)) (< time (cdr iv)))))
+(define (firing-intervals supports)
+  "When a firing's conclusion holds, from the facts it used: #f for always, else
+the intervals they all hold in, or their span when they never do together."
+  ...)
 ```
 
-The test states the invariant directly: at `7200` only the `[7200,10800)` fact holds;
-at `7199` only `[3600,7200)`. `#f` at either end is unbounded; `(cons 0 #f)` is
-"always".
+- every support's intervals are intersected, pairwise across sets (`%intersect-sets`);
+- when the intersection is empty — a rule counting over a day, or comparing two hours — the
+  firing takes the **hull** of the intervals instead of nothing;
+- `derived-intervals` unions the windows of every firing, and `merge-intervals` joins
+  back-to-back ones, so `[0,1)` and `[1,2)` become `[0,2)` and a day does not grow a seam per
+  hour;
+- `%holds-now?` makes the alpha memories ask "believed now", so the forward chain's belief, the
+  displayed window and the query's answer agree.
 
-**A derived fact holds while its supports all do.** `firing-intervals` takes the
-intersection of the supports' intervals; when they never meet (a count over a day, a rule
-comparing two hours) it takes their *span*; when no support is timed, it holds always.
-`derived-intervals` unions the firings' windows and joins back-to-back intervals.
+It closed a real bug on 2026-11-13: before it, `(oslo has-freezing-hours yes)` derived from one
+hour held forever, and a query at 02:30 answered yes though it was 2 °C then.
 
-This closed a real bug (2026-11-13): before it, `run-inference` derived
-`(oslo has-freezing-hours yes)` from one hour and the fact held *forever*, so
-`(with-time <02:30>)` answered yes though it was 2 °C then. The fix is why
-`weather/examples/offline.lisp` asks before inference and again after: the two answers
-differ, and that difference is now correct.
+### What this project does instead
 
-**Merging is explicit.** `merge-intervals` joins `[0,1)` and `[1,2)` into `[0,2)`, so
-the window of a derived fact does not grow a seam per hour.
+Both directions — the search in `proveGoals` and the network in `fire` — carry a conclusion's
+annotations from the body exactly one way:
 
-## 5. Certainty factors
+```miniscript
+// src/rete.ms:457 — conclusionOf
+// "A rule's head as the fact its body's readings make it: their first moment, service and day,
+// and the weakest confidence."
+for support in supports
+    if at == null and support.at != null then at = support.at
+    ...
+```
 
-The full EMYCIN-ish algebra, on both facts and rules:
+So the conclusion is stamped with the *first* support's moment, not a window computed from all of
+them. With the forecast facts above:
+
+```prolog
+// a rule cannot name a moment today, so both conditions take every hour's reading
+has-icy-road(?p, yes) => and(has-temperature-2m(?p, ?t), less-than(?t, 0),
+                             has-precipitation(?p, ?mm), greater-than(?mm, 0))
+```
+
+If the temperature below zero was at 01:00 and the rain at 05:00, the derivation that pairs those
+two readings carries 01:00 — the temperature's hour, because it came first — so a question about
+05:00 does not see it, while a question about 01:00 does, though the road was not icy then. With
+the sibling's semantics the supports never meet, so the conclusion holds over their hull,
+`[01:00, 06:00)`: a span that says the rule reasoned across those hours rather than pretending
+the claim was true at one of them.
+
+Three consequences follow, in order of how much they cost:
+
+1. **A joined reading answers for the wrong hour** — silently, since the line prints an `@` and
+   the proof lists the supports, so a careful reader can see the mismatch but nothing refuses it.
+2. **A negation cannot be time-scoped.** `not(...)` is proved against the session as it stands,
+   and a rule cannot write `has-precipitation(...) @ ?w` inside it, so "no rain in the hour the
+   temperature dropped" is not sayable.
+3. **"When does this hold?" has no answer.** A derived fact's `@` is one instant copied from a
+   support, so a rule that holds over a run of hours is one fact per hour: `? has-freezing-hours(
+   berlin, yes) @ ?when` answers seven times and nothing can ask whether it holds *through*
+   01:00 to 08:00, or see the run as one claim. The forward chain inherits the limit: a derived
+   fact it holds can carry one instant, never the span behind it.
+
+Closing it is not only a matching change, because of the identity issue in §2: a derived window
+is not the support's `@`, so it cannot go in the field the claim is keyed by without turning one
+conclusion into several facts, and it must not overwrite a base fact's `@` when the same claim is
+also stored. The shapes that fit the current storage, in the order worth trying:
+
+- **a side table beside the facts**, `derivedAt[claimText] = window`, the way
+  `*derived-intervals*` sits beside `*spo-kb*` — the claim key is subject, predicate, object,
+  with `at` and confidence left out, so one claim has one derived window and a stored reading
+  keeps its own;
+- **a second `@`** on a derived answer only (`@ <instant> during <window>`), which is honest on
+  screen but a grammar change for one kind of line;
+- **windows as a fourth annotation** in the file format, which is the shape the sibling settles on
+  (a record with the interval beside the triple) and the largest change here, since
+  `knowledge.ms`'s writer has to round-trip it.
+
+Whichever is chosen, the rules are the sibling's and should be copied exactly: intersect what all
+supports have in common, take the hull when they have nothing in common, union the firings, join
+windows that touch. And the ends should be half-open for computed windows even though a written
+span currently includes both: a computed `[start, end)` is what makes two adjacent hours one
+window rather than two readings that both answer at 10:00.
+
+## 5. Certainty: an algebra, not an annotation
+
+The sibling runs the EMYCIN-ish algebra on facts and rules alike:
 
 | Operation | Rule |
 | --- | --- |
 | Conjunction | `min` of the premises' CFs |
-| Disjunction | `max` |
+| Disjunction | each alternative's own CF, so both survive (their TODO says `max`) |
 | Rule firing | `cf(rule) * cf(premise)` |
-| Two derivations of one fact | `combine-cf` (consensus) |
-| Query, believed? | `cf >= *cf-threshold*` (default `0.2`) |
+| Two derivations of one fact | `combine-cf` consensus (`0.5` and `0.5` make `0.75`) |
+| Believed? | `cf >= *cf-threshold*` (default `0.2`) |
 | Negation | absent, or explicitly negative with `cf <= -threshold` |
-| Aggregate (`count`/`sum`) | minimum CF across matches, `1` when none |
 
-`combine-cf` is worth seeing because it handles the mixed case rather than averaging:
+Two behaviours are worth naming because this project has neither:
 
-```lisp
-(cond ((both non-negative) (+ cf1 (* cf2 (- 1 cf1))))
-      ((both non-positive) (+ cf1 (* cf2 (+ 1 cf1))))
-      (else (let ((d (- 1 (min (abs cf1) (abs cf2)))))
-              (if (= d 0) 0.0 (/ (+ cf1 cf2) d)))))   ; 1.0 and -1.0 cancel to 0.0
+- **The threshold is a third truth value.** A fact at CF 0.1 answers neither the claim nor its
+  negation: `%fact-solution` requires `(>= cf *cf-threshold*)`, so it is no positive answer, and
+  `%eval-negation` refuses `not` while `%inconclusive-goal?` holds. That is not negation as
+  failure — an intermediate value is inconclusive rather than absent.
+- **A negative CF is explicit negation.** A rule with `:cf -0.8` makes its conclusion's
+  `(not ...)` succeed at 0.8 — the one thing `not` in `micro-expert` can never say, since there
+  it means only "no proof".
+
+`micro-expert` now has the annotation half of this and none of the algebra. A fact carries
+`~ 40%`; an answer carries the weakest confidence among the readings it stood on; `/why` names
+that reading and `/conflicts` reports one claim held at two certainties; `--min-confidence`
+annotates a weak answer in words rather than hiding it ("a guess read past is a guess believed",
+`src/session.ms:1441-1446`). What is missing:
+
+- a rule's own CF, and the `min`/product arithmetic;
+- consensus when two derivations conclude the same claim — today the rete keys a conclusion on
+  its confidence (`claimKey`, `src/rete.ms:366-370`), so two rules that conclude one claim at
+  60% and 80% are two facts and `/conflicts` lists them, where the sibling would keep one claim
+  at 92%;
+- a floor that decides truth rather than decorating an answer;
+- negative evidence, which is what would let a rule conclude that a thing is *not* the case
+  rather than merely fail to prove it.
+
+Of the four, the third truth value is the piece worth taking first, because it needs no
+arithmetic and it changes what an answer *means*: today a 15% reading is an answer with a percentage beside it,
+and no query can ask for the ones that are actually believed. Rule CFs are a second engine and
+come last; §10 has the order.
+
+## 6. Aggregates: `count` and `sum`
+
+`lisp-expert` has `(count ?n <goal>)` and `(sum ?total ?value <goal>)` as goal forms, nested
+inside one another, in both inference directions, with no matches giving zero and the aggregate's
+confidence the minimum across its matches. Its own tests cover a count over parents, a sum over
+scores, `sum` of a nested `count`, and the error when a summed value is not a number.
+
+`micro-expert` has arithmetic now — `add`, `subtract`, `multiply`, `divide`, `round` in a
+constraint field, which is enough for the Celsius/Fahrenheit pair — but arithmetic over a value
+is not aggregation over a set. Nothing in `src/` counts or totals what a body found, so these
+questions have no rule behind them:
+
+```prolog
+? has-hours-below-freezing(berlin, ?n)      // count the readings under zero
+? has-rain-total(berlin, ?mm)               // sum the day's precipitation
 ```
 
-Two behaviours we should note as *unavailable* to us:
+This is the gap that most looks like a missing feature rather than a semantic one, and the
+sibling's shape — a condition whose body is proved with its variables kept local, the outer
+binding forming the group — is the one to copy rather than invent. The alternative in
+`docs/api/gaps.md` (ask the service for a daily aggregate) answers a different question: it
+counts what the provider chose to summarise, not what the session holds.
 
-- **The threshold is a third truth value, deliberately.** A fact at CF 0.1 answers
-  neither `(bird can-fly yes)` nor `(not (bird can-fly yes))` — both return `()`. There
-  is a test named exactly that. This is the cleanest treatment I have seen of
-  "unknown vs. false", and it is *not* negation as failure: an intermediate value is
-  inconclusive rather than absent.
-- **A negative CF is explicit negation, not absence.** `:cf -0.8` on a rule makes the
-  conclusion's `(not ...)` succeed with CF 0.8. That is the one thing our engine's
-  `not` can never say — `docs/api/gaps.md` calls it out, and this is the mechanism that
-  closes it, at the price of a numeric layer we do not have.
+## 7. Classes and an agenda
 
-## 6. Persistence: the record and its validation
+**Inheritance, the weakest of these.** `lisp-expert` keeps `has-class` and `subclass-of` facts,
+a built-in `inherits?` goal that walks them (`expert/knowledge-base.lisp:407-445`), and
+`superclasses`/`instance-class` conveniences beside it; it also keeps an object-attribute-value
+store with `oav->spo`/`spo->oav` conversions. What it does *not* do is answer an instance's
+attribute from its class: `inheritance-supports` proves the relation, not a query. So the walk
+itself is a rule away here — `subclass-of(?x, ?z) => and(subclass-of(?x, ?y), subclass-of(?y, ?z))`
+is a recursive rule this solver already handles (`test/recursion.ms`) — and the real difference is
+the built-in goal, the `has-class` convenience and the frame representation. Worth having, not
+worth building first.
 
-```lisp
-(cog-lisp-kb version (facts records) (rules rules) (assertion-clock n))
-;; a fact record is
-(triple cf interval recency)
-```
+**The agenda.** The sibling's forward chain orders activations by salience, then specificity
+(the number of top-level body goals), then recency, with stable tie-breakers. `micro-expert`'s
+rete fires to a fixpoint in arrival order and has no salience at all. Because its rules are pure
+and monotone, ordering matters less here than there: two rules that conclude the same claim are
+both kept (the claim is the same, the reasons differ), so nothing is lost — but nothing chooses
+either, and an explanation cannot prefer the specific rule to the general one. Salience is the
+last of these to want, and specificity alone would be the cheap version.
 
-`load-kb` checks every record before it replaces anything: CF a real in `[-1,1]`,
-interval `#f` or `(start end)` with numbers or `#f` in order, recency an integer no later
-than the saved clock, rules validated by `defrule`'s own validator. Then it replaces.
+The one thing not to copy is the Rete implementation itself: it is the expensive part of the
+sibling's own TODO, and the network here already retracts, explains and charges for it in
+`bench/rete.ms`.
 
-One limitation to know about before copying: `persistence-interval-for` saves only
-`(car ivs)` — **the first interval**. A fact with several windows round-trips as one.
-The TODO does not mention it. If we ever write intervals to disk, save the list.
+## 8. Where `micro-expert` is ahead
 
-## 7. The weather integration — our problem, already built
+Worth saying plainly, since the last review read as one-way:
 
-This is the part worth reading line by line. A record is
-`(subject predicate object start end)`:
+- **Windows as terms.** A question names `@ ?when` or `@ [from, to]` with computed ends; the
+  sibling's query time is a single second the caller works out.
+- **Clocks with places.** `has-time(berlin, ?now)` uses a UTC offset a service answered, and
+  refuses to answer when the offset is stale or unknown, rather than standing the machine's clock
+  in for a place's.
+- **The provider layer.** Declarations, fallback order, a key refused without sending a 401, facts
+  with `# service/endpoint day`, refresh when a reading is another day's, and a name-confirmation
+  check on a geocoder's reply. The sibling has a hard-coded endpoint catalog and no provenance in
+  the fact.
+- **Retraction as a first-class operation.** `net.retract`/`hold`/`undo` take back exactly what
+  stood on what, where the sibling reconciles a change only when `run-inference` is called again.
+- **A notebook, a diagram, and a sentence.** `/mermaid` writes Mermaid and an SVG, a `.kbnb`
+  notebook serves the same session, and `--nlp` says answers in words.
+- **A schema that refuses before the search.** Field types, `unique(...)`, and a prompt that asks
+  for a value the schema can take; the sibling checks the CF range and rule shape, and leaves
+  fact shape to the Lisp.
 
-```lisp
-;; weather/model.lisp
-;; "A record is (subject predicate object start end): a fact, with the hour it
-;;  holds for, start and end in Unix seconds, or #f #f for always."
+## 9. What the sibling's design costs
 
-(define (%hour-record loc predicate value start)
-  (list loc predicate value start (+ start 3600)))
-```
+From its own TODO and specs, so the price is honest:
 
-So a Berlin forecast becomes:
+- **Time invalidates every cache.** The memo key is `(pattern env time)`, and alpha memories
+  remember the time they were built for and rebuild when it changes — a session alternating now
+  and tomorrow pays a rebuild per switch.
+- **No cross-hour comparison in rules.** `specs/02-comparisons.md` §3 puts "colder tonight than
+  now" out of scope. That limit is not one this project escapes by having windows: two readings
+  at two hours still cannot be compared by a rule, and fixing it needs a rule to bind two
+  moments, which is §4's work plus more.
+- **Backward joins over a day's hours are pathological.** `(?l t ?a) (?l t ?b) (?l t ?c)` takes
+  0.8 s over 8 facts, 36 s over 16 and 508 s over 24, still open. Making each hour a distinct
+  binding pays the same price here, and this project's solver is simpler.
+- **`#f` means "all of time".** A query with no time answers "some hour of the loaded forecast",
+  not "now" — right for a REPL that says `at 02:30`, wrong as a default. `micro-expert`'s version
+  of the same footgun is the mirror image: a question with no `@` matches every hour, and a
+  question with one matches no untimed fact.
+- **Persistence saves the first interval only.** `persistence-interval-for` takes `(car ivs)`, so
+  a fact with several windows round-trips as one. Not in their TODO; do not copy it when windows
+  are written.
 
-```lisp
-(berlin temperature_2m 2.5 1762650000 1762653600)   ; the hour from 01:00
-(berlin temperature_2m 2.5 1762660800 1762664400)   ; and the hour from 04:00
-(berlin latitude 52.52 #f #f)                        ; holds always
-```
+## 10. What to take, in order
 
-and `assert-record!` turns each into `assert-temporal` (or `assert-spo` when the start is
-`#f`). Note the encoding decisions:
+1. **A conclusion's window from its supports** — intersection, hull when they do not meet, union
+   across firings, adjacent windows joined. This is the only item here that is a wrong answer
+   rather than a missing question.
+2. **A moment a rule body can name** — `@ ?when` on a condition, so a rule is evaluated at the
+   question's moment and a negation can be scoped to it.
+3. **`count` and `sum`**, shaped as the sibling shapes them, in both directions.
+4. **A third truth value**, then consensus across derivations if the CF algebra is wanted.
+5. **Absence in the forward chain**, so `/forward` is a closure rather than a closure minus the
+   rules it warns it could not run.
+6. **A built-in `inherits?` and frames**, last but one: a recursive rule already walks a chain, so
+   this buys the convenience, not the knowledge.
+7. **Salience**, last, and only if competing conclusions start to need a winner.
 
-- **Place is the subject, variable is the predicate, value is the object, hour is
-  metadata.** `temperature_2m` stays a predicate name with the height inside it — the
-  same compromise our `has-temperature-2m` makes, and they live with it.
-- **`place-location` normalises a name to a symbol**: `"New York"` → `new-york`. Text
-  keys are made once, by the writer, never joined on by rules.
-- **Nulls are counted, not asserted**: `(%variable-records ...)` returns
-  `(records . skipped)`, and the reload report carries `skipped`. Our `gaps.md` asks for
-  `has-unavailable`; they chose a count in the report instead of a fact, which is weaker
-  (no rule can ask "was snowfall unavailable?") but honest.
-- **Reload is by provenance, not by pattern.** `weather/load.lisp` remembers the records
-  each `(loc, source)` last inserted, so reloading a forecast takes back exactly those —
-  not a user's `(berlin going-out yes)`, and not the air-quality load. A triple another
-  source also gave stays. That is the "one folder per fetch" idea from `gaps.md` §5,
-  implemented at fact granularity in a hash table instead.
-- **Conflicts are detected, not overwritten.** `%conflicts?` asks whether the KB already
-  holds a different value for the same subject, predicate and *hour* (evaluating the old
-  fact at the new record's start, since intervals are half-open). Those stay and are
-  reported. Compare our `unique(...)` on `has-temperature`, which would silently replace.
-  Their design says: a refresh updates its own load; anything else that disagrees is
-  reported, not erased.
-
-The rules over it are ordinary, and only work because `<` exists:
-
-```lisp
-((?loc has-freezing-hours yes) (?loc temperature_2m ?t) (< ?t 0))
-((?loc needs-a-coat yes)       (?loc temperature_2m ?t) (< ?t 10) (?loc going-out yes))
-```
-
-## 8. What this design costs
-
-From their own TODO, so we can price it honestly:
-
-- **Time invalidates every cache.** The memo key is `(pattern env time)`, and Rete alpha
-  memories store `(%alpha-time memory)` and rebuild when it differs
-  (`forward-chaining.lisp:172–189`). A session that alternates `now` and `tomorrow` pays
-  a rebuild per switch.
-- **No cross-hour comparison in rules.** `specs/02-comparisons.md` §3 puts "colder
-  tonight than now" out of scope: "a rule that compares a value from one pattern against
-  another hour's cannot be written."
-- **Backward joins over a day's hours are pathological.** `(?l t ?a) (?l t ?b) (?l t ?c)`
-  takes 0.8 s over 8 facts, 36 s over 16, 508 s over 24. Still open. Any design that
-  makes every hour a distinct binding pays this on micro-expert too, whose solver is
-  simpler.
-- **A built-in that looks like a fact fails silently.** Before `<` existed,
-  `(< ?t 0)` parsed as a fact whose *subject* is `<` and matched nothing, forever, with
-  no error. Our grammar already reserves seven names inside rule bodies; that reservation
-  is the only thing standing between us and the same bug.
-- **`#f` means "all of time", which is a footgun.** `(eval-query ...)` with no time
-  answers "some hour of the loaded forecast", not "now". It is right for their REPL,
-  where the user says `at 02:30`, and wrong as a default for anything that reads like a
-  question about the present.
-
-## 9. Lessons for this project
-
-**Take the representation, not the implementation.** The idea is one sentence: *a fact's
-time and confidence belong beside the triple, keyed by it, not inside its terms.* That
-kills the whole `place@instant` line of reasoning from the last few days — no composite
-subject, no `has-instant`, no `has-current-reading` pointer, no horizon labels, because
-the query names the instant and the store answers whether the fact holds then.
-
-The obstacle is ours, not theirs. `*temporal-kb*` is a hash table keyed on a Lisp list,
-so a triple has an identity independent of its text. Our `.kb` grammar has exactly two
-fields (`docs/wiki/kb-grammar.md`), `session.facts` is an array of `SpoTriple`, and
-`alreadyKnown` compares `triple.text`. So "a side table" has to become one of:
-
-1. **A fourth field in the grammar** — `has-temperature(berlin, 2.5, 1762650000)`.
-   Cheap to parse, but it breaks "one fact is one triple", the schema's two-type list,
-   `SpoTriple.parse`, every rule head, and the sentence rendering ("berlin has
-   temperature 2.5 1762650000"). It also makes the hour a *term* again, which is what we
-   were trying to avoid.
-2. **A second file beside the facts** — `facts.kb` plus `when.kb`, lines keyed by the
-   fact's text. Honest, no grammar change, but the key is the text, so a fact cannot
-   repeat with two windows; the series case dies.
-3. **The hour in the subject** — what we have been circling: `berlin@1762650000 2.5`.
-   Works today, pays the pointer tax, and `unique(number)` behaves correctly per hour.
-
-Of these, (3) is the only one that fits the current grammar and storage, and this review
-does not change that. What it does change is the *semantics* we should copy into it:
-
-- **Half-open windows, always.** `[start, end)` with `end` exclusive. If we ever add a
-  time check, this is the one thing to get right first; they shipped the inclusive-end
-  bug and had to fix it.
-- **`now` is a parameter, not a token.** Our clock-hook plan substitutes `{now}` before
-  parsing, which is fine as a *convenience*, but the engine should take the instant as an
-  argument the way `eval-query-at` does. A substituted literal is indistinguishable from
-  a value the user typed, which is exactly what makes answers unreproducible.
-- **`#f`/absent time must mean "any time", and the prompt must say so.** Otherwise
-  "what's the temperature" silently answers over the whole forecast.
-- **Staleness falls out of the window.** A `current=` reading's window is 15 minutes; an
-  hourly `temperature_2m` is 3600 seconds. A fact that no longer holds simply does not
-  match, so no `has-fetched-at` comparison, no `years-since` hack, and negation stops
-  being timing-dependent — the problem I raised against `has-temperature(dallas, 50)`
-  dissolves without a rule.
-- **A reload owns what it inserted.** Provenance as a remembered record list per
-  `(place, source)` is a better answer than `unique(...)`: refresh corrects its own load,
-  and a genuine disagreement from elsewhere is reported rather than erased.
-- **Don't build the CF layer.** We have no arithmetic in bodies, no numeric parameter,
-  and `unique(...)` refused on derived predicates; EMYCIN's algebra would be a second
-  engine. The one piece worth stealing is the *three-valued* outcome — threshold as
-  "inconclusive" rather than "false" — and that is a schema/prompt decision we can make
-  without numbers if we ever want it.
-
-## 10. What not to bring over
-
-- The certainty-factor subsystem, `combine-cf`, salience/specificity/recency agenda
-  ordering, the Rete network and its delta propagation. They are a CLIPS-shaped engine;
-  we are an exact-match triple store, and their own TODO shows the Rete work is the
-  expensive part.
-- OAV frames and the OAV↔SPO bridge. Not a need we have.
-- Pharo, `parameterize`, hash tables keyed on lists. The *concept* transfers; the
-  mechanism does not.
-- `#f`-as-always as a default query mode. Good for a REPL that says `at 02:30`; bad as
-  a default for a question that reads like "now".
+`TODO.md` carries these as work items with the queries each one would answer.
 
 ## 11. Where to read it
 
 | File | Lines | What |
 | --- | --- | --- |
-| `expert/knowledge-base.lisp` | 134–161 | the side tables and their comments |
-| | 163–182 | `combine-cf` |
-| | 339–400 | `holds-intervals`, `valid-at?`, `assert-temporal` |
-| `expert/backward-chaining.lisp` | 21–45 | `*current-time*`, `eval-query-at`, `with-time` |
-| | 174–183 | `%time-of`, `%valid-when?` |
-| | 520–537 | the `valid?` and `at` goals |
-| `expert/forward-chaining.lisp` | 455–536 | interval intersection, hull, `merge-intervals`, `derived-intervals` |
-| | 118–136 | `%holds-now?`, alpha-memory belief test |
-| `expert/persistence.lisp` | 1–34, 88–96 | record shape and validation |
-| `weather/model.lisp` | 13–90 | the record shape, `forecast->records`, `assert-record!` |
-| `weather/load.lisp` | whole file | provenance, reload, conflict report |
-| `weather/rules.lisp` | 1–25 | the no-time/with-time note and the three rules |
-| `expert/test/test-temporal.lisp` | whole file | the interval semantics as executable specification |
-| `expert/test/test-forward-chaining.lisp` | 418–505 | derived windows, retraction, span |
+| `expert/knowledge-base.lisp` | 338-400 | `set-derived-intervals!`, `holds-intervals`, `valid-at?`, `assert-temporal` |
+| | 174-182 | `combine-cf` |
+| `expert/backward-chaining.lisp` | 21-45 | `*current-time*`, `eval-query-at`, `query-as-of`, `with-time` |
+| | 530-546 | the `valid?` and `at` goals, and `%fact-solution`'s CF gate |
+| `expert/forward-chaining.lisp` | 455-536 | interval intersection, hull, `merge-intervals`, `derived-intervals` |
+| | 128-139 | `%holds-now?` and the alpha belief test |
+| | 181 | alpha memories rebuild when the time differs |
+| `expert/inference-core.lisp` | 441-461 | the salience/specificity/recency comparator |
+| `expert/persistence.lisp` | 21-34 | the record shape, and the first-interval limitation |
+| `weather/model.lisp` | 13-90 | `(subject predicate object start end)` and `assert-record!` |
+| `weather/load.lisp` | whole file | reload by provenance, conflict report |
 | `specs/02-comparisons.md` | §1, §3 | the silent `<` bug, and what stays out of scope |
-| `TODO-WEATHER.md` | stage 1 | their own API-integration findings |
+| `micro-expert`: `src/rete.ms` | 437-470 | `fire`, `conclusionOf`, the first-support stamp |
+| | 366-370 | `claimKey`, which includes the confidence |
+| `micro-expert`: `src/triples.ms` | 828-975 | `unifyAt`, `spanWindow`, `unifySpan` |
+| | 1535-1597 | `askedMoment`, and a conclusion's annotations in the search |
+| | 1804-1818 | the seam rule in `mergeAnswer` |
+| `micro-expert`: `src/temporal.ms` | 361-437 | `TimeSpan`, `contains` (both ends inside) |
+| `micro-expert`: `src/knowledge.ms` | 583 | a rule's head and conditions are written bare |
+| `micro-expert`: `docs/wiki/kb-grammar.md` | "When a fact holds" | the `@` grammar as it stands |
+| `micro-expert`: `docs/api/gaps.md` | §2-3 | what a two-field fact and the engine cannot hold |
