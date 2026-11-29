@@ -19,16 +19,15 @@ reviews it against both trees as they stand. Listed by value, with the questions
 answer. **The examples are how a line would read once the work lands — none of them parses
 today** — and the shape of each is the sibling's, since its semantics are the ones worth copying.
 
-* **A conclusion holds while its supports do.** Value: highest, and the only item here that is a
-  wrong answer rather than a missing question. Both directions stamp a conclusion with the *first*
-  support's `@` (`src/rete.ms:457-470` `conclusionOf`, and the same loop in `src/triples.ms` around
-  line 1587), so a rule that joins an hour of frost to an hour of rain answers for the frost's hour
-  and cannot be found from the rain's. The sibling does it from the supports: intersect every
-  support's intervals, take their hull when they never meet, union the firings, and join windows
-  that touch (`expert/forward-chaining.lisp:455-536`), which is what makes one derived fact hold
-  over a run of hours instead of naming one of them. Its hull is a compromise — nothing proves the
-  road was icy across the whole span — but it is a span a reader can see and question, where a
-  first-support stamp is a claim about the wrong hour.
+* **A conclusion holds while its supports do.** Done in both directions on 2026-11-29
+  (`conclusionWindow` in `src/triples.ms`, called by the search's `proveGoals` and the network's
+  `conclusionOf`): intersect every support's window, take their hull when they never meet, and
+  keep a lone reading's text as written. What is left of the sibling's rule
+  (`expert/forward-chaining.lisp:455-536`) is `derived-intervals` and `merge-intervals` — union a
+  rule's firings and join windows that touch, so a run of hours is one claim instead of one per
+  hour. Its hull is a compromise — nothing proves the road was icy across the whole span — but it
+  is a span a reader can see and question, where a first-support stamp was a claim about the
+  wrong hour.
 
   ```prolog
   // today both conditions take every hour's reading: a rule cannot name a moment

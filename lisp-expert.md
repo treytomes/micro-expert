@@ -2,20 +2,19 @@
 
 Reviewed 2026-11-29 against the working trees: `~/projects/lisp-expert` at `9af692c`
 (2026-11-16), `micro-expert` at `87ba7dc` (2026-11-29) plus its uncommitted working-tree
-changes, the seam handling in `src/triples.ms` among them. This replaces the review of
+changes, the seam handling and the derived window in `src/triples.ms` among them. This replaces the review of
 2026-11-22, whose sections on time, confidence and "no arithmetic" were overtaken by the
 spans, clock calls and arithmetic added here on 28–29 November.
 
 Short answer: the time and confidence stories are no longer the gap they were. `micro-expert`
-can now name a moment or a window in a question, work one out from the clock, and do arithmetic
-on a value, and it carries confidence and provenance from a reading to the answer that stands on
-it. What it cannot do is derive **when** a conclusion holds from the facts its body stood on, and
-that is a correctness gap, not a missing convenience: a rule that reasons across two hours
-answers for one of them, and no question can ask for the span a derived fact covers.
+can name a moment or a window in a question, work one out from the clock, and do arithmetic on a
+value, it carries confidence and provenance from a reading to the answer that stands on it, and
+both directions give a conclusion the window its supports share, so a rule that reasons across
+two hours answers over both, forwards and backwards alike.
 
 | lisp-expert can… | micro-expert today |
 | --- | --- |
-| Give a conclusion the window its supports share (`firing-intervals`, `derived-intervals`) | stamp it with the **first** support's `@` (`src/rete.ms:457-470`, `src/triples.ms:1587-1597`) |
+| Give a conclusion the window its supports share (`firing-intervals`, `derived-intervals`) | both directions do it (`conclusionWindow`, `src/triples.ms`); unioning the firings and joining windows that touch is still missing |
 | Evaluate a rule *as of* a time, and ask `valid?`/`at` inside a body | `@` is a fact and question annotation; a rule's head and conditions are written bare and an annotation there is refused (`src/knowledge.ms:583`) |
 | Aggregate: `(count ?n <goal>)`, `(sum ?total ?value <goal>)`, nested, in both directions | no aggregate; `count(`/`sum(` appear nowhere in `src/` |
 | A certainty-factor algebra: rule CFs, conjunction, consensus, a threshold, negative evidence | a 0–100 annotation that propagates as the weakest link and never decides a match |
@@ -139,7 +138,7 @@ a rule has no moment of its own: a condition takes a timed fact without saying w
 matched, and time enters by filtering the *conclusion's* `@` against the question's. That is why the whole day-of-readings
 vocabulary in `data/rules.kb` stops at unit conversion, and why the next section's bug exists.
 
-## 4. The gap that matters: a conclusion's window
+## 4. A conclusion's window
 
 `lisp-expert` computes a derived fact's validity from its supports, and the code is small
 (`expert/forward-chaining.lisp:455-536`):
@@ -163,22 +162,26 @@ the intervals they all hold in, or their span when they never do together."
 It closed a real bug on 2026-11-13: before it, `(oslo has-freezing-hours yes)` derived from one
 hour held forever, and a query at 02:30 answered yes though it was 2 °C then.
 
-### What this project does instead
+### What this project does
 
-Both directions — the search in `proveGoals` and the network in `fire` — carry a conclusion's
-annotations from the body exactly one way:
+Both directions compute the window with one function (`conclusionWindow`, `src/triples.ms`).
+Every support that carries a reading is read as a half-open interval, the conclusion holds for
+what all of them cover, and when they cover nothing together it holds for the span between them.
+One reading, or the same reading twice, keeps that reading's text as written, which is the common
+same-hour join; an untimed support says nothing about when and is ignored; and a body of bare
+facts still concludes nothing about when. A frost at 17:00–18:00 and a rain at 19:00–20:00
+conclude over 19:00–20:00, the two hours both cover; a frost at 17:00–18:00 and a rain at
+20:00–21:00 conclude over 17:00–21:00.
 
 ```miniscript
-// src/rete.ms:457 — conclusionOf
-// "A rule's head as the fact its body's readings make it: their first moment, service and day,
-// and the weakest confidence."
-for support in supports
-    if at == null and support.at != null then at = support.at
-    ...
+// src/rete.ms — conclusionOf, and the search's own loop
+at = triples.conclusionWindow(supports)
 ```
 
-So the conclusion is stamped with the *first* support's moment, not a window computed from all of
-them. With the forecast facts above:
+The network can take the window because a claim there is keyed by the moment it holds for
+(`claimKey`), so a derived fact's `@` is part of what makes it that fact, and a second firing
+that concludes over another hour is a second fact - as two hours of a reading already are. With
+the forecast facts above:
 
 ```prolog
 // a rule cannot name a moment today, so both conditions take every hour's reading
@@ -186,46 +189,25 @@ has-icy-road(?p, yes) => and(has-temperature-2m(?p, ?t), less-than(?t, 0),
                              has-precipitation(?p, ?mm), greater-than(?mm, 0))
 ```
 
-If the temperature below zero was at 01:00 and the rain at 05:00, the derivation that pairs those
-two readings carries 01:00 — the temperature's hour, because it came first — so a question about
-05:00 does not see it, while a question about 01:00 does, though the road was not icy then. With
-the sibling's semantics the supports never meet, so the conclusion holds over their hull,
-`[01:00, 06:00)`: a span that says the rule reasoned across those hours rather than pretending
-the claim was true at one of them.
+If the temperature below zero was at 01:00 and the rain at 05:00, both `/forward` and a question
+give the claim the hull, `[01:00, 06:00]`: the span says the rule reasoned across those hours
+rather than pretending the claim was true at one of them.
 
-Three consequences follow, in order of how much they cost:
+Two consequences follow:
 
-1. **A joined reading answers for the wrong hour** — silently, since the line prints an `@` and
-   the proof lists the supports, so a careful reader can see the mismatch but nothing refuses it.
-2. **A negation cannot be time-scoped.** `not(...)` is proved against the session as it stands,
+1. **A negation cannot be time-scoped.** `not(...)` is proved against the session as it stands,
    and a rule cannot write `has-precipitation(...) @ ?w` inside it, so "no rain in the hour the
    temperature dropped" is not sayable.
-3. **"When does this hold?" has no answer.** A derived fact's `@` is one instant copied from a
-   support, so a rule that holds over a run of hours is one fact per hour: `? has-freezing-hours(
-   berlin, yes) @ ?when` answers seven times and nothing can ask whether it holds *through*
-   01:00 to 08:00, or see the run as one claim. The forward chain inherits the limit: a derived
-   fact it holds can carry one instant, never the span behind it.
+2. **A run of hours is still one answer per hour.** Each derivation carries the span it reasoned
+   over, but a rule holding over seven hours still answers seven times, once per hour's span:
+   `? has-freezing-hours(berlin, yes) @ ?when` answers seven windows and nothing asks whether it
+   holds *through* 01:00 to 08:00, or sees the run as one claim. Unioning a rule's firings and
+   joining windows that touch, as the sibling's `derived-intervals` and `merge-intervals` do, is
+   what would change that - the last piece of its semantics still missing here.
 
-Closing it is not only a matching change, because of the identity issue in §2: a derived window
-is not the support's `@`, so it cannot go in the field the claim is keyed by without turning one
-conclusion into several facts, and it must not overwrite a base fact's `@` when the same claim is
-also stored. The shapes that fit the current storage, in the order worth trying:
-
-- **a side table beside the facts**, `derivedAt[claimText] = window`, the way
-  `*derived-intervals*` sits beside `*spo-kb*` — the claim key is subject, predicate, object,
-  with `at` and confidence left out, so one claim has one derived window and a stored reading
-  keeps its own;
-- **a second `@`** on a derived answer only (`@ <instant> during <window>`), which is honest on
-  screen but a grammar change for one kind of line;
-- **windows as a fourth annotation** in the file format, which is the shape the sibling settles on
-  (a record with the interval beside the triple) and the largest change here, since
-  `knowledge.ms`'s writer has to round-trip it.
-
-Whichever is chosen, the rules are the sibling's and should be copied exactly: intersect what all
-supports have in common, take the hull when they have nothing in common, union the firings, join
-windows that touch. And the ends should be half-open for computed windows even though a written
-span currently includes both: a computed `[start, end)` is what makes two adjacent hours one
-window rather than two readings that both answer at 10:00.
+The ends differ by where they were written: a written span includes both of its ends, as the
+grammar says, while a computed window is half-open, which is what keeps an hour ending at 18:00
+from holding 18:00 and lets two adjacent hours stay two readings until they are joined.
 
 ## 5. Certainty: an algebra, not an annotation
 
@@ -362,9 +344,10 @@ From its own TODO and specs, so the price is honest:
 
 ## 10. What to take, in order
 
-1. **A conclusion's window from its supports** — intersection, hull when they do not meet, union
-   across firings, adjacent windows joined. This is the only item here that is a wrong answer
-   rather than a missing question.
+1. **A conclusion's window from its supports** — done in both directions on 2026-11-29
+   (intersection, the hull when they do not meet, a reading's own text when there is nothing to
+   compute). What is left is joining windows that touch and unioning a rule's firings, so a run
+   of hours is still one answer per hour.
 2. **A moment a rule body can name** — `@ ?when` on a condition, so a rule is evaluated at the
    question's moment and a negation can be scoped to it.
 3. **`count` and `sum`**, shaped as the sibling shapes them, in both directions.

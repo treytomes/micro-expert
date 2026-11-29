@@ -1821,6 +1821,81 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 			"  has-temperature-2m(berlin, 8.1) @ [2026-11-22 18:00, 2026-11-22 19:00]") and
 			not printed(seamAsked.answers.lines,
 				"  has-temperature-2m(berlin, 7.3) @ [2026-11-22 17:00, 2026-11-22 18:00]"))
+// ── A conclusion holds for what its supports share ─────────────────────
+	// A rule says what follows, not when: the readings its body stood on give the conclusion
+	// its window. Two readings of one hour leave that hour; two that never meet leave the span
+	// they cover, so the hour a reader can question is the one the rule reasoned over.
+	icyTypes = {"has-temperature-2m": ["text", "number"], "has-precipitation": ["text", "number"],
+		"has-icy-road": ["text", "yes|no"], "has-road-type": ["text", "text"]}
+	icyRead = t.parseRule("has-icy-road(?p, yes) => and(has-temperature-2m(?p, ?t), less-than(?t, 0), has-precipitation(?p, ?mm), greater-than(?mm, 0))")
+	icyRule = rules.Rule.make(icyRead.head, icyRead.body)
+	frostHour = t.SpoTriple.make("berlin", "has-temperature-2m", -2.0, "[2026-11-22 17:00, 2026-11-22 18:00]")
+	rainHour = t.SpoTriple.make("berlin", "has-precipitation", 1.2, "[2026-11-22 17:00, 2026-11-22 18:00]")
+	oneHour = startSession([frostHour, rainHour], [icyRule],
+		["has-icy-road(berlin, ?answer)"], null, 0, icyTypes)
+	h.check("a conclusion over two readings of one hour holds for that hour",
+		printed(oneHour.answers.lines,
+			"  has-icy-road(berlin, yes) @ [2026-11-22 17:00, 2026-11-22 18:00]"))
+	// Two hours that never meet leave the span they cover: nothing proves the road was icy
+	// across it, but it is what the rule reasoned over and what a reader can question - where
+	// the first reading's own hour answered for both.
+	lateRain = t.SpoTriple.make("berlin", "has-precipitation", 0.4, "[2026-11-22 20:00, 2026-11-22 21:00]")
+	apart = startSession([frostHour, lateRain], [icyRule],
+		["has-icy-road(berlin, ?answer)"], null, 0, icyTypes)
+	h.check("two readings that never meet leave the span they cover",
+		printed(apart.answers.lines,
+			"  has-icy-road(berlin, yes) @ [2026-11-22 17:00:00, 2026-11-22 21:00:00]"))
+	// And that span is what a question matches: an hour inside it answers, an hour beyond it
+	// does not.
+	inSpan = startSession([frostHour, lateRain], [icyRule],
+		["has-icy-road(berlin, ?answer) @ 2026-11-22 20:00"], null, 0, icyTypes)
+	beyondSpan = startSession([frostHour, lateRain], [icyRule],
+		["has-icy-road(berlin, ?answer) @ 2026-11-22 22:00"], null, 0, icyTypes)
+	h.check("a question inside the span is answered by the conclusion",
+		printed(inSpan.answers.lines,
+			"  has-icy-road(berlin, yes) @ [2026-11-22 17:00:00, 2026-11-22 21:00:00]"))
+	h.check("and a question beyond it is not",
+		printed(beyondSpan.answers.lines, "  no solution found at depth 8"))
+	// Two windows that overlap leave what they overlap: the hours both readings cover.
+	longFrost = t.SpoTriple.make("berlin", "has-temperature-2m", -1.0, "[2026-11-22 17:00, 2026-11-22 20:00]")
+	longRain = t.SpoTriple.make("berlin", "has-precipitation", 0.8, "[2026-11-22 19:00, 2026-11-22 21:00]")
+	overlap = startSession([longFrost, longRain], [icyRule],
+		["has-icy-road(berlin, ?answer)"], null, 0, icyTypes)
+	h.check("two windows that overlap leave what they share",
+		printed(overlap.answers.lines,
+			"  has-icy-road(berlin, yes) @ [2026-11-22 19:00:00, 2026-11-22 20:00:00]"))
+	// Two hours that abut share no instant: the first stops where the second starts, so the
+	// conclusion covers both rather than the seam between them.
+	nextHour = t.SpoTriple.make("berlin", "has-precipitation", 0.4, "[2026-11-22 18:00, 2026-11-22 19:00]")
+	abut = startSession([frostHour, nextHour], [icyRule],
+		["has-icy-road(berlin, ?answer)"], null, 0, icyTypes)
+	h.check("two readings that abut leave the span of both hours",
+		printed(abut.answers.lines,
+			"  has-icy-road(berlin, yes) @ [2026-11-22 17:00:00, 2026-11-22 19:00:00]"))
+	// A body that also stands on a fact with no '@' is still timed by the reading it used: an
+	// untimed fact says nothing about when rather than saying always.
+	asphalt = t.SpoTriple.make("berlin", "has-road-type", "asphalt")
+	roadRead = t.parseRule("has-icy-road(?p, yes) => and(has-temperature-2m(?p, ?t), less-than(?t, 0), has-road-type(?p, asphalt))")
+	roadRule = rules.Rule.make(roadRead.head, roadRead.body)
+	mixed = startSession([frostHour, asphalt], [roadRule],
+		["has-icy-road(berlin, ?answer)"], null, 0, icyTypes)
+	h.check("an untimed fact beside a reading leaves the reading's hour",
+		printed(mixed.answers.lines,
+			"  has-icy-road(berlin, yes) @ [2026-11-22 17:00, 2026-11-22 18:00]"))
+	// The window a rule concluded is a reading like any other, so a rule standing on it gives
+	// its own conclusion the window the two share.
+	freezingRead = t.parseRule("has-freezing-hour(?p, yes) => and(has-temperature-2m(?p, ?t), less-than(?t, 0))")
+	freezingRule = rules.Rule.make(freezingRead.head, freezingRead.body)
+	snapRead = t.parseRule("has-cold-snap(?p, yes) => and(has-freezing-hour(?p, yes), has-precipitation(?p, ?mm), greater-than(?mm, 0))")
+	snapRule = rules.Rule.make(snapRead.head, snapRead.body)
+	snapTypes = {"has-temperature-2m": ["text", "number"], "has-precipitation": ["text", "number"],
+		"has-freezing-hour": ["text", "yes|no"], "has-cold-snap": ["text", "yes|no"]}
+	nested = startSession([frostHour, rainHour], [freezingRule, snapRule],
+		["has-cold-snap(berlin, ?answer)"], null, 0, snapTypes)
+	h.check("a rule standing on a concluded window keeps it",
+		printed(nested.answers.lines,
+			"  has-cold-snap(berlin, yes) @ [2026-11-22 17:00, 2026-11-22 18:00]"))
+
 	// A place the machine is not at takes its clock from the offsets a service answered with -
 	// the machine's own and the place's, moved by the difference - which is the fallback
 	// has-time keeps for a place that is not here.

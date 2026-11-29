@@ -108,16 +108,19 @@ run = function(t, rules, h)
 	h.check("so the answer's line reads with both",
 		t.answerTriple(coldGoal, cold[0].binds, cold[0].at, cold[0].confidence).text ==
 			"is-cold(berlin, 4.1) @ " + hour + " ~ 80%")
-	// Two readings under one rule: the span is the first one's, the confidence the weakest,
-	// so a conclusion is never surer than the least sure thing it stands on.
+	// Two readings under one rule: the conclusion holds while both do, so its window is what
+	// they share - and here they never meet, so it is the span they cover - while the
+	// confidence is the weakest, so a conclusion is never surer than the least sure thing it
+	// stands on.
 	pairRule = rule(spo(v("p"), "read", v("t")), [spo(v("p"), "has-temperature-2m", v("t")),
 		spo(v("p"), "has-wind-speed-10m", v("w"))])
 	pairFacts = [t.SpoTriple.make("berlin", "has-temperature-2m", 4.1, hour, 90),
 		t.SpoTriple.make("berlin", "has-wind-speed-10m", 11,
 			"[2026-11-22 03:00, 2026-11-22 04:00]", 60)]
 	paired = t.proveGoals(spo(v("p"), "read", v("t")), pairFacts, [pairRule], 1)
-	h.check("a rule over two readings keeps the first span and the weaker confidence",
-		paired.len == 1 and paired[0].at == hour and paired[0].confidence == 60)
+	h.check("a rule over two readings leaves the span they cover, and the weaker confidence",
+		paired.len == 1 and paired[0].at == "[2026-11-22 00:00:00, 2026-11-22 04:00:00]" and
+			paired[0].confidence == 60)
 	// Bare facts say nothing about when, and a rule whose body is all bare facts concludes
 	// nothing about when either: it adds no annotation it did not receive.
 	swapped = rule(spo(v("c"), "child-of", v("p")), [spo(v("p"), "is-parent-of", v("c"))])

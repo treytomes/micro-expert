@@ -365,7 +365,8 @@ A fact is known by its whole line, annotations and all, so those two lines are o
 `works-at(tim, school) @ 2002-04-05 ~ 80%` is another. Two facts that differ only in when they
 hold, or only in how sure we are, are two facts: a reading at 1 pm and a reading at 2 pm sit
 beside each other rather than one being taken for the other. An answer carries the annotation of
-the fact it came from, so a question about two hours says which hour each answer covers; with
+the fact it came from, and one a rule concluded carries the window its readings share (see
+Rules), so a question about two hours says which hour each answer covers; with
 `--nlp` it says so in words as well - `berlin has precipitation 4.1 during [2026-11-22 00:00,
 2026-11-22 01:00], 40% confident` - rather than printing one sentence twice.
 
@@ -404,6 +405,19 @@ is-sibling-of(?x, ?y) => and(is-parent-of(?p, ?x), is-parent-of(?p, ?y), not-equ
 is-in-law-of(?x, ?y) => or(and(married-to(?x, ?p), is-sibling-of(?p, ?y)), and(is-sibling-of(?x, ?p), married-to(?p, ?y)))
 is-only-child-of(?x, ?y) => and(is-parent-of(?y, ?x), not(is-sibling-of(?x, ?q)))
 ```
+
+### When a conclusion holds
+
+A rule says what follows, not when: neither its head nor a condition carries an annotation, so
+the conclusion takes the time its body's readings share. Each reading a condition stood on is
+read as a half-open interval — an hour whose span ends at 18:00 stops there — and the conclusion
+holds for what they all cover, or, when they cover nothing together, for the span they cover
+between them. A frost at 17:00–18:00 and rain at 20:00–21:00 therefore conclude over
+17:00–21:00, a span that says the rule reasoned across those hours rather than that the claim was
+true at one of them; a frost and rain in the same hour conclude over that hour. A body that also
+stands on a fact with no `@` is timed by the reading it used, and a body of bare facts concludes
+nothing about when. The window is what a question matches and what `@ ?when` binds, so a
+question inside the span answers and one beyond it does not.
 
 ## Constraints
 

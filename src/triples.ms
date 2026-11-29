@@ -1550,6 +1550,101 @@ goalKey = function(goal, binds)
 	return str(termText(grounded))
 end function
 
+// ── When a conclusion holds ────────────────────────────────────────────────
+// A rule says what follows, not when: a condition carrying an '@' gives the conclusion the
+// time it stood on, and a body that stood on several readings gives it the time they share.
+// Each reading is read as a half-open interval - an hour that ends at 18:00 stops there, so
+// two hours that abut do not meet - and a written moment is the instant it names. What all of
+// them cover is the window; when they cover nothing together, the span they cover between
+// them, since that is what the rule reasoned over; and a body holding no reading at all
+// concludes nothing about when, which is what a rule over the family's facts says.
+
+readingWindow = function(reading)
+	"One '@' as the window it covers - {from, to, point} - or null when it is not a moment or a span this reader takes."
+	if not (reading isa string) then return null
+	if reading[:1] == "[" then
+		bounds = spanBounds(reading)
+		if bounds == null then return null
+		return {"from": bounds.from, "to": bounds.to, "point": false}
+	end if
+	moment = temporal.DateTime.receive(reading)
+	if moment isa error then return null
+	return {"from": moment, "to": moment, "point": true}
+end function
+
+holdsAt = function(window, instant)
+	"Says whether a window takes an instant: a moment holds at itself, and a span from its start up to, not at, its end."
+	if window.point then return window.from.value == instant
+	return window.from.value <= instant and instant < window.to.value
+end function
+
+meetWindows = function(one, other)
+	"The window two readings of one kind share, or null when they share nothing: spans meet half-open, so an hour ending at 18:00 leaves 18:00 out."
+	from = one.from
+	if other.from.value > from.value then from = other.from
+	to = one.to
+	if other.to.value < to.value then to = other.to
+	if from.value > to.value then return null
+	if from.value == to.value then
+		if holdsAt(one, from.value) and holdsAt(other, from.value) then
+			return {"from": from, "to": from, "point": true}
+		end if
+		return null
+	end if
+	return {"from": from, "to": to, "point": false}
+end function
+
+spanOfWindows = function(windows)
+	"The span the windows cover together: from the earliest start to the latest end."
+	from = windows[0].from
+	to = windows[0].to
+	for window in windows
+		if window.from.value < from.value then from = window.from
+		if window.to.value > to.value then to = window.to
+	end for
+	return {"from": from, "to": to, "point": from.value == to.value}
+end function
+
+windowText = function(window)
+	"A window as the '@' grammar writes it: the moment when it is one instant, the span otherwise."
+	if window.point then return window.from.str
+	return "[" + window.from.str + ", " + window.to.str + "]"
+end function
+
+conclusionWindow = function(supports)
+	"The '@' a conclusion holds for, from the readings its body stood on - an answer or a fact, both say when they hold in 'at': what they all cover, their span when they cover nothing together, or null when the body held no reading."
+	readings = []
+	for support in supports
+		if support.at != null then readings.push(support.at)
+	end for
+	if readings.len == 0 then return null
+	// One reading, or the same one written twice: the conclusion holds for exactly that, and
+	// the text it came in keeps its own shape rather than being rewritten.
+	same = true
+	for reading in readings
+		if reading != readings[0] then same = false
+	end for
+	if same then return readings[0]
+	windows = []
+	for reading in readings
+		window = readingWindow(reading)
+		if window == null then return readings[0]
+		windows.push(window)
+	end for
+	// A date beside a datetime is not a span either can be measured against, so the first
+	// reading stands, as it did before a window was computed.
+	for window in windows
+		if window.from.kind != windows[0].from.kind then return readings[0]
+	end for
+	shared = windows[0]
+	for window in windows[1:]
+		shared = meetWindows(shared, window)
+		if shared == null then break
+	end for
+	if shared != null then return windowText(shared)
+	return windowText(spanOfWindows(windows))
+end function
+
 proveGoals = function(goal, facts, rules, depth, binds=null, open=null, index=null)
 	"Every answer to goal, at most depth rules deep, each with all its derivations; open is the chain of goals being proved, so a loop stops that branch, and index is the facts by predicate, built once and handed down."
 	if index == null then index = factsByPredicate(facts)
@@ -1575,17 +1670,16 @@ proveGoals = function(goal, facts, rules, depth, binds=null, open=null, index=nu
 	for candidate in matchingRules(goal, rules, binds)
 		for proved in proveConditions(candidate.body, facts, rules, depth - 1, candidate.binds,
 			path, index)
-			// A conclusion holds for as long as the readings its body stood on, was read from the
-			// same place, and is only as sure as the least sure of them: the annotations of the
-			// first condition that carries any, and the weakest confidence. A body of bare facts
+			// A conclusion holds while the readings its body stood on all do, so its '@' is the
+			// window they share (conclusionWindow); it came from the first of them that names a
+			// service, and it is only as sure as the least sure of them. A body of bare facts
 			// carries none, so it concludes nothing about when or from where, which is what a rule
 			// over the family's facts says.
-			at = null
+			at = conclusionWindow(proved.proofs)
 			confidence = 100
 			source = null
 			fetched = null
 			for proof in proved.proofs
-				if at == null and proof.at != null then at = proof.at
 				if source == null and proof.source != null then source = proof.source
 				if fetched == null and proof.fetched != null then fetched = proof.fetched
 				if proof.confidence < confidence then confidence = proof.confidence
@@ -1607,6 +1701,17 @@ end function
 emptyResults = function()
 	"Where answers gather: the list in order, and the same answers by rendered goal."
 	return {"list": [], "byText": {}}
+end function
+
+spanBounds = function(at)
+	"The two ends of a written span, the earlier first, as {from, to} - or null when the text is not a span this reader takes."
+	if not (at isa string) or at[:1] != "[" then return null
+	span = temporal.TimeSpan.receive(at)
+	if span isa error then return null
+	if span.start.value <= span.finish.value then
+		return {"from": span.start, "to": span.finish}
+	end if
+	return {"from": span.finish, "to": span.start}
 end function
 
 enterGoal = function(goal, binds, open)

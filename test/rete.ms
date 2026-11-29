@@ -121,7 +121,8 @@ run = function(t, ruleModule, reteModule, factsLoader, rulesLoader, h)
 			"prize-holder(bill, sprint) @ 2026-05-05 ~ 80% # open-meteo/forecast 2026-05-01"))
 
 	// Two readings that disagree about how sure they are: the conclusion is only as sure as the
-	// least sure of them, and speaks for the moment and the service of the first.
+	// least sure of them, and speaks for the window they share - here they never meet, so the
+	// span between them - with the service of the first.
 	detailsRule = rule(spo(v("x"), "prize-details", v("c")),
 		[spo(v("x"), "won-prize", "sprint"), spo(v("x"), "has-prize-city", v("c"))])
 	mixedNet = build([detailsRule],
@@ -129,11 +130,23 @@ run = function(t, ruleModule, reteModule, factsLoader, rulesLoader, h)
 		readFact("has-prize-city(bill, dallas) @ 2026-05-06 ~ 40% # ipwho.is/lookup 2026-05-02")])
 	h.check("the conclusion is as sure as the least sure reading",
 		holds(texts(mixedNet.derivedOf("prize-details")),
-			"prize-details(bill, dallas) @ 2026-05-05 ~ 40% # open-meteo/forecast 2026-05-01"))
+			"prize-details(bill, dallas) @ [2026-05-05, 2026-05-06] ~ 40% # open-meteo/forecast 2026-05-01"))
 	picked = mixedNet.derivedOf("prize-details")
-	h.check("and holds that moment, certainty and service as its own",
-		picked.len == 1 and picked[0].at == "2026-05-05" and picked[0].confidence == 40 and
+	h.check("and holds the shared window, certainty and service as its own",
+		picked.len == 1 and picked[0].at == "[2026-05-05, 2026-05-06]" and picked[0].confidence == 40 and
 			picked[0].source == "open-meteo/forecast" and picked[0].fetched == "2026-05-01")
+
+	// Two hours that abut share no instant: the first stops where the second starts, so the
+	// conclusion covers both hours rather than the seam between them - the search's rule, on
+	// this side too.
+	hoursRule = rule(spo("berlin", "has-icy-road", "yes"),
+		[spo("berlin", "has-temperature-2m", v("t")), spo("berlin", "has-precipitation", v("mm"))])
+	hoursNet = build([hoursRule],
+		[readFact("has-temperature-2m(berlin, -2) @ [2026-11-22 17:00, 2026-11-22 18:00]"),
+			readFact("has-precipitation(berlin, 0.4) @ [2026-11-22 18:00, 2026-11-22 19:00]")])
+	h.check("two hours that abut conclude over both",
+		holds(texts(hoursNet.derivedOf("has-icy-road")),
+			"has-icy-road(berlin, yes) @ [2026-11-22 17:00:00, 2026-11-22 19:00:00]"))
 
 	// A body of bare facts carries nothing, so its conclusion is the bare head it always was.
 	bareNet = build([prizeRule], [spo("bill", "won-prize", "sprint")])
