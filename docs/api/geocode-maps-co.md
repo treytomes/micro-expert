@@ -439,9 +439,9 @@ Two of the endpoints declare what a question can ask them, in the `provides` blo
 
 ```text
 search:  [{"fact": ["has-latitude", "?place", "?lat"], "about": "?place",
-           "from": {"q": ["has-name", "has-city"]}, "request": {"limit": 1}},
+           "from": {"q": ["has-name", "has-city", "term"]}, "request": {"limit": 1}},
           {"fact": ["has-longitude", "?place", "?lon"], "about": "?place",
-           "from": {"q": ["has-name", "has-city"]}, "request": {"limit": 1}}]
+           "from": {"q": ["has-name", "has-city", "term"]}, "request": {"limit": 1}}]
 reverse: [{"fact": ["has-road", "?place", "?road"], "about": "?place",
            "from": {"lat": "has-latitude", "lon": "has-longitude"}},
           {"fact": ["has-house-number", "?place", "?number"], "about": "?place",
@@ -450,13 +450,14 @@ reverse: [{"fact": ["has-road", "?place", "?road"], "about": "?place",
 
 `about` says the reply is read onto the place the question named. geocode.maps.co hangs its facts
 on the OSM object, but `has-latitude(place-f1d6…, ?lat)` is a question about the domain's place,
-so each fact the reply writes is read back onto that term. `from` fills the request's fields from
-facts the session already holds about that place: the first of its `has-name` and `has-city`, or
-its `has-latitude` and `has-longitude`, today's reading before an earlier day's. A field with only
-an earlier day's reading behind it counts as unfilled, so the map that declares it is asked for a
-newer one first and the old one is used only when nothing can. A place with neither is not asked about - there is
-nothing to put in the request - so the question falls through to the prompt as it would with no
-registry at all.
+so each fact the reply writes is read back onto that term. `from` fills the request's fields from facts the session already holds about that place: the first
+of its `has-name` and `has-city`, or its `has-latitude` and `has-longitude`, today's reading before
+an earlier day's. A list ending in `term` falls back to the place's own term, the word the question
+named it by, so a city typed as `paris` is searched without a stored name. A field with only an
+earlier day's reading behind it counts as unfilled, so the map that declares it is asked for a
+newer one first and the old one is used only when nothing can. A place with neither a name nor a
+city is searched by its own term; a term that names no place is answered by no result, and the
+question falls through to the prompt as it would with no registry at all.
 
 The search is also reached from the other direction: when a question needs a place's weather and
 the session holds only that place's name or city, the forecast's request has no coordinates to be

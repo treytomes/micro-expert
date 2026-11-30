@@ -441,14 +441,15 @@ endpoints: {
     base: https://geocoding-api.open-meteo.com
     path: /v1/search
     params: {@placeName; @count; @geocodingFormat; @language; @countryCode; @apikey}
-    // A question needing a place's coordinates, asked by the place's own name or city.
+    // A question needing a place's coordinates, asked by what the session holds of the place -
+    // its name or city, or the term the question named it by when it holds neither.
     // geocode.maps.co's search declares the same two facts, so a session has a second map to ask
     // when the first cannot answer.
     provides: {
       {fact: {has-latitude; ?place; ?lat}; about: ?place;
-       from: {name: {has-name; has-city}}; request: {count: 1}};
+       from: {name: {has-name; has-city; term}}; request: {count: 1}};
       {fact: {has-longitude; ?place; ?lon}; about: ?place;
-       from: {name: {has-name; has-city}}; request: {count: 1}}
+       from: {name: {has-name; has-city; term}}; request: {count: 1}}
     }
     reply: @searchReply
   }

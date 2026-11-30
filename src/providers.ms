@@ -48,8 +48,15 @@
 // question named. "from" fills the request's fields from facts the session already holds about
 // that place, here the first of its has-name and has-city, so a service that needs an address or
 // a coordinate before it can answer is asked with the one the question already settled. A field
-// with no fact to fill it leaves the capability unusable for that question, and the session asks
-// the reader instead.
+// with no fact to fill it may still be asked with the place's own term: a list ending in the word
+// `term` sends the term the question named, so a city a question spells for itself - `paris`,
+// before anything says what it is called - is searched by that spelling rather than refused.
+//
+// The list is tried in order, so a held name or city is sent before the term: what the place is
+// called, where the reader has said it, is not overruled by the spelling of the subject. A term
+// this engine generated is what it says when it knows no name - an id from uid.ms, not a word a
+// service reads - so it is never sent; a field with neither a fact nor a sendable term leaves the
+// capability unusable for that question, and the session asks the reader instead.
 //
 // A request the session cannot fill is not sent: requestFor answers null. unfilledFor names the
 // fields it could not fill, each with the predicates that would fill it, so the session can ask
@@ -191,13 +198,45 @@ heldFrom = function(triples, facts, subject, wanted, freshOnly=0)
 end function
 
 
+// The word a from list may hold in place of a predicate: the field is filled with the subject's
+// own term, the word the question named the place by. It is not a predicate and is never looked
+// up, so it can stand last in a list without naming a fact nobody declares.
+ownTerm = "term"
+
+
+termOf = function(capability, triples, subject)
+	"The subject's own term when a service could be asked by it, or null: a variable names nothing, and a term uid.ms generated is what the engine says when it has no name rather than a word a service reads."
+	if subject == null or triples.isVar(subject) then return null
+	text = triples.termText(subject)
+	if capability.uid != null and capability.uid.generated(text) then return null
+	return text
+end function
+
+
+fieldFrom = function(capability, triples, facts, subject, wanted, freshOnly=0)
+	"One request field's value: the first of these predicates the session holds a fact for about this subject - today's reading before an earlier day's - or the subject's own term when the list names it and no fact answered first, or null when neither fills it."
+	for predicate in wanted
+		if predicate == ownTerm then
+			// The term is what the question named the place by, so it is never stale and needs no
+			// fresh reading.
+			value = termOf(capability, triples, subject)
+			if value != null then return value
+			continue
+		end if
+		value = heldFrom(triples, facts, subject, [predicate], freshOnly)
+		if value != null then return value
+	end for
+	return null
+end function
+
+
 requestFor = function(capability, triples, facts, subject, freshOnly=0)
-	"The request to send, its fields filled from facts the session holds about the subject - today's readings first, since a request sent now should not be computed from a day-old one - or null when one of them has no fact to fill it, or freshOnly asks for a newer reading than the session holds."
+	"The request to send, its fields filled from facts the session holds about the subject - today's readings first, since a request sent now should not be computed from a day-old one - or from the subject's own term where the declaration names it, or null when a field has neither to fill it, or freshOnly asks for a newer reading than the session holds."
 	request = capability.request + {}
 	for name in capability.from.indexes
 		wanted = capability.from[name]
 		if not (wanted isa list) then wanted = [wanted]
-		value = heldFrom(triples, facts, subject, wanted, freshOnly)
+		value = fieldFrom(capability, triples, facts, subject, wanted, freshOnly)
 		if value == null then return null
 		request[name] = value
 	end for
@@ -206,13 +245,19 @@ end function
 
 
 unfilledFor = function(capability, triples, facts, subject, freshOnly=0)
-	"One request's fields no held fact answers - or, when freshOnly asks for today's reading, only earlier days' answers - each with the predicates that would fill it, in field-name order: the facts another service may be asked for."
+	"One request's fields neither a held fact nor the subject's own term answers - or, when freshOnly asks for today's reading, only earlier days' answers - each with the predicates that would fill it, in field-name order: the facts another service may be asked for."
 	unfilled = []
 	for name in capability.from.indexes
 		wanted = capability.from[name]
 		if not (wanted isa list) then wanted = [wanted]
-		if heldFrom(triples, facts, subject, wanted, freshOnly) == null then
-			unfilled.push({"field": name, "predicates": wanted})
+		if fieldFrom(capability, triples, facts, subject, wanted, freshOnly) == null then
+			// The term is no fact another service could be asked for, so it is not named among
+			// the predicates that would fill the field.
+			predicates = []
+			for predicate in wanted
+				if predicate != ownTerm then predicates.push predicate
+			end for
+			unfilled.push({"field": name, "predicates": predicates})
 		end if
 	end for
 	unfilled.sort "field"

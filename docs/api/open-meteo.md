@@ -854,10 +854,11 @@ the request's coordinates from facts the session already holds about that place 
 before an earlier day's, since a forecast fetched now should not be computed from yesterday's
 coordinate. A place whose only coordinates were fetched on an earlier day is located again first,
 by whichever map declares them, and the old coordinate is sent only when nothing can refresh it. A place the
-session knows only by name or city has none of them yet, so the geocoder's search is asked for the
-coordinates first and the weather question comes round with them - one answer per pass, two
-answers. A place with no coordinates and nothing to search it by is not asked about at all, and
-the question falls through to the prompt as it would with no registry at all.
+session knows only by name or city has none of them yet; the geocoder's search is asked by the name it
+holds, or by the place's own term when the session holds neither, and the weather question comes
+round with the coordinates - one answer per pass, two answers. A place with no coordinates and
+nothing to search it by is not asked about at all, and the question falls through to the prompt as
+it would with no registry at all.
 
 Every entry carries the same request, so they are one request: a reply holds every variable it
 was asked for, so the first weather fact a question needs brings the other four with it, and the
@@ -866,13 +867,14 @@ rather than asking again. `forecast_hours=1` asks for the next hour alone, so ea
 one reading to answer with, and the hour it covers stays the fact's `@`. The unit is whatever the
 reply's default is - Celsius, km/h, millimetres - since the declaration names no `*_unit`.
 
-The geocoder declares the place's coordinates as well, asked by the place's own name or city:
+The geocoder declares the place's coordinates as well, asked by what the session holds of the
+place - its name or city, or the term the question named it by:
 
 ```text
 [{"fact": ["has-latitude", "?place", "?lat"], "about": "?place",
-  "from": {"name": ["has-name", "has-city"]}, "request": {"count": 1}},
+  "from": {"name": ["has-name", "has-city", "term"]}, "request": {"count": 1}},
  {"fact": ["has-longitude", "?place", "?lon"], "about": "?place",
-  "from": {"name": ["has-name", "has-city"]}, "request": {"count": 1}}]
+  "from": {"name": ["has-name", "has-city", "term"]}, "request": {"count": 1}}]
 ```
 
 Both of `geocode.maps.co`'s search and this geocoder declare those two facts, so a question

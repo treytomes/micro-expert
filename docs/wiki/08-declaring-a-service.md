@@ -115,7 +115,7 @@ provides: {
 | --- | --- |
 | `fact` | The one fact this endpoint answers, in the three parts a fact has |
 | `about` | The declared part the reply's facts are read onto: the term the question named |
-| `from` | Each request field, and the predicates a held fact may fill it from |
+| `from` | Each request field, and the predicates a held fact may fill it from — or the word `term` for the subject's own |
 | `request` | Fields the declaration fills itself, such as `{"limit": 1}` |
 | `timeout` | Seconds the call may take; 10 when left out |
 
@@ -139,9 +139,11 @@ variable the reply named, so a rule can ask it.
 
 `from` fills a request field from facts the session already holds about the subject, trying the
 predicates in order and taking the first fact it finds. Today's reading is preferred to an earlier
-day's, since a request sent now should not be computed from a stale coordinate. When no fact fills a
-field, the request is not sent: the session asks another service for one of the named facts first,
-and comes back to this request with it. If nothing can supply it, the reader is asked.
+day's, since a request sent now should not be computed from a stale coordinate. A list may end with
+`term`, which fills the field with the subject's own term — the word the question named it by — so a
+place typed into a question is asked about without a stored name. When no fact fills a field, the
+request is not sent: the session asks another service for one of the named facts first, and comes
+back to this request with it. If nothing can supply it, the reader is asked.
 
 ## The reply
 

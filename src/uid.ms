@@ -74,6 +74,20 @@ identityOf = function(parts)
 end function
 
 
+generated = function(term)
+	"Whether a term is one this module made - a kind, a dash, and the sixteen hex digits of identity - rather than a word a service could read."
+	if not (term isa string) then return false
+	at = term.lastIndexOf("-")
+	if at == null or at < 1 then return false
+	hex = term[at + 1:]
+	if hex.len != 16 then return false
+	for digit in hex
+		if hexDigits.indexOf(digit) == null then return false
+	end for
+	return true
+end function
+
+
 of = function(kind, parts)
 	"An id for the entity those parts identify: the kind, a dash and 64 bits of hash in hex; empty when nothing identifies it, or when there is no kind to name it by."
 	identity = identityOf(parts)

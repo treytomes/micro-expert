@@ -315,8 +315,20 @@ run = function(providers, declared, apiClient, triples, uid, ipwhois, geocode, o
 	namedName = triples.SpoTriple.make(named, "has-name", "Cowtown")
 	h.check("a name is asked with before a city",
 		providers.requestFor(searchCap, triples, [namedCity, namedName], named).q == "Cowtown")
-	h.check("a place with neither is no search's to ask",
+	// The search's query ends its from list with `term`: a place the session knows only by the
+	// word the question named it by is searched by that word, which is what a city a reader types
+	// needs, while a held name or city is still asked with first.
+	h.check("a place with neither a name nor a city is searched by its own term",
+		providers.requestFor(searchCap, triples, [], "paris").q == "paris")
+	parisName = triples.SpoTriple.make("paris", "has-name", "Paris")
+	h.check("and a held name is asked with before the term",
+		providers.requestFor(searchCap, triples, [parisName], "paris").q == "Paris")
+	h.check("while a term the engine generated is no search's to ask",
 		providers.requestFor(searchCap, triples, [], named) == null)
+	h.check("so the field the term fills is not one another service is asked for",
+		providers.unfilledFor(searchCap, triples, [], "paris").len == 0)
+	h.check("while a field only a fact can fill, and no term, is still unfilled",
+		providers.unfilledFor(searchCap, triples, [], null).len == 1)
 	reverseRequest = providers.requestFor(reverseCap, triples, [namedLat, namedLon], named)
 	h.check("the reverse is asked by the place's own coordinates",
 		reverseRequest != null and reverseRequest.lat == 32.7254134 and

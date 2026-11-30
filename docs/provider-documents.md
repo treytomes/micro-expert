@@ -291,12 +291,13 @@ endpoints: {
       @output;
       {name: accept-language; type: text; doc: Language the names come back in, e.g. en or fr.}
     }
-    // A question needing the coordinates of a place the session already names.
+    // A question needing the coordinates of a place: asked by its name or city, or by the term
+    // the question named it by when the session holds neither.
     provides: {
       {fact: {has-latitude; ?place; ?lat}; about: ?place;
-       from: {q: {has-name; has-city}}; request: {limit: 1}};
+       from: {q: {has-name; has-city; term}}; request: {limit: 1}};
       {fact: {has-longitude; ?place; ?lon}; about: ?place;
-       from: {q: {has-name; has-city}}; request: {limit: 1}}
+       from: {q: {has-name; has-city; term}}; request: {limit: 1}}
     }
     // /search answers with a list, so every entry is one place - and it is asked with limit=1, so
     // the first entry is the one that answers. The reply's own city and country must be the place

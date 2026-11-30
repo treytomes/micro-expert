@@ -182,6 +182,19 @@ endpoints: {a: {path: /x; reply: {facts: {{has-x; ?p; $.x}}};
 => a: an endpoint's provides[0] declares has-y, and the reply writes no such fact
 ```
 
+**A `from` list may end with `term`.** The word `term` is not a predicate: it fills the field with
+the subject's own term, the word the question named the place by. The list is tried in order, so a
+fact the session holds is sent before the term, and a declaration that needs a name keeps its
+predicate first.
+
+```
+endpoints: {a: {path: /x; params: {{name: q; type: text}};
+               reply: {facts: {{has-x; ?p; $.x}}};
+               provides: {{fact: {has-x; ?p; ?v}; from: {q: {has-name; term}}}}}
+=> a: an endpoint's provides[0] asks by the place's name when the session holds one, and by its
+   own term when it holds none
+```
+
 **Every `from` field is a parameter.** A field a capability fills from a fact the session holds is
 sent as a request parameter, so the endpoint has to take it. Names are compared the way the request
 layer compares them, without underscores, dashes or case, so a `from` of `start_date` matches a
