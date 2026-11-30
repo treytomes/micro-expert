@@ -134,7 +134,8 @@ those. [`SKILL.md`](../SKILL.md) has the table.
   bare `unique` is an ordinary word.
 - `unique(...)` is enforced by the prompt and the facts loader, not the solver.
 - A predicate the schema omits is accepted as written. Both stored and derived predicates belong
-  in the file, because both can be typed and asked.
+  in the file, because both can be typed and asked; only stored facts and questions are checked,
+  never a rule's conclusion.
 
 ## Names the reader treats specially
 

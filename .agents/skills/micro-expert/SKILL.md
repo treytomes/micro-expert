@@ -209,7 +209,8 @@ has-age(text, number)
 | `unique(t)` | a `t`, at most one per subject |
 
 - **Type every predicate**, stored and derived. A predicate the schema omits is accepted as
-  written, which hides typos instead of catching them.
+  written, which hides typos instead of catching them. Only stored facts and questions are
+  checked, never a rule's conclusion.
 - `unique(t)` is about the pair, not the value: a second value replaces the first, in the place
   the first stood. `unique(text)` in the *subject* position means one subject per object.
 - `unique(...)` on a predicate a rule concludes is refused at startup, and by `/load-schema`,
@@ -217,6 +218,11 @@ has-age(text, number)
 - A schema line repeated for one predicate keeps the last.
 - `boolean` and `a|b|c` fields give the prompt a numbered choice when it asks for a value, and
   take either the number or the word.
+
+**Types do not check rule conclusions.** Only stored facts and questions are read against the
+file: a rule may conclude `has-speed(toast, moderate)` while the field is `quick|slow`, and the
+answer comes back. Type derived predicates so questions about them are checked, but do not rely
+on the schema to catch a wrong literal in a rule head.
 
 ## Rules
 
@@ -235,6 +241,29 @@ is-uncle-of(?x, ?y) => and(is-parent-of(?p, ?y), is-sibling-of(?x, ?p), has-gend
 - Entries may run over several physical lines inside open parentheses or directly after `=>`.
 - A rule typed at the prompt is live for the rest of the run: `added rule <text>`. `/rules` prints
   the same form, so a rule line can move between prompt and file unchanged.
+
+### Recursive rules
+
+A recursive rule can be silently incomplete. When the recursive goal comes first, the search
+will not re-enter it for some question shapes, so the branch dies with no warning and the answer
+is a subset of the closure. With `linked(a, b)`, `linked(b, c)` and `linked(c, d)`:
+
+```prolog
+reachable(?x, ?y) => linked(?x, ?y)
+reachable(?x, ?z) => and(reachable(?x, ?y), linked(?y, ?z))
+```
+
+`reachable(a, ?z)` answers only `reachable(a, b)`, and `reachable(?x, ?y)` answers only the three
+direct links. Put the recursive goal last and let a different predicate bind its subject first:
+
+```prolog
+reachable(?x, ?y) => linked(?x, ?y)
+reachable(?x, ?z) => and(linked(?x, ?y), reachable(?y, ?z))
+```
+
+That version answers all six pairs, `reachable(a, d)` included, for every placement of the
+variables. `/forward` derives the full closure either way, so a disagreement between `/forward`
+and a question is the signal that a recursive branch was pruned.
 
 ### Constraints
 
@@ -367,6 +396,9 @@ One line starting with `/` is aimed at the session, not the knowledge base.
   `.kb` and is written relative to the run's working directory (the wrapper makes that the
   repository root), so give a path to choose.
 - Saves write a temp file and swap it in, so a failed save cannot truncate the file it replaces.
+- **A save rewrites the whole component in canonical form.** Comments and blank lines are
+  dropped, and `and(...)` bodies become comma lists. Save to a scratch path if the file carries
+  comments you want to keep.
 - `/load-facts` replaces the facts and clears `/undo`'s history.
 - `/retract` takes a fact, not a pattern; a variable is refused with
   `/retract takes a fact, not a pattern:`.
@@ -408,14 +440,19 @@ Order of work that avoids most rework:
 /rules
 /depth
 <one query you know the answer to>
-<one query you know is empty>
 /forward
+<one query you know is empty>
+
 /exit
 EOF
 ```
 
+Replace both placeholders. `/forward` goes before the empty query because an empty answer set
+starts the value interview (see Batch hazards); the blank line answers it, and `/exit` follows.
+
 6. **Iterate at the prompt, then persist:** type the rule, query it, and `/save-rules` writes it
-   back to the file it came from; `/save-rules /tmp/draft.kb` writes elsewhere.
+   back to the file it came from; `/save-rules /tmp/draft.kb` writes elsewhere. A save rewrites
+   the file without its comments (see Slash commands).
 
 The example in [`examples/devices/`](examples/devices/) is this whole workflow in three short
 files: a stored link graph, a rule that walks it backwards (`managed-by(rtr-1, ?p)` → `alice`), a rule
@@ -432,7 +469,8 @@ After any edit to a domain, check all five, because each failure mode is quiet:
 3. A query you know must fail returns `no solution found` — not a wrong answer, and not a
    refusal.
 4. `--verbose` on one answer reaches `=> fact` at every leaf, so the chain is grounded.
-5. `/forward PREDICATE` agrees with the backward answer, unless the rule holds `not(...)`.
+5. `/forward PREDICATE` agrees with the backward answer, unless the rule holds `not(...)` or
+   recurses; a recursive rule written the wrong way round silently answers a subset (see Rules).
 
 Exit codes will not tell you any of this.
 
