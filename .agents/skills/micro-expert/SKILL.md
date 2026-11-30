@@ -69,7 +69,7 @@ submodules, and a starter `.env`; they are safe to re-run. `--help` lists every 
 | `--verbose` | Print the proof tree before each answer. |
 | `--nlp` | Say answers (and trees) as sentences instead of facts. |
 | `--offline` | Refuse every network call. Use this for reproducible runs. |
-| `--domain <DIR>` | Folder holding `facts.kb`, `rules.kb`, `schema.kb`. Default `data`. |
+| `--domain <DIR>` | Folder holding `facts.kb`, `rules.kb`, `schema.kb`. Default `data`. An absolute path may point outside the repository. |
 | `--facts`, `--rules`, `--schema <FILE>` | Replace one component; the domain still supplies the other two. |
 | `--min-confidence <N>` | After a low-confidence answer, add `answered at 40%, below the 50% floor`. |
 | `--log-level <LEVEL>` | `debug`, `information` (default), `warning`, `error`, `fatal`. |
@@ -126,7 +126,9 @@ EOF
 
 ## Facts
 
-One triple per line, two fields, both non-empty:
+One triple per line, two fields, both non-empty. Every predicate is binary: a property with one
+place gives the second field a literal — `has-speed(omelette, quick)`, typed
+`has-speed(text, quick|slow)` — rather than dropping it.
 
 ```prolog
 is-parent-of(walter, bill)
@@ -236,6 +238,9 @@ is-uncle-of(?x, ?y) => and(is-parent-of(?p, ?y), is-sibling-of(?x, ?p), has-gend
 - The body is one condition or a comma-delimited list — an implied `and`. `and(...)` says it out
   loud and nests; `or(...)` holds alternatives; `not(...)` takes exactly one condition.
 - Variables are shared across head and body. A body-only variable is existential.
+- A predicate may be **both stored and derived**: `managed-by` is stored for a switch and
+  concluded for the devices upstream of it. One schema line types both, and `unique(...)` is not
+  allowed on a predicate a rule concludes.
 - **Negation cannot go looking.** `not(...)` passes only if the search finds no proof with the
   bindings already made, so the conditions that bind its variables must come first.
 - Entries may run over several physical lines inside open parentheses or directly after `=>`.
@@ -409,8 +414,11 @@ One line starting with `/` is aimed at the session, not the knowledge base.
 
 ## Setting up a domain
 
-A domain is a folder with these three files. `--domain DIR` loads them; with no option the folder
-is `data/`.
+A domain is a folder with these three files. Each is required, but `--facts`, `--rules` and
+`--schema` can each replace its file, and with all three named the folder may be empty. A
+component neither in the folder nor named by its flag ends the run with
+`error: <file>: could not read ...` and exit status 1. `--domain DIR` loads the folder, and an
+absolute path may point outside the repository; with no option the folder is `data/`.
 
 ```text
 my-domain/
