@@ -47,6 +47,17 @@ run = function(uid, triples, h)
 	h.check("and text that is only spaces is nothing to identify", uid.of("place", ["  "]) == "")
 	h.check("a kind is needed to name the term", uid.of("", ["Fort Worth"]) == "")
 
+	// ── A term this module made ───────────────────────────────────────────
+	// A request is never filled with one of these: an id is what the engine says when it has no
+	// name for the entity, so it is not a word a service is asked by.
+
+	h.check("an id this module made is one it recognises", uid.generated(id))
+	h.check("and a name is not", not uid.generated("paris"))
+	h.check("nor a term with too little or too much after its dash",
+		not uid.generated("place-f1d6") and not uid.generated("place-f1d6b283a52a28d"))
+	h.check("nor one whose tail is not hex", not uid.generated("place-f1d6b283a52a28dz"))
+	h.check("nor a value that is no term at all", not uid.generated(42) and not uid.generated(null))
+
 	// ── The kind ──────────────────────────────────────────────────────────
 
 	h.check("the kind is a label rather than part of the identity",

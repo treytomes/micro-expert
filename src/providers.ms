@@ -188,16 +188,6 @@ answers = function(triples, part, term, about)
 end function
 
 
-heldFrom = function(triples, facts, subject, wanted, freshOnly=0)
-	"One field's value: the first of these predicates the session holds a fact for about this subject, today's reading before an earlier day's, or null when it holds none - or holds only earlier readings and freshOnly asks for today's."
-	for predicate in wanted
-		value = heldTerm(triples, facts, subject, predicate, freshOnly)
-		if value != null then return value
-	end for
-	return null
-end function
-
-
 // The word a from list may hold in place of a predicate: the field is filled with the subject's
 // own term, the word the question named the place by. It is not a predicate and is never looked
 // up, so it can stand last in a list without naming a fact nobody declares.
@@ -223,7 +213,7 @@ fieldFrom = function(capability, triples, facts, subject, wanted, freshOnly=0)
 			if value != null then return value
 			continue
 		end if
-		value = heldFrom(triples, facts, subject, [predicate], freshOnly)
+		value = heldTerm(triples, facts, subject, predicate, freshOnly)
 		if value != null then return value
 	end for
 	return null
