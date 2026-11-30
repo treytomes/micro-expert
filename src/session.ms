@@ -303,9 +303,8 @@ end function
 // /conflicts is for: it groups the facts by the claim they make and prints the groups holding more
 // than one.
 //
-// The test is sameClaimAt - the comparison claimFor makes through sameClaim, with the certainty
-// left out - and the grouping is triples.ms's, so the report and the prompt cannot read one claim
-// two ways.
+// The test is sameClaimAt, the comparison claimFor makes with the certainty left out, and the
+// grouping is triples.ms's, so the report and the prompt cannot read one claim two ways.
 //
 // The day a reading was answered on is not part of the grouping, since a re-answer on another day
 // is the case claimFor already replaces. What is left is one claim at two certainties, or from two
@@ -1065,45 +1064,28 @@ addFact = function(session, triple)
 		repl.say(session, "note", "  already known: " + triple.text)
 		return false
 	end if
-	// The same fact answered again says the same thing however the day of the answer differs,
-	// so a service's later answer takes the place of its earlier one rather than sitting beside
-	// it; a typed fact that says the same thing is not written over, since the claim is known.
+	// An answer saying what a held line says is held by the day it was read: a later day makes the
+	// held line the stale one, so it goes, and two readings of one day are decided by certainty.
+	// A typed fact is the person's own, so an answer no surer than it leaves it alone.
 	if triple.source != null then
 		claimed = claimFor(session, triple)
 		if claimed != null then
 			if claimed.held.source == null then
-				// A typed fact is the person's own, so an answer saying the same thing is known
-				// already rather than held twice - unless the answer is the surer of the two, which
-				// is no reason to lose it: the reading goes on to be held the way it would be if the
-				// claim were new.
 				if claimed.held.confidence >= triple.confidence then
 					repl.say(session, "note", "  already known: " + claimed.held.text)
 					return false
 				end if
 			else
-				// The day a reading was answered on is what makes the line it stood on stale, so an
-				// answer from a later day takes that line whatever it is sure of. Two readings of one
-				// day are decided by certainty, as a unique(...) correction is: a reading a service was
-				// 40% sure of does not take the place of the 90% one of the same day.
 				if not laterReading(claimed.held, triple) and
-					triple.confidence < claimed.held.confidence then
-					repl.say(session, "warning", "  kept " + claimed.held.text + ": " + triple.text +
-						" is less certain")
-					return false
-				end if
+					refuseLessCertain(session, claimed.held, triple) then return false
 				return replaceFact(session, triple, claimed)
 			end if
 		end if
 	end if
 	taken = takenFact(session, triple)
 	if taken != null then
-		// A correction has to be at least as certain as what it corrects: a reading a service was
-		// 40% sure of does not take the place of the 90% one the session already holds.
-		if triple.confidence < taken.held.confidence then
-			repl.say(session, "warning", "  kept " + taken.held.text + ": " + triple.text +
-				" is less certain")
-			return false
-		end if
+		// A correction has to be at least as certain as what it corrects.
+		if refuseLessCertain(session, taken.held, triple) then return false
 		return replaceFact(session, triple, taken)
 	end if
 	session.facts.push(triple)
@@ -1216,9 +1198,8 @@ claimFor = function(session, triple)
 	for index in session.facts.indexes
 		held = session.facts[index]
 		if held.text == triple.text then continue
-		// The certainty is left out on purpose: the claim is the same whichever number stands
-		// after it, and the day the answer was read decides the replacement, with the certainty
-		// deciding between two readings of one day.
+		// The certainty is left out on purpose: the day the answer was read decides the
+		// replacement, and the certainty decides between two readings of one day.
 		if session.triples.sameClaimAt(held, triple) then return {"at": index, "held": held}
 	end for
 	return null
@@ -1228,6 +1209,13 @@ laterReading = function(held, triple)
 	"Says whether a reading was answered on a later day than the one it would replace, which is what makes the held line the stale one."
 	if held.fetched == null or triple.fetched == null then return false
 	return triple.fetched > held.fetched
+end function
+
+refuseLessCertain = function(session, held, triple)
+	"Refuses an answer less certain than the line it would replace, saying which line was kept, and says whether it refused it."
+	if triple.confidence >= held.confidence then return false
+	repl.say(session, "warning", "  kept " + held.text + ": " + triple.text + " is less certain")
+	return true
 end function
 
 addRule = function(session, line)

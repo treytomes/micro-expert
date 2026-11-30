@@ -80,6 +80,7 @@ files in `data/` and the same engine answers questions about a different world.
 | --- | --- |
 | `src/main.ms` | Logging and the session at the prompt |
 | `src/triples.ms` | The solver: terms, unification, search, proofs |
+| `src/rete.ms` | The forward chain: the Rete network over the same rules |
 | `src/knowledge.ms` | The reader and writer for `.kb` data |
 | `src/session.ms` | The session's knowledge side: facts, rules, questions |
 | `src/engine.ms` | The domain's three files read into that session |

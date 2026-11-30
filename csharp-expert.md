@@ -118,7 +118,7 @@ t60 = triples.SpoTriple.parse("won-prize(bill, sprint) ~ 60%")
 print triples.sameClaim(t80, t60)                    // 0
 held = {"facts": [t80], "triples": triples}
 print session.alreadyKnown(held, t60)                // 0
-print (session.claimFor(held, t60) == null)          // 1
+print (session.claimFor(held, t60) == null)          // 0
 
 pieces = triples.parseRule("prize-holder(?x, sprint) => won-prize(?x, sprint)")
 r = rule.Rule.make(pieces.head, pieces.body)
@@ -138,7 +138,7 @@ What it answers, verbatim:
 ```
 0                                  sameClaim: the two are not the same claim
 0                                  alreadyKnown: text differs, so neither is "already known"
-1                                  claimFor: no held fact says the same thing, so nothing is replaced
+0                                  claimFor: sameClaimAt finds the held line, so the answer reaches addFact
 prize-holder(bill, sprint) ~ 80%   backward: two answers, one reason each
 prize-holder(bill, sprint) ~ 60%
 prize-holder(bill, sprint) ~ 80% cf=80 reasons=1   forward: two derived facts, one reason each
@@ -149,16 +149,17 @@ Three separate facts of the implementation, worth keeping apart:
 
 **Identity.** The fact is identified by its text, and `sameClaim` compares subject, predicate,
 object, `at` *and* `confidence`. So one claim at two certainties is two facts in
-`session.facts`, not one fact with two reasons. `alreadyKnown` (text) and `claimFor`
-(`sameClaim`) both say no, so `addFact` appends: the prompt would hold both lines.
+`session.facts`, not one fact with two reasons: a file holding both lines holds both, and
+`/conflicts` is what says so.
 
-That also splits a case the README promises the other way round. "An answer fetched again on
-another day is the same claim, so it takes the place of the line the earlier answer stood on"
-holds only while the confidence is unchanged: `sameClaim` ignores the day (`fetched`) but not
-the certainty, so a `precipitation_probability` of 40% today and 30% tomorrow for the same
-hour are two facts, and the stale one stays beside the fresh one, unmarked. `claimFor` is
-reachable only after `triple.source != null` (`src/session.ms`, `addFact`), so a typed fact is
-never replaced by a re-answer either - that part is intended.
+`claimFor` asks a different question, and since 2026-11-28 makes a different comparison:
+`sameClaimAt` leaves the certainty out, so an answer reaches `addFact` as the same claim
+however sure it is. The day it was read then decides the replacement, as the README describes -
+an answer from a later `fetched` day takes the held line outright, whatever either line is sure
+of - and two readings of one day are decided by certainty, the way a `unique(...)` correction
+is: the lesser one is refused, saying which line was kept. `claimFor` is reachable only after
+`triple.source != null`, so a typed fact is not written over by an answer; the exception is an
+answer surer than the typed line, which is held beside it rather than lost to it.
 
 **Backward chaining keeps both.** `mergeAnswer` keys an answer by the rendered line *including*
 its annotations, so the two derivations are two answers with one reason each, and each keeps

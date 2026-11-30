@@ -17,6 +17,10 @@ rather than left as a field nobody reads:
 error: a: a reply has no requrie
 ```
 
+The editor's squiggles read the same print rather than a copy of it: `src/services/describe.ms`
+runs `describe()` for `vscode-miniscript`, whose `grfon.js` marks a clause the level does not have
+where it is written. It keeps no list of its own, so a clause added here is squiggled there.
+
 ## The clauses
 
 | level | what it is | may hold |

@@ -75,6 +75,26 @@
 			"kind": "code",
 			"language": "micro-expert-kb",
 			"source": "/facts"
+		},
+		{
+			"kind": "code",
+			"language": "micro-expert-kb",
+			"source": "and(has-location(session, ?loc), has-temperature-2m(?loc, ?t))"
+		},
+		{
+			"kind": "code",
+			"language": "micro-expert-kb",
+			"source": "add(3, 5)\ndivide(3, 5)\nmultiply(3, 6)\nsubtract(6, 3)"
+		},
+		{
+			"kind": "code",
+			"language": "micro-expert-kb",
+			"source": "/facts"
+		},
+		{
+			"kind": "code",
+			"language": "micro-expert-kb",
+			"source": ""
 		}
 	]
 }

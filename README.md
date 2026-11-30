@@ -311,6 +311,104 @@ predicate the schema does not name is drawn as an edge, the reading the schema i
 name it does not type, and a fact that still holds a variable is skipped: a diagram has no name
 to write for `?x`.
 
+## Working forward from the facts
+
+Everything above goes backwards from a question. `src/rete.ms` goes the other way: it starts at
+the facts and works out everything the rules imply, once, so each question afterwards is a
+lookup in the result rather than a search for it. That is the [Rete
+algorithm](https://en.wikipedia.org/wiki/Rete_algorithm) - an alpha memory per condition
+*shape*, a chain of join nodes per rule that remembers the tokens it has already matched, and a
+production at the end of the chain that adds what the rule concludes. A fact is compared only
+with the conditions it can meet, and the two ways a node can be activated - a token meeting the
+facts already remembered, a fact meeting the tokens already waiting - are what stop a fact from
+paying for the ones that arrived before it.
+
+```miniscript
+import "rete"
+import "facts"
+import "rules"
+
+known = globals["facts"].build(triples)
+ruleSet = globals["rules"].build(triples)
+net = globals["rete"].Rete.make(triples, ruleSet)
+net.add(known)
+print net.derived.len                                   // 144, from the 54 facts
+for entry in net.derivedOf("is-uncle-of")
+	print entry.text
+end for
+print net.explain(net.derived[0].fact).join(char(10))
+```
+
+| Member | Meaning |
+| --- | --- |
+| `Rete.make(triples, rules)` | The network for a rule set, built before any fact arrives |
+| `net.add(FACT or [FACTS])` | Put facts in working memory and run what their arrival sets off; answers how many were new |
+| `net.retract(FACT or [FACTS])` | Take the caller's facts out with everything that stood on them, keeping what another reason still holds; answers how many left. A conclusion is not the caller's to take back, and one the caller had added becomes a conclusion again |
+| `net.hold(FACTS)` | Hold exactly these facts - retract what left, add what arrived; answers how many of each |
+| `net.facts` | What it holds: what was given and what was derived, in the order they arrived - a fact that left and was put back arrives again, so it is listed last |
+| `net.derived` | What was derived, each with every reason it was drawn for: the rule, and the facts its body joined |
+| `net.derivedOf(PREDICATE)` | The derived facts of one predicate |
+| `net.explain(FACT)` | Where a fact came from, one level of its rule's body per line |
+| `net.skipped` | The rules a chain cannot run, each with its reason |
+| `net.stats` | The joins the network has made |
+
+At the prompt it is `/forward`, and `/forward PREDICATE` for the part of the closure one
+predicate accounts for. The network is built on the first call and kept for the run, so the
+next call pays for what changed rather than for the whole knowledge base.
+
+That only works if a change can be taken back, which means a conclusion has to remember why it
+was drawn: `net.derived` keeps, for each fact, every reason it was concluded for - the rule, and
+the facts its body joined. Taking a fact back then takes exactly what stood on it, and only what
+stood on nothing else: a fact two rules conclude is still concluded by the one that did not use
+it. What can be taken back is what the caller put in, since a conclusion is the chain's: `retract`
+passes over one, and the way to remove it is to take back a fact it stood on. A fact the caller
+added that a rule also concludes is theirs while they hold it and a conclusion again when they
+take it back. The memories go with it, so the network never answers from a match that used a fact
+it no longer holds, and putting the fact back derives the same closure again. What it holds is in
+arrival order, which is the order `/forward` prints from: the facts and conclusions a retraction
+leaves keep their places, and one put back is a new arrival and goes to the end. After `/retract
+has-gender(george, male)` the uncle closure drops from fourteen facts to nine, and `/undo` puts
+it back to fourteen. `/retract`, `/undo`, a `unique(...)` value corrected in place and a file
+loaded over the facts are all the same change to the chain - what left, retracted with what
+stood on it, and what arrived, added - so none of them is a reason to derive the closure again.
+A rule is: a chain's nodes are a rule's conditions in the order it wrote them, so a rule typed,
+loaded or replaced is a new network. A question is still the search's, with the absence, the
+depth bound and the proof tree that go with it.
+
+`bench/rete.ms` measures what that buys. Over the family's own knowledge base the closure takes
+about 50 ms, where a forward chain without the network - ask every rule's head over the facts,
+add what is new, go round again - takes about 400 ms. One more fact in a session that is
+already closed, which the network only has to meet, takes two or three milliseconds against the
+same 400 ms for closing it all again, and taking a fact back - which gives up the five facts
+that stood on it - takes about a millisecond against 400 ms for closing the smaller knowledge base
+to find out what is left. Taking back every fact that names bill, six of them with thirty-one
+conclusions standing on them, takes under two milliseconds against about 340 ms for closing what
+is left: a removal costs the network it walks, and a retraction the size of a person is a reading
+next to a rederivation. Even taking all 54 back at once, which empties the closure, takes about
+four milliseconds - less than the 50 ms it takes to build that closure. That holds as the network
+grows: on five copies of the family - `bench/rete.ms 5`, 270 facts and 1,220 conclusions - the
+closure takes about a second and emptying it about 30 ms, and on ten copies - `bench/rete.ms 10`,
+540 facts and 3,690 conclusions - about 4.3 s to build against about 85 ms to empty, with bill's
+facts back in 12 ms. The facts that left are kept as a set, and the two lists the network answers
+with are rebuilt from the claim maps rather than filtered. As a list walked once per memory
+entry, token and reason, emptying the ten copies cost 6.6 s - more than the rebuild it saves. A
+call that finds the facts unchanged is that same comparison and nothing else.
+The counts are printed beside the times: the network derives 144 facts, the naive chain 134,
+because `proveGoals` asked an open head refuses a rule whose body has the goal's own shape - the
+marriage rule, with both sides unbound - and so misses the reversed marriages and the six in-laws
+that hang off them. A ground question proves each of those six, and `test/rete.ms` pins them.
+
+The two engines agree wherever every rule in a chain runs: `test/rete.ms` holds the forward set
+against the backward set relation by relation, and the in-laws above are the one place the
+forward set is larger. What the network does not run is the other half of the story: a body
+holding `not(...)` is left out of the network, since an absence is true only until a fact fills
+it and there is no negation node to notice one no longer is - backward chaining can ask about an
+absence at the moment it is asked. `net.skipped` names those rules - here
+`is-only-child-of` and the adult age group - rather than dropping them quietly, and the search
+still answers through them. A relation that stands on one of them is smaller forward than
+backward, and says so: the age groups people share derive 20 facts against the search's 110,
+because the adult half is missing.
+
 ## A session at the prompt
 
 The program is the session. One line has one meaning: a ground line
@@ -469,6 +567,7 @@ being restarted, and a cell that says `on` can be run twice.
 | `/conflicts` | List what the session holds twice: one claim at two certainties or from two services, and one question at one moment answered two ways |
 | `/rules` | List the rules the session holds |
 | `/mermaid [FILE]` | Draw the facts as a Mermaid flowchart, or write the diagram and its picture to a file |
+| `/forward [PREDICATE]` | Print every fact that follows from what the session holds, or the ones for one predicate |
 | `/why <line>` | Name the reading that set an answer's confidence: the weakest one its body stood on |
 | `/depth` | Say how deep the search goes |
 | `/verbose [ON|OFF]` | Show the proof tree before each answer, or stop showing it; a line naming neither switches it: the same switch as `--verbose` |
@@ -669,6 +768,7 @@ src/rules.ms         loads the rules
 src/schema.ms        loads the field types
 src/domain.ms        places a domain's facts, rules and schema
 src/mermaid.ms       the facts as a Mermaid flowchart
+src/rete.ms          the forward chain: the Rete network over the same rules
 data/facts.kb        the 54 facts, as text
 data/rules.kb        the sixteen rules, as text
 data/schema.kb       the field types, as text
@@ -680,6 +780,7 @@ examples/explore.msnb  a MiniScript notebook that loads the family knowledge bas
 src/cli/             submodule: micro-cli, the argument parser
 src/logging/         submodule: micro-logging, the logger
 src/repl/            submodule: micro-repl, the loop and its commands
+bench/rete.ms        what the forward chain costs, against a chain without the network
 test/                the 1625 checks and their runner
 docs/articles/       the long-form write-up
 docs/kb-grammar.md   the .kb grammar, its constraints and its schema

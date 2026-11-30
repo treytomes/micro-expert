@@ -857,18 +857,7 @@ unifyAt = function(pattern, fact, binds)
 		if moment isa error then return null
 		span = temporal.TimeSpan.receive(fact.at)
 		if span isa error then return null
-		if span.contains(moment) == true then
-			// Readings abut, and contains counts both ends, so a moment on the seam would be held
-			// by the reading that ends there and the one that starts there. The one that starts
-			// at the moment is the reading for it, so a span of datetimes stops at its later end.
-			// A date's day is still its own, all of it, so only a shorter span is made half-open.
-			if moment.kind != "date" then
-				later = span.start
-				if span.finish.value > later.value then later = span.finish
-				if moment.value >= later.value then return null
-			end if
-			return binds
-		end if
+		if span.contains(moment) == true then return binds
 	end if
 	return null
 end function
@@ -1543,6 +1532,17 @@ canonicalLabel = function(part, names)
 	return names[part.name]
 end function
 
+askedMoment = function(goal, binds)
+	"The instant a question asks for, or null when it asks for whichever moment answers: a moment written at the '@', or one a call worked out."
+	if goal.at == null then return null
+	asked = evaluate(goal.at, binds)
+	if asked == null then return null
+	if not (asked.value isa string) or asked.value[:1] == "[" then return null
+	moment = temporal.DateTime.receive(asked.value)
+	if moment isa error then return null
+	return moment
+end function
+
 goalKey = function(goal, binds)
 	"Identifies a goal as it stands under the current bindings, for loop detection."
 	grounded = substitute(goal, binds)
@@ -1650,7 +1650,7 @@ proveGoals = function(goal, facts, rules, depth, binds=null, open=null, index=nu
 	if index == null then index = factsByPredicate(facts)
 	path = enterGoal(goal, binds, open)
 	if path == null then return []
-	results = emptyResults()
+	results = emptyResults(askedMoment(goal, binds))
 	// A call's name is answered by the clock rather than by a fact, so the time itself can be
 	// asked - has-time(session, ?now) - the same way a moment is worked out inside a question.
 	if isCallName(goal.predicate) then
@@ -1698,9 +1698,9 @@ proveGoals = function(goal, facts, rules, depth, binds=null, open=null, index=nu
 	return results.list
 end function
 
-emptyResults = function()
-	"Where answers gather: the list in order, and the same answers by rendered goal."
-	return {"list": [], "byText": {}}
+emptyResults = function(moment=null)
+	"Where answers gather: the list in order, the same answers by rendered goal, and the moment the question asked for - null when it asks for whichever moment answers."
+	return {"list": [], "byText": {}, "moment": moment}
 end function
 
 spanBounds = function(at)
@@ -1712,6 +1712,37 @@ spanBounds = function(at)
 		return {"from": span.start, "to": span.finish}
 	end if
 	return {"from": span.finish, "to": span.start}
+end function
+
+spanSide = function(at, moment)
+	"Where a reading meets the moment a question asks for: 'start' or 'finish' when the moment is one of its span's ends, and null otherwise - inside the span, not a span at all, or a moment of another kind."
+	if at == null or moment == null then return null
+	bounds = spanBounds(at)
+	if bounds == null or moment.kind != bounds.from.kind then return null
+	if moment.value == bounds.from.value then return "start"
+	if moment.value == bounds.to.value then return "finish"
+	return null
+end function
+
+answersAt = function(results, side, subject)
+	"Says whether an answer already gathered for the same subject meets the moment asked for at that end of its span."
+	for answer in results.list
+		if answer.subject == subject and spanSide(answer.at, results.moment) == side then return true
+	end for
+	return false
+end function
+
+dropAnswersAt = function(results, side, subject)
+	"Removes the answers a reading at the seam has displaced, so only the one that starts there answers."
+	kept = []
+	for answer in results.list
+		if answer.subject == subject and spanSide(answer.at, results.moment) == side then
+			results.byText.remove(answer.key)
+		else
+			kept.push(answer)
+		end if
+	end for
+	results.list = kept
 end function
 
 enterGoal = function(goal, binds, open)
@@ -1874,9 +1905,18 @@ mergeAnswer = function(results, goal, binds, reason, at=null, confidence=100, so
 	// different services, are two answers rather than one with two derivations.
 	key = answerTriple(goal, binds, at, confidence, source, fetched).text
 	if results.byText.hasIndex(key) == 0 then
-		results.byText[key] = {"goal": goal, "binds": binds, "at": at,
+		// Two readings meet where one ends and the next begins, and both ends of a span count as
+		// inside it, so a moment on the seam is held by both. The reading that starts at the
+		// moment is the one for it, and the earlier one is dropped; the newest reading still
+		// answers at its own closing end, since nothing starts there to take the moment from it.
+		subject = termText(deref(goal.subject, binds))
+		side = spanSide(at, results.moment)
+		if side == "finish" and answersAt(results, "start", subject) then return
+		if side == "start" then dropAnswersAt(results, "finish", subject)
+		entry = {"goal": goal, "binds": binds, "at": at, "key": key, "subject": subject,
 			"confidence": confidence, "source": source, "fetched": fetched, "reasons": []}
-		results.list.push(results.byText[key])
+		results.byText[key] = entry
+		results.list.push(entry)
 	end if
 	results.byText[key].reasons.push(reason)
 end function

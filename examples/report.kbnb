@@ -94,7 +94,22 @@
 		{
 			"kind": "code",
 			"language": "micro-expert-kb",
-			"source": "and(has-location(session, ?place), has-fahrenheit-value(?place, ?f) @ add-hours(has-time(?place, ?now), 3))"
+			"source": "and(has-location(session, ?place), has-fahrenheit-value(?place, ?f))"
+		},
+		{
+			"kind": "code",
+			"language": "micro-expert-kb",
+			"source": "add(3, 10)"
+		},
+		{
+			"kind": "code",
+			"language": "micro-expert-kb",
+			"source": "add(3, ?p)"
+		},
+		{
+			"kind": "code",
+			"language": "micro-expert-kb",
+			"source": ""
 		}
 	]
 }

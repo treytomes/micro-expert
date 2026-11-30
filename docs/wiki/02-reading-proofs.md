@@ -199,7 +199,8 @@ the earlier one stood on however sure it is, and two readings of one day are dec
 the way a `unique(...)` correction is, so a reading a service was 40% sure of does not take the
 place of the 90% one of the same day. The moment in `@` is part of the claim, so two hours of one
 variable are two claims and no disagreement. A claim still reaches the session twice when a file
-holds both lines, or when both are typed at the prompt, which is what `/conflicts` reports.
+holds both lines, when both are typed at the prompt, or when an answer surer than a typed line
+joins it, which is what `/conflicts` reports.
 
 `/conflicts` reports and does not reconcile by itself: nothing is merged or replaced, and both
 lines stay things a rule may use until you say otherwise. To settle one, `/retract` the reading you

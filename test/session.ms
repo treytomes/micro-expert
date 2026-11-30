@@ -1821,7 +1821,28 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 			"  has-temperature-2m(berlin, 8.1) @ [2026-11-22 18:00, 2026-11-22 19:00]") and
 			not printed(seamAsked.answers.lines,
 				"  has-temperature-2m(berlin, 7.3) @ [2026-11-22 17:00, 2026-11-22 18:00]"))
-// ── A conclusion holds for what its supports share ─────────────────────
+	// The readings are not always listed in time order, so the answer must not depend on which
+	// of the two is reached first.
+	seamReversed = startSession([seamFacts[1], seamFacts[0]], [],
+		["and(has-time(session, ?now), has-temperature-2m(berlin, ?t) @ ?now)"], null, 0, offsetTypes)
+	h.check("and it answers the same however the two readings are listed",
+		printed(seamReversed.answers.lines,
+			"  has-temperature-2m(berlin, 8.1) @ [2026-11-22 18:00, 2026-11-22 19:00]") and
+			not printed(seamReversed.answers.lines,
+				"  has-temperature-2m(berlin, 7.3) @ [2026-11-22 17:00, 2026-11-22 18:00]"))
+	// The newest reading still answers at its own closing end: the hour after it has not been
+	// fetched, so nothing starts there to take the moment from it, and a question at the top of
+	// the hour gets the last reading there is rather than nothing.
+	t.clock = "2026-11-22 21:00:00"
+	edgeAsked = startSession(offsetFacts, [],
+		["and(has-time(session, ?now), has-temperature-2m(berlin, ?t) @ ?now)"], null, 0, offsetTypes)
+	h.check("the newest reading answers at its own closing end",
+		printed(edgeAsked.answers.lines,
+			"  has-temperature-2m(berlin, 9.8) @ [2026-11-22 20:00, 2026-11-22 21:00]") and
+			not printed(edgeAsked.answers.lines,
+				"  has-temperature-2m(berlin, 7.3) @ [2026-11-22 17:00, 2026-11-22 18:00]"))
+
+	// ── A conclusion holds for what its supports share ─────────────────────
 	// A rule says what follows, not when: the readings its body stood on give the conclusion
 	// its window. Two readings of one hour leave that hour; two that never meet leave the span
 	// they cover, so the hour a reader can question is the one the rule reasoned over.
