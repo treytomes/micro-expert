@@ -52,8 +52,9 @@ folderFor = function(knowledge)
 	// path goes through knowledge.resolvePath, the program's one path rule, which reads the source
 	// location as it is given.
 	roots = []
-	if shellArgs.len > 0 then roots.push(file.parent(file.parent(shellArgs[0])))
-	roots.push(file.parent(file.parent(knowledge.resolvePath("loader.ms", info(@folderFor).sourceLoc))))
+	// knowledge.parentOf rather than file.parent: the Windows build's parent of a parent did not go up.
+	if shellArgs.len > 0 then roots.push(knowledge.parentOf(knowledge.parentOf(shellArgs[0])))
+	roots.push(knowledge.parentOf(knowledge.parentOf(knowledge.resolvePath("loader.ms", info(@folderFor).sourceLoc))))
 	for root in roots
 		folder = file.child(root, defaultFolder)
 		if file.exists(folder) then return folder

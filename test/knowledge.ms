@@ -566,6 +566,19 @@ run = function(t, knowledge, h)
 
 	file.delete(beside)
 
+	// ── The folder a path is in ──────────────────────────────────────────────
+
+	// file.parent differs between MiniScript's builds - the Windows C++ build keeps a folder's
+	// trailing separator and answers that folder with itself - so the path rule goes up through
+	// parentOf, which treats a trailing separator as no level and answers with none.
+	h.check("parentOf goes up one level", knowledge.parentOf("C:/a/b/test/run.ms") == "C:/a/b/test")
+	h.check("and from a folder written with its separator",
+		knowledge.parentOf("C:/a/b/test/") == "C:/a/b")
+	h.check("so the parent of a parent is the grandparent",
+		knowledge.parentOf(knowledge.parentOf("C:/a/b/test/run.ms")) == "C:/a/b")
+	h.check("a backslash is a separator too", knowledge.parentOf("C:\a\b\") == "C:\a")
+	h.check("and a root keeps its own", knowledge.parentOf("/a") == "/" and knowledge.parentOf("C:/a") == "C:/")
+
 	// ── One unit per variable ────────────────────────────────────────────────
 
 	// A unit is how a number is read, and nothing in the engine converts one into another, so

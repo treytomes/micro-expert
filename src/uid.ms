@@ -32,9 +32,49 @@
 // Sixty-four bits are written, two 32-bit hashes of the text under different salts, so two
 // entities share a term only if that many bits fall together. At a million entities the chance is
 // about one in forty million: a number worth knowing rather than one to fear at this scale.
+//
+// The hash is computed here rather than taken from the interpreter's hash(). The id has to be the
+// same in every run and on every build, and MiniScript makes no such promise for hash(): it is
+// consistent within a run and nothing more, and the C# build hashes text with .NET's own string
+// hash, which is drawn afresh each time a process starts. So fnv1a below is 32-bit FNV-1a over the
+// text's UTF-8 bytes - what the C++ build's hash() happens to compute - which keeps every id written
+// before this change the id it was.
 
 
 hexDigits = "0123456789abcdef"
+
+// FNV-1a's two constants: the offset basis, and the prime 16777619, which is 2^24 + 403.
+fnvOffsetBasis = 2166136261
+twoTo32 = 4294967296
+twoTo24 = 16777216
+
+
+utf8Bytes = function(point)
+	"The UTF-8 bytes of one code point."
+	if point < 128 then return [point]
+	if point < 2048 then return [192 + floor(point / 64), 128 + point % 64]
+	if point < 65536 then
+		return [224 + floor(point / 4096), 128 + floor(point / 64) % 64, 128 + point % 64]
+	end if
+	return [240 + floor(point / 262144), 128 + floor(point / 4096) % 64,
+		128 + floor(point / 64) % 64, 128 + point % 64]
+end function
+
+
+fnv1a = function(text)
+	"32-bit FNV-1a of the text's UTF-8 bytes, 0 answered as 1: the same number on every run and build."
+	hash = fnvOffsetBasis
+	for c in text
+		for b in utf8Bytes(code(c))
+			hash = bitXor(hash, b)
+			// hash * 16777619 mod 2^32, without leaving the integers a double holds exactly:
+			// hash * 2^24 mod 2^32 is the low byte moved up, and hash * 403 is under 2^41.
+			hash = (hash * 403 + (hash % 256) * twoTo24) % twoTo32
+		end for
+	end for
+	if hash == 0 then return 1
+	return hash
+end function
 
 
 hexOf = function(number, width)
@@ -98,5 +138,5 @@ of = function(kind, parts)
 	if prefix == "" then return ""
 	// Two salts, so the id is 64 bits rather than the 32 one hash gives: the second half is not a
 	// repeat of the first, and an entity whose text collides on one of them does not collide on both.
-	return prefix + "-" + hexOf(hash("1|" + identity), 8) + hexOf(hash("2|" + identity), 8)
+	return prefix + "-" + hexOf(fnv1a("1|" + identity), 8) + hexOf(fnv1a("2|" + identity), 8)
 end function

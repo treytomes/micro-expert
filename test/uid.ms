@@ -24,6 +24,15 @@ run = function(uid, triples, h)
 	// to be deliberate: every id already written into a facts file depends on this line.
 
 	h.check("the id for a known entity is pinned", id == "place-f1d6b283a52a28dc")
+
+	// The hash is uid's own FNV-1a rather than the interpreter's hash(), which promises nothing
+	// across runs (the C# build's is drawn afresh in each process). Its published vectors, and
+	// text past ASCII, whose UTF-8 bytes are what is hashed.
+	h.check("fnv1a of nothing is the offset basis", uid.fnv1a("") == 2166136261)
+	h.check("fnv1a of a is FNV-1a's published value", uid.fnv1a("a") == 3826002220)
+	h.check("fnv1a of foobar is FNV-1a's published value", uid.fnv1a("foobar") == 3214735720)
+	h.check("fnv1a hashes the UTF-8 bytes of accented, CJK and astral text",
+		uid.fnv1a("é") == 513665217 and uid.fnv1a("日") == 2161435901 and uid.fnv1a("😀") == 866293256)
 	h.check("the same identity is the same id", uid.of("place", ["Fort Worth", "Texas", "United States"]) == id)
 	h.check("case is not identity", uid.of("place", ["FORT WORTH", "texas", "UNITED STATES"]) == id)
 	h.check("nor is spacing", uid.of("place", ["  Fort   Worth ", " Texas", "United States  "]) == id)

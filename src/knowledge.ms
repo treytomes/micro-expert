@@ -725,27 +725,51 @@ expandHome = function(path)
 	return file.child(home, path[2:])
 end function
 
+// parentOf(path) -> the folder a path is in, the same on every build of the interpreter.
+//
+// file.parent is not one rule across MiniScript's builds: on Windows the C++ build answers the
+// folder with its trailing separator ("C:/a/b/test/run.ms" -> "C:/a/b/test/") and then answers that
+// folder with itself, while the C# build answers "C:/a/b/test/" with "C:\a\b\test". Either way the
+// parent of a parent did not go up, and the repository root was read as test/. So a trailing
+// separator is taken off before the question and off the answer: it is not a level. A root keeps
+// its own ("/", "C:/").
+parentOf = function(path)
+	"The folder a path is in: a trailing separator is not a level, and the answer carries none."
+	parent = file.parent(withoutTrailingSeparator(path))
+	if parent == null then return ""
+	return withoutTrailingSeparator(parent)
+end function
+
+withoutTrailingSeparator = function(path)
+	"The path without the separators it ends with, a root such as / or C:/ excepted."
+	while path.len > 1 and (path[-1:] == "/" or path[-1:] == "\")
+		if path.len == 3 and path[1:2] == ":" then break
+		path = path[:-1]
+	end while
+	return path
+end function
+
 dataPath = function(source, relative)
 	"Finds a data file at relative, from the folder the module at source was loaded in."
 	at = source.indexOf(" line ")
 	if at != null then source = source[:at]
-	folder = file.parent(source)
+	folder = parentOf(source)
 	// A host that embeds this module need not have a command line of its own, and then shellArgs
 	// is empty - dotenv.ms reads it the same way. There is no entry script's folder to read the
 	// module's path against, and the module's own folder, where its data sits, is the candidate
 	// that answers instead of the lookup stopping on an index error.
 	entry = ""
-	if shellArgs.len > 0 then entry = file.parent(shellArgs[0])
+	if shellArgs.len > 0 then entry = parentOf(shellArgs[0])
 	// source is written relative to the entry script's own folder while the working
 	// directory may be further up, so the module's folder is read both ways before the
 	// working directory itself: main.ms and sample.ms live in src/, bench/ runs from
 	// the root, and a script of your own may sit anywhere.
 	folders = [folder]
-	if entry != "" then folders.push(file.parent(file.child(entry, source)))
+	if entry != "" then folders.push(parentOf(file.child(entry, source)))
 	folders.push("")
 	// A run started from another folder still reads the repository's own data: the entry script's
 	// root is tried last, so a path the working directory already answers is answered the same way.
-	if entry != "" then folders.push(file.parent(entry))
+	if entry != "" then folders.push(parentOf(entry))
 	for base in folders
 		path = relative
 		if base != "" then path = file.child(base, relative)
