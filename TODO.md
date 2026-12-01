@@ -172,6 +172,148 @@ today** — and the shape of each is the sibling's, since its semantics are the 
 Two items already below are the rest of the difference and are not repeated here: memoization and
 the provider layer's retry and cache, both under `# Much Later`.
 
+# Annotations as one algebra (semirings)
+
+Raised 2026-12-01. The three annotations a fact carries — `@` when it holds, `~` how sure it is,
+`#` where and when it came from — look like three features, and the engine treats them as three:
+a window computed one way, a confidence another, a source a third. They are one mechanism. Each
+is a **commutative semiring**: a set of values with `⊗` for joining supports (a rule body's `and`)
+and `⊕` for alternatives (two derivations of the same claim), plus `one` (a bare fact's
+annotation, which leaves a join unchanged) and `zero` (no derivation). Annotate the stored facts,
+run the ordinary proof, and every conclusion's annotation is `⊕` over its derivations of `⊗` over
+each derivation's supports. That is the result of Green, Karvounarakis and Tannen, *Provenance
+Semirings* (PODS 2007), and it is the closest thing to a "theory of everything" for annotated
+graphs this project has met: time, trust, source, cost and the number of proofs stop being special
+cases and become instances of one fold.
+
+| Annotation | `⊗` (a body's supports) | `⊕` (two derivations) | `one` | Today |
+|---|---|---|---|---|
+| `@` window | intersect | union, as a set of windows | always | intersect, hull when they never meet; no `⊕` |
+| `~` confidence | min (weakest link) | max | 100% | min; no `⊕` |
+| `#` source | union of sources (lineage) | union | none | the first support that names one |
+| `#` day | the oldest (a conclusion is as stale as its stalest support) | the newest | — | the first support that names one |
+| number of proofs | × | + | 1 | not computed |
+| cost (service calls) | + | min | 0 | not computed |
+
+A tuple of semirings is a semiring, so all of these travel as one annotation through one fold.
+And there is a universal one, **provenance polynomials** `ℕ[X]`: annotate each stored fact with
+its own variable, and a conclusion's annotation is a polynomial saying exactly which facts it used,
+in which combinations, how many times. Every row above is a homomorphic image of that polynomial,
+which makes it the reference the others can be tested against.
+
+**What the code does now.** The `⊗` half exists, written twice: `conclusionOf` in `src/rete.ms`
+(forward) and the loop in `proveGoals` in `src/triples.ms` (backward) both take
+`conclusionWindow`, the minimum confidence, and the *first* `source`/`fetched`. The `⊕` half does
+not exist. `mergeAnswer` keys an answer on its whole line, annotations included, so two derivations
+of one claim at different confidences, or from different services, are two answers. The Rete
+claim key does the same. Three items above are this missing `⊕` seen from one side each:
+`merge-intervals` (union of windows) in the first gap, `combine-cf` in the certainty gap, and the
+provenance item under `# Much Later` (the first source is not a provenance).
+
+**The order that pays.** Each step leaves the suite green before the next.
+
+1. **One fold, no change in behaviour.** Add `src/annotations.ms`: one record per dimension with
+   `one`, `times` and (later) `plus`, plus `annotations.join(supports)`. Both `conclusionOf` and
+   `proveGoals` call it in place of their loops. The current rules go in as they are, hull fallback
+   and first source included, so every test passes unchanged. Effort: small. Value: it removes the
+   duplication and gives later steps one place to change.
+2. **Lineage instead of the first source.** `#` becomes the set of `(service, day)` pairs a
+   conclusion stood on (`⊗` = `⊕` = union), and the day becomes the oldest of them. This is what
+   the provenance item wants (`2 of 3 from services` under an answer, a service and day on each
+   proof-tree leaf), and it is what `--max-age` has to check: a conclusion over one stale reading is
+   stale. The text form needs a decision: a list after `#`, or the first plus a count, with the
+   full set under `/why`. Effort: small-medium. `src/triples.ms`'s `SpoTriple` text and reader,
+   and `/why`.
+3. **`⊕` for confidence.** `mergeAnswer` and the Rete claim key stop keying on `~` and merge
+   instead. Start with **max**: it is idempotent, so a recursive rule still reaches a fixed point,
+   and it cannot make a claim surer than its best derivation. Then decide whether to offer MYCIN's
+   `combine-cf` (noisy-or) as a domain setting. It is what makes two weak reasons add up, but it is
+   *not* idempotent and it assumes the derivations are independent, so two derivations that share
+   a support count that support twice. Lineage from step 2 is how to tell whether they share one.
+
+   ```prolog
+   // how the lines would read once this lands; a rule cannot carry ~ today
+   has-frost-risk(?p, high) ~ 70% => and(has-temperature-2m(?p, ?t), less-than(?t, 2))
+   has-frost-risk(?p, high) ~ 55% => and(has-precipitation(?p, ?mm), greater-than(?mm, 0))
+
+   ? has-frost-risk(berlin, ?r)     // one answer: ~ 70% under max, ~ 86.5% under combine-cf
+   ```
+
+   Effort: small-medium. Value: high. It closes the second half of the certainty gap and ends
+   `/conflicts` entries that are really agreement.
+4. **`⊕` for windows: a set of windows, not one.** Two derivations of the same claim over
+   `[01:00, 03:00]` and `[03:00, 06:00]` become one claim over `[01:00, 06:00]`. Windows that do not
+   touch stay separate members of the set. That is `merge-intervals`, and it means "a run of cold
+   hours is one claim". **Open question, left open on 2026-12-01:** does this apply to stored
+   readings, or only to derived conclusions? HyperSpace's forecast card reads each hourly fact's `@`
+   as a point on its time axis. Merging a run of equal readings would remove rows it draws, unless
+   the card learns to split a span back into hours. Folding only conclusions keeps the readings as
+   the service gave them, but then a stored fact and a derived one follow different rules. Settle
+   this before step 4 starts. Also decide the `⊗` hull fallback
+   separately: a hull is not a semiring operation (it claims a span nothing proved), so the
+   algebraic answer to two windows that never meet is `zero`, meaning no conclusion. The hull was
+   chosen so a reader sees *something*. Keep it as a deliberate exception and say so in
+   `annotations.ms`, or drop it once a body can name its moment (the second gap).
+   Effort: medium.
+5. **Provenance polynomials as the reference, and the count of proofs.** Compute `ℕ[X]` under a
+   flag (`--provenance`, or in tests only): each stored fact is a variable, and each answer prints
+   its polynomial. Every other dimension then gets a property test: evaluate the polynomial in that
+   semiring and compare it with what the engine computed directly. The counting semiring is the
+   same fold with `ℕ`, and it is the counter the tabling item asks for (how often one goal is
+   re-proved). Caveat: on a multiply-connected knowledge base the polynomial has one term per
+   derivation, which is the 2ⁿ the tabling item measured, so this is a diagnostic, never the
+   default. Effort: medium.
+
+**Where the algebra stops.** It covers positive rules exactly. Three places need care rather than
+a formula:
+
+- **Recursion.** A semiring whose `⊕` is idempotent (min, max, union) reaches a fixed point on
+  cycles. Counting and noisy-or do not. The ancestor guard (`enterGoal`) already cuts cycles, so
+  the fold terminates, but then a count is a count of acyclic derivations. Khamis et al.,
+  *Convergence of Datalog over (Pre-)Semirings* (PODS 2022), is the paper to read before tabling
+  lands.
+- **Negation.** A `not(...)` condition contributes `one`: it adds no support and no source. But a
+  conclusion that rests on an absence can be taken back by a fact that arrives later, and the
+  semiring does not see that. Truth maintenance (`src/rete.ms`'s "taking a fact back") has to
+  record the dependency separately. The absence-in-the-forward-chain gap is where that is built.
+- **Aggregates.** `count` and `sum` are themselves semiring evaluations over a sub-body (the
+  counting semiring and `(ℝ, +, ×)`), which suggests building them on this fold rather than beside
+  it. Do this layer first, then aggregates.
+
+# Toward one graph
+
+Raised 2026-12-01, alongside the semiring item. These are observations rather than tasks. They
+come out of `local-assist`'s `dev-notes/memory-and-thinking-graph-convergence.md`, which says the
+same split appears there between a fact graph (what is true) and a thinking graph (what to do).
+
+* **A thinking graph is a proof search whose leaves have side effects. A memory graph is that
+  search's results, kept.** Backward chaining that asks services, the reader, or a model for what it
+  is missing is a plan. Every fact the session holds was once the answer to a question, and its `#`
+  is the receipt. Tabling (`# Much Later`) is where the two meet: memory is thinking that was
+  tabled. Keeping derivations as well as conclusions (lineage, step 2 above) is what lets "why", "is
+  this stale", and "take this back" read one record.
+* **Every predicate has answerers.** Held facts, rules, a declared service (`provides:`), the
+  reader (a missing value is asked for), and in HyperSpace a model through a request card. These are
+  one node type with a cost and a trust level, not five mechanisms. The cost row in the table above
+  is the measure for ordering them, and it subsumes `--without` and declared ordering
+  (`# Much Later`, per-service switches): who is asked first becomes "the cheapest answerer you
+  trust enough".
+* **The model belongs at the edges, not in the proof.** Getting in (text to predicates, which Paris,
+  a new predicate aligned with the schema), getting out (proofs to prose), and growing the knowledge
+  base (proposing rules from repeated work, the attacker/defender loop under `# Hyperspace`).
+  Everything between stays deterministic and checkable, which is what makes the model replaceable.
+* **Two engines for one theory.** `local-assist`'s C# `ExpertSystem` has temporal facts, OAV,
+  `count`, and Cog-Lisp round-tripping. This one has services, the agent skill, and `@ ~ #` in the
+  grammar. They are converging the way `lisp-expert` and this tree did. Decide which is the
+  reference and which is a host, or share a knowledge-base format; Cog-Lisp's stored-entry form
+  `((s p o) cf interval recency)` is already a tuple of annotations, which makes it a natural
+  meeting point once the semiring layer names what each slot means.
+* **Prior art to learn from, and its warning.** OpenCog's AtomSpace tried to be exactly this: one
+  hypergraph with truth values and attention values on every atom. It became so general that
+  nothing grounded it. What grounds this project is that every annotation was added because a real
+  question needed it ("will it rain at the event", the forecast tile). Let the algebra follow those
+  questions rather than lead them.
+
 # Later
 
 * Spike: Bringing an Ollama embedding model into MiniScript.
