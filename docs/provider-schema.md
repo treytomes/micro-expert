@@ -25,9 +25,10 @@ where it is written. It keeps no list of its own, so a clause added here is squi
 
 | level | what it is | may hold |
 | --- | --- | --- |
-| `declaration` | the document itself | `base`, `endpoints`, `groups`, `keyEnv`, `service` |
+| `declaration` | the document itself | `auth`, `base`, `endpoints`, `groups`, `keyEnv`, `rules` *, `schema` *, `service` |
 | `group` | one entry in `groups:` | `endpoint`, `facts`, `once`, `params`, `provides`, `reply`, `series`, `takes` * |
-| `endpoint` | one entry in `endpoints:` | `base`, `boolAs`, `key`, `keyEnv`, `method`, `params` *, `path`, `provides` *, `redact` *, `reply`, `use` |
+| `endpoint` | one entry in `endpoints:` | `auth`, `base`, `boolAs`, `key`, `keyEnv`, `method`, `params` *, `path`, `provides` *, `redact` *, `reply`, `use` |
+| `auth` | a document's or an endpoint's `auth:` | `scheme`, `secret`, `user` |
 | `reply` | an endpoint's `reply:` | `confirm`, `coordinates` *, `each`, `eachMode`, `facts` *, `label`, `once` *, `refuse`, `request` *, `require` *, `series` *, `subject`, `use` |
 | `refuse` | a reply's `refuse:` | `is`, `message`, `present`, `when` |
 | `subject` | a reply's `subject:` | `from` *, `join`, `kind`, `name` |
@@ -38,6 +39,7 @@ where it is written. It keeps no list of its own, so a clause added here is squi
 | `param` | one entry in an endpoint's `params:` | `allowNan`, `default`, `doc`, `max`, `min`, `name`, `required`, `type`, `values` |
 | `annotation` | the fourth part of a fact line | `at`, `confidence` |
 | `span` | an annotation's `at:` written as a map | `or`, `span` |
+| `term` | a fact line's subject or value written as a map | `from` *, `kind` |
 
 A clause marked `*` is a list part. GRFON cannot say that one value is a list of one, so the
 reader wraps whatever it finds: `redact: api_key` and `redact: {api_key}` resolve to the same
@@ -50,11 +52,82 @@ list, and `{api_key;}` is how a document says a list of one on purpose.
 | `service` | the name a fact's `#` line carries, and the word a refusal is about |
 | `base` | the host every endpoint is asked on, unless the endpoint names its own |
 | `keyEnv` | the environment variable this service's key is read from |
+| `auth` | who is asking, sent in the `Authorization` header: below |
+| `schema` | the predicates this service answers with, in the schema file's form: below |
+| `rules` | rules that make those predicates answer a reader's questions, in the rules file's form: below |
 | `groups` | fragments an endpoint or a reply names, described below |
 | `endpoints` | the request-and-reply pairs the service is asked by; a document has at least one |
 
-`service`, `base` and `keyEnv` are optional, and a declaration whose endpoint names no key and
+`service`, `base`, `keyEnv`, `auth`, `schema` and `rules` are optional, and a declaration whose endpoint names no key and
 no variable is asked without one.
+
+### `schema`: the service's own predicates
+
+A service that answers with predicates the domain does not declare can declare them itself, one line
+each in `data/schema.kb`'s own form:
+
+```
+schema: {
+  has-issue-status(text, unique(text));
+  has-open-issue(text, text)
+}
+```
+
+The lines join the session's field types when the services are attached
+(`session.adoptServiceSchema`, called by `main.ms`, a notebook's `/online` and any host), so a fact the
+service answers is held to its types like a typed one. What matters most is how many values a
+predicate takes: `unique(...)` is one value per subject at one moment, so a status read again replaces
+the one held and two that differ are a disagreement, while a line without it - `has-open-issue` - is a
+list, so a person's fifty open issues are fifty answers rather than one question answered fifty ways.
+A predicate no schema declares keeps the older rule: a service's readings of one moment are one value.
+
+The domain's own schema is the reader's and wins: a predicate it already declares keeps its line, and
+the first document (by file name) to declare a predicate is the one whose line stands. The lines are
+never saved into `schema.kb` by `/save-schema`, and a `/load-schema` keeps them for every predicate the
+loaded file does not declare. A line that cannot be held - a name that is not one, a `unique(...)` on a
+predicate a rule concludes, a pair the held facts already fill twice - is left out with a warning, and
+costs that line rather than the service.
+
+### `rules`: how a reader's question reaches the service's facts
+
+A service's facts are about its own entities - an issue, a person - while a reader asks in their own
+terms: "my open issues" is `has-open-issue(session, ?issue)`. A document can bring the rule that
+joins the two, in `data/rules.kb`'s own form:
+
+```
+rules: {
+  has-open-issue(session, ?issue) => and(has-person(session, ?me), has-open-issue(?me, ?issue))
+}
+```
+
+The rules join the session's rules when the services are attached (`session.adoptServiceRules`,
+after the schema, so a rule is held to the service's types too). A rule the session already holds is
+not added twice, and one that does not read, or concludes a predicate the schema marks `unique(...)`,
+is left out with a warning. They are never saved into `rules.kb` by `/save-rules`, and a
+`/load-rules` keeps them beside what the loaded file holds.
+
+### `auth`: credentials in a header
+
+A service that will not take its credentials in the url - Jira's Basic authorization, an API
+behind a bearer token - names them in `auth`, at the document or on one endpoint (the endpoint's
+wins):
+
+```
+auth: {scheme: basic; user: ATLASSIAN_EMAIL; secret: ATLASSIAN_API_TOKEN}
+auth: {scheme: bearer; secret: SOME_TOKEN}
+```
+
+| clause | what it is |
+| --- | --- |
+| `scheme` | `basic` (the user and secret, base64 encoded) or `bearer` (the secret alone) |
+| `user` | the variable the user name is read from; `basic` only, and required there |
+| `secret` | the variable the password, token or key is read from; required |
+
+The values are the names of environment variables, never the credentials: a document is shared,
+edited and printed in errors. The header is built when the request goes out and handed to the
+transport's `get` as a third argument, so it never appears in the url a result carries. A variable
+that holds nothing refuses the request the way a missing key does - `needs a key: set <NAME>` - rather
+than sending half a credential.
 
 ## Groups
 
@@ -80,7 +153,7 @@ endpoints: {e: {path: /x; reply: {once: @other}}}
 
 | clause | what it is |
 | --- | --- |
-| `path` | the path the request is sent to; required |
+| `path` | the path the request is sent to; required. A `<name>` that names one of the endpoint's parameters is that parameter's value, url-encoded and left out of the query: `/rest/api/3/issue/<key>`. The same works inside another parameter's value - a JQL of `assignee = <account>` - and a `<...>` that names no parameter is left as written |
 | `method` | `GET`, the one method the reader sends. Any other word is refused rather than ignored |
 | `base` | this endpoint's own host, for a service spread over several |
 | `params` | the parameters the endpoint takes, one spec each |
@@ -88,6 +161,7 @@ endpoints: {e: {path: /x; reply: {once: @other}}}
 | `reply` | what a reply becomes, below |
 | `key` | the parameter a key travels as |
 | `keyEnv` | the variable this endpoint's key is read from, after the document's |
+| `auth` | this endpoint's own credentials header, in place of the document's |
 | `redact` | the parameters whose values are hidden in the url a result carries |
 | `boolAs` | how this service spells true and false, e.g. `\1/0` |
 | `use` | the group this endpoint starts from |
@@ -153,6 +227,7 @@ A side of a fact is one of:
 | `$.a.b[i]`, `$.a.b[i+1]` | the same, indexed by the reading's own position in a series |
 | `$.a as number` | the field read as that type; also `as text` and `as moment` |
 | `{$.a as number; $.b[1] as number}` | a list of paths: the first the reply carries a value for |
+| `{kind: person; from: {$.assignee.accountId}}` | a term generated from those fields, the way a reply's subject is - an entity the reply names beside its subject, such as an issue's assignee. Every reply that names the same account generates the same term |
 | anything else | a literal term |
 
 The fourth part, the annotations, holds `at` (a moment, or `{span; or}` for a range) and

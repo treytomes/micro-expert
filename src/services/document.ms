@@ -38,10 +38,11 @@ newline = char(10)
 // can find one. `use` is a clause of the file and is gone by the time an endpoint or a reply is
 // checked: the reader splices the group it names first.
 keys = {
-	"declaration": ["base", "endpoints", "groups", "keyEnv", "service"],
+	"declaration": ["auth", "base", "endpoints", "groups", "keyEnv", "rules", "schema", "service"],
 	"group": ["endpoint", "facts", "once", "params", "provides", "reply", "series", "takes"],
-	"endpoint": ["base", "boolAs", "key", "keyEnv", "method", "params", "path", "provides",
+	"endpoint": ["auth", "base", "boolAs", "key", "keyEnv", "method", "params", "path", "provides",
 		"redact", "reply", "use"],
+	"auth": ["scheme", "secret", "user"],
 	"reply": ["confirm", "coordinates", "each", "eachMode", "facts", "label", "once", "refuse",
 		"request", "require", "series", "subject", "use"],
 	"refuse": ["is", "message", "present", "when"],
@@ -53,6 +54,7 @@ keys = {
 	"param": ["allowNan", "default", "doc", "max", "min", "name", "required", "type", "values"],
 	"annotation": ["at", "confidence"],
 	"span": ["or", "span"],
+	"term": ["from", "kind"],
 }
 
 // What each level is, for a message and for describe().
@@ -60,6 +62,7 @@ what = {
 	"declaration": "the document itself",
 	"group": "one entry in `groups:`",
 	"endpoint": "one entry in `endpoints:`",
+	"auth": "a document's or an endpoint's `auth:`",
 	"reply": "an endpoint's `reply:`",
 	"refuse": "a reply's `refuse:`",
 	"subject": "a reply's `subject:`",
@@ -70,6 +73,7 @@ what = {
 	"param": "one entry in an endpoint's `params:`",
 	"annotation": "the fourth part of a fact line",
 	"span": "an annotation's `at:` written as a map",
+	"term": "a fact line's subject or value written as a map",
 }
 
 // The parts that are lists, by the thing holding them. GRFON cannot say that a lone value is a
@@ -77,6 +81,7 @@ what = {
 // level that is not here holds no list part. A provides entry's `from` is a list too, of the
 // predicates that may fill one field, and src/providers.ms wraps it where it reads it.
 lists = {
+	"declaration": ["rules", "schema"],
 	"group": ["takes"],
 	"endpoint": ["params", "provides", "redact"],
 	"reply": ["coordinates", "facts", "once", "require", "request", "series"],
@@ -84,6 +89,7 @@ lists = {
 	"label": ["also", "name"],
 	"series": ["variables"],
 	"provides": ["fact"],
+	"term": ["from"],
 }
 
 // What a parameter's type may be, and the sentence a refusal says them in.
@@ -431,6 +437,17 @@ checkedLine = function(line)
 	if not (line[0] isa string) then
 		return err("a fact line begins with its predicate, and this one does not")
 	end if
+	// A subject or value written as a map is a term generated from the reply's own fields -
+	// {kind: person; from: {$.fields.assignee.accountId}} - the way a reply's subject is.
+	for part in [1, 2]
+		if not (line[part] isa map) then continue
+		stray = unknown(line[part], "term", "a fact line's generated term")
+		if stray != null then return stray
+		if not line[part].hasIndex("kind") or not line[part].hasIndex("from") then
+			return err("a fact line's generated term names its kind and what it is from")
+		end if
+		line[part].from = asList(line[part].from)
+	end for
 	// Three parts is a line with nothing to say about when it holds or how sure it is.
 	if line.len < 4 then return null
 	annotations = line[3]
@@ -600,6 +617,10 @@ endpointOf = function(spec)
 		if checked isa error then return checked
 		out.params = mergeParams(checked)
 	end if
+	if out.hasIndex("auth") then
+		problem = checkedAuth(out.auth, "an endpoint's auth")
+		if problem != null then return problem
+	end if
 	if out.hasIndex("redact") then
 		out.redact = asList(out.redact)
 		for name in out.redact
@@ -627,6 +648,37 @@ endpointOf = function(spec)
 		end for
 	end if
 	return out
+end function
+
+
+// The ways a request may say who is asking, in a header rather than in the url.
+authSchemes = ["basic", "bearer"]
+authSchemesText = "basic or bearer"
+
+checkedAuth = function(auth, where)
+	"An auth clause's scheme and the variables it names, or the reason it is not one."
+	stray = unknown(auth, "auth", where)
+	if stray != null then return stray
+	if not auth.hasIndex("scheme") then return err(where + " names no scheme")
+	if authSchemes.indexOf(auth.scheme) == null then
+		return err(where + "'s scheme is " + authSchemesText + ", and this one is " + auth.scheme)
+	end if
+	// The values are the names of environment variables, never the secrets themselves: a document
+	// is a file that is shared, edited in a form and printed in an error, and a token is none of those.
+	if not auth.hasIndex("secret") then return err(where + " names no secret")
+	if auth.scheme == "basic" and not auth.hasIndex("user") then
+		return err(where + " is basic, and names no user")
+	end if
+	if auth.scheme == "bearer" and auth.hasIndex("user") then
+		return err(where + " is bearer, and a bearer has no user")
+	end if
+	for key in ["user", "secret"]
+		if not auth.hasIndex(key) then continue
+		if not (auth[key] isa string) or auth[key] == "" then
+			return err(where + "'s " + key + " names the variable it is read from")
+		end if
+	end for
+	return null
 end function
 
 
@@ -744,6 +796,33 @@ resolve = function(decl)
 	for key in ["service", "base", "keyEnv"]
 		if decl.hasIndex(key) then out[key] = decl[key]
 	end for
+	if decl.hasIndex("auth") then
+		problem = checkedAuth(decl.auth, "the document's auth")
+		if problem != null then return problem
+		out.auth = decl.auth
+	end if
+	// The predicates this service answers with, in the schema file's own form. Each line is read by
+	// the schema's reader when the services are attached to a session (session.adoptServiceSchema);
+	// here it only has to be a line of that shape.
+	if decl.hasIndex("schema") then
+		out.schema = asList(decl.schema)
+		for line in out.schema
+			if not (line isa string) or line.indexOf("(") == null or line[-1:] != ")" then
+				return err("the document's schema holds lines written predicate(field type, field type)")
+			end if
+		end for
+	end if
+	// The rules that make the service's predicates answer a reader's questions, in the rules file's
+	// own form; each is read by the rule reader when the services are attached
+	// (session.adoptServiceRules), so here it only has to be a line with a head and a body.
+	if decl.hasIndex("rules") then
+		out.rules = asList(decl.rules)
+		for line in out.rules
+			if not (line isa string) or line.indexOf("=>") == null then
+				return err("the document's rules hold lines written head => body")
+			end if
+		end for
+	end if
 	out.endpoints = {}
 	for name in decl.endpoints.indexes
 		one = endpointOf(decl.endpoints[name])

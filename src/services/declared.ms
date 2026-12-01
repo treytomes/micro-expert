@@ -28,6 +28,9 @@
 //   $.a.b[i+1]         the same, one step on; [i-1] one step back
 //   $.a as number      the field read as that type, for a service that spells a number as text
 //   $.a as moment      the field as the fact grammar spells a datetime: '2026-11-22 00:00'
+//   {"kind": "person", "from": ["$.assignee.accountId"]}
+//                      a term generated from those fields, the way a reply's subject is: an
+//                      entity the reply names beside its subject, such as an issue's assignee
 //   anything           a literal term
 //
 // A fact may carry the two annotations a stored fact does: '@' says when it holds, '~' how
@@ -72,6 +75,16 @@
 // and says which variable to set, rather than sending a call the service answers 401 to. A
 // map that names no variable has an optional key - Open-Meteo's apikey - and goes out without
 // one.
+//
+// A service that wants to know who is asking in a header instead - Jira's Basic authorization, a
+// bearer token - names an "auth" clause, at the document or on one endpoint:
+//
+//   "auth": {"scheme": "basic", "user": "ATLASSIAN_EMAIL", "secret": "ATLASSIAN_API_TOKEN"}
+//   "auth": {"scheme": "bearer", "secret": "SOME_TOKEN"}
+//
+// Its values are environment variables, never the credentials: the header is built from what they
+// hold as the request goes out and handed to api.get as its third argument, so it is never in the
+// url a result carries. A variable that holds nothing is refused the way a missing key is, naming it.
 
 
 endpointOf = function(decl, name)
@@ -170,16 +183,29 @@ numberText = function(text)
 end function
 
 
-termValue = function(raw, term, bindings)
-	"One side of a declared fact: a bound name, a path into the reply, a list of paths to try in turn, or a literal."
+termValue = function(raw, term, bindings, uid=null)
+	"One side of a declared fact: a bound name, a path into the reply, a list of paths to try in turn, a term generated from the reply's fields, or a literal."
 	// A list is a fallback: the first alternative the reply carries a value for, so a service
 	// that spells one field two ways needs no second fact line.
 	if term isa list then
 		for alternative in term
-			value = termValue(raw, alternative, bindings)
+			value = termValue(raw, alternative, bindings, uid)
 			if value != null then return value
 		end for
 		return null
+	end if
+	// A map is a term generated the way a reply's subject is - {kind: person; from: {$.id}} - for
+	// an entity the reply names beside its subject: an issue's assignee is a person, and a person
+	// is a term of its own rather than the issue's text. No field to make it from is no term.
+	if term isa map then
+		if uid == null or not term.hasIndex("kind") or not term.hasIndex("from") then return null
+		parts = []
+		for part in term.from
+			parts.push termValue(raw, part, bindings, uid)
+		end for
+		generated = uid.of(term.kind, parts)
+		if generated == "" then return null
+		return generated
 	end if
 	if not (term isa string) then return term
 	if term[:1] == "?" then
@@ -257,7 +283,11 @@ readOne = function(triples, uid, reply, scope, asked, extra, facts, skipped, str
 		end for
 	end if
 
-	for term in reply.require
+	// require is optional: document.ms accepts a reply that leaves it out, and such a reply requires
+	// nothing rather than failing the read with Key Not Found.
+	required = []
+	if reply.hasIndex("require") then required = reply.require
+	for term in required
 		if subjectPart(scope, term, bindings) == null then
 			// A request field is missing for the whole reply, not for one reading of a series.
 			if term[:1] == "?" then
@@ -296,14 +326,14 @@ readOne = function(triples, uid, reply, scope, asked, extra, facts, skipped, str
 
 	for spec in factsSpec
 		predicate = spec[0]
-		subjectTerm = termValue(scope, spec[1], bindings)
-		objectTerm = termValue(scope, spec[2], bindings)
+		subjectTerm = termValue(scope, spec[1], bindings, uid)
+		objectTerm = termValue(scope, spec[2], bindings, uid)
 		if subjectTerm == null then
-			skipped.push predicate + ": " + spec[1] + " was absent or did not fit"
+			skipped.push predicate + ": " + str(spec[1]) + " was absent or did not fit"
 			continue
 		end if
 		if objectTerm == null then
-			skipped.push predicate + ": " + spec[2] + " was absent or did not fit"
+			skipped.push predicate + ": " + str(spec[2]) + " was absent or did not fit"
 			continue
 		end if
 		at = null
@@ -792,12 +822,113 @@ keyFromEnvironment = function(decl, endpoint)
 	"The key the declaration's variable holds, or null when it names none or holds nothing: a blank setting is absent, the way dotenv reads one."
 	name = keyVariable(decl, endpoint)
 	if name == null then return null
+	return environmentValue(name)
+end function
+
+
+filled = function(text, params, names, used, encode, what)
+	"text with each <name> that names one of the endpoint's parameters filled from that parameter's value - url-encoded when encode - and the name recorded in used; an error naming the first one the request does not carry. A <...> that names no parameter is left as written, so JQL's own < and > stay text."
+	out = ""
+	rest = text
+	while true
+		open = rest.indexOf("<")
+		if open == null then break
+		close = rest.indexOf(">", open)
+		if close == null then break
+		name = rest[open + 1:close]
+		if names.indexOf(name) == null then
+			out = out + rest[:open + 1]
+			rest = rest[open + 1:]
+			continue
+		end if
+		value = null
+		if params.hasIndex(name) then value = params[name]
+		if value isa list then value = value.join(",")
+		if value == null or str(value) == "" then return err(what + " needs " + name)
+		value = str(value)
+		if encode then value = value.urlEncode
+		out = out + rest[:open] + value
+		used[name] = 1
+		rest = rest[close + 1:]
+	end while
+	return out + rest
+end function
+
+
+pathFor = function(path, params)
+	"The path with each <name> in it filled from that parameter, url-encoded, and the parameter taken out of the query; an error naming the first one the request does not carry."
+	used = {}
+	out = filled(path, params, params.indexes, used, true, "the path")
+	if out isa error then return out
+	for name in used.indexes
+		params.remove name
+	end for
+	return out
+end function
+
+
+templated = function(endpoint, params)
+	"Fills each <name> in the endpoint's path and in the request's own values from the parameter it names, and takes the parameters used that way out of the query. Answers the path, or an error naming what the request does not carry."
+	names = []
+	if endpoint.hasIndex("params") then
+		for spec in endpoint.params
+			if spec isa map and spec.hasIndex("name") then names.push spec.name
+		end for
+	end if
+	used = {}
+	path = filled(endpoint.path, params, names, used, true, "the path")
+	if path isa error then return path
+	// A value is written into its parameter as text - the whole parameter is encoded when the url is
+	// built - so a JQL `assignee = <account>` reads as the search it says.
+	for name in params.indexes
+		value = params[name]
+		if not (value isa string) or value.indexOf("<") == null then continue
+		value = filled(value, params, names, used, false, "the " + name)
+		if value isa error then return value
+		params[name] = value
+	end for
+	for name in used.indexes
+		params.remove name
+	end for
+	return path
+end function
+
+
+authOf = function(decl, endpoint)
+	"The auth clause in force: the endpoint's own, or the service's - null when neither names one."
+	if endpoint.hasIndex("auth") then return endpoint.auth
+	if decl.hasIndex("auth") then return decl.auth
+	return null
+end function
+
+
+environmentValue = function(name)
+	"What a variable holds, trimmed; null when it is unset or blank, the way dotenv reads one."
 	if not env.hasIndex(name) then return null
 	value = env[name]
 	if value == null then return null
 	value = trimText(value)
 	if value == "" then return null
 	return value
+end function
+
+
+authHeaders = function(api, decl, endpoint)
+	"The headers an auth clause asks for, as {headers} - or {missing}, the first variable it names that holds nothing; {} when there is no clause."
+	auth = authOf(decl, endpoint)
+	if auth == null then return {}
+	// Every variable first, so a refusal names the one to set rather than sending half a credential.
+	for key in ["user", "secret"]
+		if not auth.hasIndex(key) then continue
+		if environmentValue(auth[key]) == null then return {"missing": auth[key]}
+	end for
+	secret = environmentValue(auth.secret)
+	if auth.scheme == "basic" then
+		value = api.basicAuthorization(environmentValue(auth.user), secret)
+	else
+		value = "Bearer " + secret
+	end if
+	return {"headers": {"Authorization": value}}
 end function
 
 
@@ -840,8 +971,24 @@ fetch = function(api, decl, endpointName, options={}, timeout=null)
 	// A service can answer on more than one host, so an endpoint may name its own base.
 	base = decl.base
 	if endpoint.hasIndex("base") then base = endpoint.base
-	url = api.urlFor(base + endpoint.path, params)
-	result = api.get(url, timeout)
+	path = templated(endpoint, params)
+	if path isa error then
+		return api.failure("Invalid " + endpointName + " request: " + path.message)
+	end if
+	url = api.urlFor(base + path, params)
+	// A service that says who is asking in a header rather than the url: its variables are read now,
+	// and one that holds nothing is the same refusal a missing key is, naming the variable to set.
+	auth = authHeaders(api, decl, endpoint)
+	if auth.hasIndex("missing") then
+		return api.failure(decl.service + " needs a key: set " + auth.missing +
+			" in the environment or in the .env beside the run")
+	end if
+	// A transport that takes no headers is still asked the way it always was by a service with none.
+	if auth.hasIndex("headers") then
+		result = api.get(url, timeout, auth.headers)
+	else
+		result = api.get(url, timeout)
+	end if
 	if endpoint.hasIndex("redact") then result.url = api.redactUrl(url, endpoint.redact)
 	return result
 end function

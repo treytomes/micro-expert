@@ -331,6 +331,70 @@ run = function(document, geocode, openmeteo, ipwhois, h)
 			"reply: {facts: {{has-x; ?p; $.x}}}; " +
 			"provides: {{fact: {has-x; ?p; ?v}; from: {q: has-name}}}}}") == "")
 
+	// ── Who is asking ─────────────────────────────────────────────────────
+	// An auth clause names a scheme and the variables its credentials are read from.
+
+	h.check("a document's basic auth is a declaration",
+		reason(document, "auth: {scheme: basic; user: U; secret: S}" + char(10) +
+			"endpoints: {a: {path: /x; reply: {facts: {{has-x; ?p; $.x}}}}}") == "")
+	resolvedAuth = document.resolve(document.read("auth: {scheme: basic; user: U; secret: S}" + char(10) +
+		"endpoints: {a: {path: /x; reply: {facts: {{has-x; ?p; $.x}}}}}"))
+	h.check("and resolves with the document",
+		resolvedAuth.auth == {"scheme": "basic", "user": "U", "secret": "S"})
+	h.check("an endpoint's bearer auth is a declaration",
+		reason(document, "endpoints: {a: {path: /x; auth: {scheme: bearer; secret: S}; " +
+			"reply: {facts: {{has-x; ?p; $.x}}}}}") == "")
+	h.check("refuses a scheme it cannot send",
+		reason(document, "endpoints: {a: {path: /x; auth: {scheme: digest; secret: S}; " +
+			"reply: {facts: {{has-x; ?p; $.x}}}}}") ==
+			"a: an endpoint's auth's scheme is basic or bearer, and this one is digest")
+	h.check("refuses basic with no user",
+		reason(document, "endpoints: {a: {path: /x; auth: {scheme: basic; secret: S}; " +
+			"reply: {facts: {{has-x; ?p; $.x}}}}}") == "a: an endpoint's auth is basic, and names no user")
+	h.check("refuses auth with no secret",
+		reason(document, "auth: {scheme: bearer}" + char(10) +
+			"endpoints: {a: {path: /x; reply: {facts: {{has-x; ?p; $.x}}}}}") ==
+			"the document's auth names no secret")
+	h.check("refuses a clause auth does not have",
+		reason(document, "endpoints: {a: {path: /x; auth: {scheme: bearer; secret: S; token: T}; " +
+			"reply: {facts: {{has-x; ?p; $.x}}}}}") == "a: an endpoint's auth has no token")
+
+	// ── A service's own predicates, and terms it generates ─────────────────
+	nl = char(10)
+	withSchema = document.resolve(document.read("schema: {has-open-issue(text, text); " +
+		"has-issue-status(text, unique(text))}" + nl +
+		"endpoints: {a: {path: /x; reply: {facts: {{has-x; ?p; $.x}}}}}"))
+	h.check("a document's schema clause resolves to its lines",
+		withSchema.schema == ["has-open-issue(text, text)", "has-issue-status(text, unique(text))"])
+	h.check("and one line is a list of one",
+		document.resolve(document.read("schema: has-open-issue(text, text)" + nl +
+			"endpoints: {a: {path: /x; reply: {facts: {{has-x; ?p; $.x}}}}}")).schema ==
+			["has-open-issue(text, text)"])
+	h.check("a schema entry that is not a line is refused",
+		reason(document, "schema: {has-open-issue}" + nl +
+			"endpoints: {a: {path: /x; reply: {facts: {{has-x; ?p; $.x}}}}}") ==
+			"the document's schema holds lines written predicate(field type, field type)")
+	withRules = document.resolve(document.read("rules: {has-x(session, ?v) => and(has-y(session, ?p), " +
+		"has-x(?p, ?v))}" + nl + "endpoints: {a: {path: /x; reply: {facts: {{has-x; ?p; $.x}}}}}"))
+	h.check("a document's rules clause resolves to its lines",
+		withRules.rules == ["has-x(session, ?v) => and(has-y(session, ?p), has-x(?p, ?v))"])
+	h.check("a rules entry with no head and body is refused",
+		reason(document, "rules: {has-x(session, ?v)}" + nl +
+			"endpoints: {a: {path: /x; reply: {facts: {{has-x; ?p; $.x}}}}}") ==
+			"the document's rules hold lines written head => body")
+	generated = document.resolve(document.read("endpoints: {a: {path: /x; reply: {facts: " +
+		"{{has-assignee; ?p; {kind: person; from: $.assignee.id}}}}}}"))
+	h.check("a fact's term may be generated, its from a list",
+		generated.endpoints.a.reply.facts[0][2] == {"kind": "person", "from": ["$.assignee.id"]})
+	h.check("a generated term names its kind and its fields",
+		reason(document, "endpoints: {a: {path: /x; reply: {facts: " +
+			"{{has-assignee; ?p; {kind: person}}}}}}") ==
+			"a: a fact line's generated term names its kind and what it is from")
+	h.check("and holds no other clause",
+		reason(document, "endpoints: {a: {path: /x; reply: {facts: " +
+			"{{has-assignee; ?p; {kind: person; from: $.id; join: /}}}}}}") ==
+			"a: a fact line's generated term has no join")
+
 	// ── The page that shows the schema ─────────────────────────────────────
 	// The reader prints its tables, and docs/provider-schema.md is that print: a clause added here
 	// and not there, or the other way round, is a page that lies about what a document may hold.

@@ -81,10 +81,80 @@ redactUrl = function(url, names=[])
 end function
 
 
-get = function(url, timeout=null)
-	"Runs one curl GET and answers ok, status, body, json, url and error."
+// The base64 alphabet, for the one header that is spelled in it: Basic authorization.
+base64Digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
+
+utf8Bytes = function(text)
+	"The UTF-8 bytes of a text, in order."
+	bytes = []
+	for c in text
+		point = code(c)
+		if point < 128 then
+			bytes.push point
+		else if point < 2048 then
+			bytes = bytes + [192 + floor(point / 64), 128 + point % 64]
+		else if point < 65536 then
+			bytes = bytes + [224 + floor(point / 4096), 128 + floor(point / 64) % 64, 128 + point % 64]
+		else
+			bytes = bytes + [240 + floor(point / 262144), 128 + floor(point / 4096) % 64,
+				128 + floor(point / 64) % 64, 128 + point % 64]
+		end if
+	end for
+	return bytes
+end function
+
+
+base64 = function(text)
+	"The text's UTF-8 bytes in base64, padded with = as RFC 4648 writes it."
+	bytes = utf8Bytes(text)
+	out = []
+	i = 0
+	while i < bytes.len
+		left = bytes.len - i
+		b0 = bytes[i]
+		b1 = 0
+		b2 = 0
+		if left > 1 then b1 = bytes[i + 1]
+		if left > 2 then b2 = bytes[i + 2]
+		triple = b0 * 65536 + b1 * 256 + b2
+		out.push base64Digits[floor(triple / 262144) % 64]
+		out.push base64Digits[floor(triple / 4096) % 64]
+		third = "="
+		if left > 1 then third = base64Digits[floor(triple / 64) % 64]
+		fourth = "="
+		if left > 2 then fourth = base64Digits[triple % 64]
+		out.push third
+		out.push fourth
+		i = i + 3
+	end while
+	return out.join("")
+end function
+
+
+basicAuthorization = function(user, secret)
+	"The Authorization header's value for HTTP Basic: the user and the secret, joined by a colon, in base64."
+	return "Basic " + base64(user + ":" + secret)
+end function
+
+
+get = function(url, timeout=null, headers=null)
+	"Runs one curl GET and answers ok, status, body, json, url and error. headers is a map of name to value, sent as they are."
 	if timeout == null then timeout = defaultTimeout
 	command = "curl -sS --max-time " + timeout
+	// A header is one quoted word to the shell, so a value that would end the word early is refused
+	// rather than sent as a different command.
+	if headers != null then
+		for kv in headers
+			line = kv.key + ": " + kv.value
+			if line.indexOf(quoteMark) != null or line.indexOf(newline) != null then
+				result = failure("A header carries a quote or a line break, which curl cannot be sent.")
+				result.url = url
+				return result
+			end if
+			command = command + " -H " + quote(line)
+		end for
+	end if
 	// curl writes the status after the body, marked so a body full of newlines is safe.
 	command = command + " -w " + quote(newline + statusMarker + "%{http_code}") + " " + quote(url)
 	reply = exec(command, timeout + 10)
@@ -200,6 +270,7 @@ end function
 matchParam = function(spec, key)
 	"The parameter spec a caller's name refers to, or null when the table has no such name."
 	normal = normalKey(key)
+	if not spec.hasIndex("params") then return null
 	for paramSpec in spec.params
 		if normalKey(paramSpec.name) == normal then return paramSpec
 	end for
@@ -367,7 +438,11 @@ validate = function(spec, options={})
 		end if
 	end for
 
-	for paramSpec in spec.params
+	// An endpoint that takes no parameters - Jira's /myself, which answers for the account asking -
+	// declares none, and requires none.
+	specs = []
+	if spec.hasIndex("params") then specs = spec.params
+	for paramSpec in specs
 		if paramSpec.hasIndex("required") then
 			if paramSpec.required then
 				if not found.hasIndex(paramSpec.name) then
