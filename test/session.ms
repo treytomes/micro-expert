@@ -635,9 +635,8 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 	wetRule = rules.Rule.make(spo(v("x"), "is-wet", "yes"),
 		[spo(v("x"), "has-precipitation", v("p"))])
 	annotatedClosure = startSession([wet], [wetRule], ["/forward is-wet"])
-	h.check("/forward prints a conclusion with the annotations its reading gave it",
-		printed(annotatedClosure.answers.lines,
-			"    is-wet(berlin, yes) @ 2026-11-22 ~ 40% # open-meteo/forecast 2026-11-22"))
+	h.check("/forward prints a conclusion with the window and certainty its reading gave it",
+		printed(annotatedClosure.answers.lines, "    is-wet(berlin, yes) @ 2026-11-22 ~ 40%"))
 
 	// Two certainties for one claim are two consequences, the way two derivations are two
 	// answers: the line says which certainty it was drawn at, so neither one hides the other.
@@ -796,6 +795,16 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 	h.check("a claim at two certainties is one claim, and two moments are two",
 		t.sameClaimAt(wetLow, wetHigh) and not t.sameClaim(wetLow, wetHigh) and
 			not t.sameClaimAt(wetLow, dryLow) and t.sameClaim(dryLow, dryLow))
+	// The cheap guard every comparison of one fact with the whole session runs first: two facts are
+	// apart only when a predicate or a subject differs as plain text, and a variable is never ruled
+	// out by it - that is the full comparison's to judge.
+	h.check("facts of two predicates or two subjects are apart, and one claim is not",
+		t.apart(wetLow, t.SpoTriple.parse("has-temperature-2m(berlin, 4.1)")) and
+			t.apart(wetLow, t.SpoTriple.parse("has-precipitation(paris, 4.1)")) and
+			not t.apart(wetLow, wetHigh) and not t.apart(wetLow, dryLow))
+	h.check("a variable predicate or subject is never ruled out by the guard",
+		not t.apart(wetLow, t.SpoTriple.make("berlin", t.var("p"), 4.1)) and
+			not t.apart(wetLow, t.SpoTriple.make(t.var("where"), "has-precipitation", 4.1)))
 	apart = startSession([wetLow, wetHigh], [], ["/conflicts"])
 	h.check("/conflicts names a claim the session holds more than once",
 		printed(apart.answers.lines, "  1 claim the session holds more than once") and
@@ -962,6 +971,73 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 	h.check("two typed facts of one moment arrive quietly",
 		not holds(startSession([], [], ["is-parent-of(henry, oliver) @ 2026-11-25",
 			"is-parent-of(henry, clara) @ 2026-11-25"]).answers.lines, "another way"))
+	// ── How many values a question takes is the schema's to say ─────────────
+	// A predicate the schema declares says it: unique(...) on the value is one value per subject at
+	// one moment, whoever stated the two, and a line without it is a list, whoever answered it. Only
+	// an undeclared predicate falls back to "a service's readings of one moment are one value".
+	listTypes = {"has-open-issue": ["text", "text"]}
+	issueA = t.SpoTriple.parse("has-open-issue(person-a, AXS-1) # jira/open 2026-12-01")
+	issueB = t.SpoTriple.parse("has-open-issue(person-a, AXS-2) # jira/open 2026-12-01")
+	h.check("a service's list arrives quietly when the schema declares it without unique",
+		not holds(startSession([issueA], [], [issueB.text], null, 0, listTypes).answers.lines, "another way"))
+	h.check("and /conflicts does not call the list a disagreement",
+		not holds(startSession([issueA, issueB], [], ["/conflicts"], null, 0, listTypes).answers.lines, "two ways"))
+	h.check("an undeclared predicate keeps the reading rule",
+		holds(startSession([issueA], [], [issueB.text]).answers.lines, "another way"))
+	typedWarm = t.SpoTriple.parse("has-temperature(lab, 21.5) @ 2026-11-25")
+	typedCold = t.SpoTriple.parse("has-temperature(lab, 19.0) @ 2026-11-25")
+	oneValue = {"has-temperature": ["text", "unique(number)"]}
+	h.check("a unique(...) value is one value even when both lines were typed",
+		holds(startSession([typedWarm, typedCold], [], ["/conflicts"], null, 0, oneValue).answers.lines,
+			"1 question the session answers two ways"))
+	h.check("while the same two typed lines with no schema are two answers",
+		not holds(startSession([typedWarm, typedCold], [], ["/conflicts"]).answers.lines, "two ways"))
+
+	// ── A service's own predicates ──────────────────────────────────────────
+	// A document's schema clause joins the session's types: the domain's own line wins, the first
+	// document to declare a predicate is the one that stands, a line that cannot be held is left out
+	// and said, and a saved schema is the domain's alone.
+	adoptee = startSession([], [], [], null, 0, {"has-name": ["text", "text"]})
+	adoptProblems = host.adoptServiceSchema(adoptee.session, [
+		{"service": "jira", "schema": ["has-open-issue(text, text)", "has-name(text, unique(text))",
+			"has-issue-status(text, unique(text))", "Not A Name(text, text)"]},
+		{"service": "other", "schema": ["has-open-issue(text, unique(text))"]}])
+	h.check("a service's schema lines join the session's types",
+		adoptee.session.types["has-open-issue"] == ["text", "text"] and
+			adoptee.session.types["has-issue-status"] == ["text", "unique(text)"])
+	h.check("the domain's own line wins over a service's",
+		adoptee.session.types["has-name"] == ["text", "text"])
+	h.check("and a line that cannot be held is left out and said, by service",
+		adoptProblems.len == 1 and adoptProblems[0].indexOf("jira: ") == 0)
+	h.check("a saved schema holds the domain's lines and none of the services'",
+		host.schemaLines(adoptee.session) == ["has-name(text, text)"])
+	// A document's rules join the session's beside the domain's, are not saved with them, and answer:
+	// the reader's own question reaches the service's person through the rule.
+	ruleTaker = startSession([spo("session", "has-person", "person-a"), spo("person-a", "has-open-issue", "T-1")],
+		[], [])
+	ruleProblems = host.adoptServiceRules(ruleTaker.session, [{"service": "tracker", "rules": [
+		"has-open-issue(session, ?issue) => and(has-person(session, ?me), has-open-issue(?me, ?issue))",
+		"not a rule at all"]}])
+	h.check("a service's rule joins the session's rules", ruleTaker.session.rules.len == 1)
+	h.check("and a line that is not a rule is left out and said, by service",
+		ruleProblems.len == 1 and ruleProblems[0].indexOf("tracker: ") == 0)
+	h.check("a saved rules file holds the domain's rules and none of the services'",
+		host.rulesLines(ruleTaker.session) == [])
+	host.adoptServiceRules(ruleTaker.session, [{"service": "tracker", "rules": [
+		"has-open-issue(session, ?issue) => and(has-person(session, ?me), has-open-issue(?me, ?issue))"]}])
+	h.check("and the same rule brought twice is held once", ruleTaker.session.rules.len == 1)
+	ruled = startSession([spo("session", "has-person", "person-a"), spo("person-a", "has-open-issue", "T-1")],
+		ruleTaker.session.rules, ["has-open-issue(session, ?issue)"])
+	h.check("the reader's question is answered through the service's rule",
+		holds(ruled.answers.lines, "has-open-issue(session, T-1)"))
+
+	unschemed = startSession([], [], [])
+	unschemed.session.types = null
+	host.adoptServiceSchema(unschemed.session, [{"service": "jira", "schema": ["has-open-issue(text, text)"]}])
+	h.check("a session given no schema gains the services' lines and still has none to save",
+		unschemed.session.types.hasIndex("has-open-issue") and
+			host.schemaLines(unschemed.session) == "no schema to save")
+
 	below = startSession([t.SpoTriple.parse("is-parent-of(bill, tim) ~ 90%")], [],
 		["is-parent-of(bill, tim) ~ 40%"])
 	h.check("a reading below the one that answers says it will not answer",

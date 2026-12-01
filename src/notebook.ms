@@ -346,6 +346,12 @@ enableServices = function(session)
 	end if
 	session.providers = providers.registry(globals["api/http_client"], globals["services/declared"],
 		globals["uid"], maps)
+	for problem in globals["session"].adoptServiceSchema(session, maps)
+		repl.say(session, "warning", "  a service's schema line is off: " + problem)
+	end for
+	for problem in globals["session"].adoptServiceRules(session, maps)
+		repl.say(session, "warning", "  a service's rule is off: " + problem)
+	end for
 	repl.say(session, "note", "  services on: " + session.providers.len +
 		" facts a question can ask the maps for")
 end function

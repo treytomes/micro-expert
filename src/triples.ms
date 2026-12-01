@@ -328,8 +328,28 @@ SpoTriple.parse = function(line)
 	return triple
 end function
 
+// Comparing two facts by their text, or by termText of each part, builds strings: text is a method,
+// and a term is written out each time it is read. A loop that compares one fact with every fact a
+// session holds does that once per held fact, which is what made one service's answer of fifty
+// issues take half a minute to add. Two facts whose predicates or subjects are different words can
+// be the same in no way these comparisons ask - not one text, not one claim, not one question - so
+// those are compared first, as the plain strings stored terms are, and the strings are built only
+// for facts that could match. Two different strings are always two different terms written out, so
+// a guard that says "apart" never hides a match.
+apart = function(one, other)
+	"Says, cheaply, that two facts cannot be the same fact or ask the same question: their predicates, or their subjects, are two different words. False when a part is not plain text, which only the full comparison can judge."
+	if one.predicate isa string and other.predicate isa string then
+		if one.predicate != other.predicate then return true
+	end if
+	if one.subject isa string and other.subject isa string then
+		if one.subject != other.subject then return true
+	end if
+	return false
+end function
+
 sameMomentOf = function(one, other)
 	"Says whether two facts ask one question at one moment - the same subject, predicate and moment, whatever value each answers with."
+	if apart(one, other) then return false
 	return termText(one.subject) == termText(other.subject) and
 		termText(one.predicate) == termText(other.predicate) and one.at == other.at
 end function
@@ -354,23 +374,46 @@ end function
 // certainty is not what is at stake. It is a disagreement all the same, and one a person has to
 // judge, since a rule uses whichever fact it meets first.
 //
-// One side of it must come from a service. Two lines written by hand about one moment are not a
-// contradiction - henry is a parent of oliver and of clara, and both are true - while a service
-// states a reading, and two readings of one moment cannot both hold. The gate is here, once, so a
-// report of the disagreement and the note under an answer count the same ones.
+// For a predicate no schema declares, one side of it must come from a service. Two lines written by
+// hand about one moment are not a contradiction - henry is a parent of oliver and of clara, and both
+// are true - while a service states a reading, and two readings of one moment cannot both hold. The
+// gate is here, once, so a report of the disagreement and the note under an answer count the same
+// ones.
 
-contradicts = function(one, other)
-	"Says whether two facts contradict: one question at one moment answered two ways, with a service's reading on one side."
+// How many values a question takes is the predicate's to say, not the source's, and the schema is
+// where a predicate says it: a value field written unique(...) takes one value per subject at one
+// moment, so two of them disagree, and a field the schema declares without it takes any number, so
+// two of them are two answers. A service's document can declare its own predicates (its `schema:`
+// clause), which is how a service that answers with a list - a person's open issues - says so.
+// Only a predicate no schema declares falls back to the rule above: a service states readings, and
+// two readings of one moment cannot both hold.
+
+singleValued = function(types, predicate)
+	"Says what the schema says about how many values a predicate's object takes at one moment: 1 when its value field is unique(...), 0 when it is declared without, and null when no schema declares it."
+	if types == null then return null
+	if not (predicate isa string) then return null
+	if not types.hasIndex(predicate) then return null
+	fields = types[predicate]
+	if not (fields isa list) or fields.len < 2 then return null
+	type = fields[1]
+	if not (type isa string) then return 0
+	return type.len > 8 and type[:7] == "unique(" and type[-1:] == ")"
+end function
+
+contradicts = function(one, other, types=null)
+	"Says whether two facts contradict: one question at one moment answered two ways, where the schema says the question takes one value - or, for a predicate no schema declares, with a service's reading on one side."
 	if not disagreeWith(one, other) then return false
+	declared = singleValued(types, one.predicate)
+	if declared != null then return declared
 	return one.source != null or other.source != null
 end function
 
-contradictionIn = function(facts)
+contradictionIn = function(facts, types=null)
 	"Says whether any two of these facts contradict, which is what makes their question a disagreement rather than one answer with several values."
 	if facts.len < 2 then return false
 	for at in range(0, facts.len - 2)
 		for other in range(at + 1, facts.len - 1)
-			if contradicts(facts[at], facts[other]) then return true
+			if contradicts(facts[at], facts[other], types) then return true
 		end for
 	end for
 	return false
@@ -1671,17 +1714,17 @@ proveGoals = function(goal, facts, rules, depth, binds=null, open=null, index=nu
 		for proved in proveConditions(candidate.body, facts, rules, depth - 1, candidate.binds,
 			path, index)
 			// A conclusion holds while the readings its body stood on all do, so its '@' is the
-			// window they share (conclusionWindow); it came from the first of them that names a
-			// service, and it is only as sure as the least sure of them. A body of bare facts
-			// carries none, so it concludes nothing about when or from where, which is what a rule
-			// over the family's facts says.
+			// window they share (conclusionWindow), and it is only as sure as the least sure of
+			// them. It names no service: '#' says which service answered a fact, and none answered
+			// this one - the rule drew it. Borrowing the first body fact's service made
+			// has-open-issue(session, AXS-1) read as if /myself had said it; the services it rests
+			// on are its proof's, which --verbose draws and the stale-reading notes walk. A body of
+			// bare facts carries no window either, which is what a rule over the family's facts says.
 			at = conclusionWindow(proved.proofs)
 			confidence = 100
 			source = null
 			fetched = null
 			for proof in proved.proofs
-				if source == null and proof.source != null then source = proof.source
-				if fetched == null and proof.fetched != null then fetched = proof.fetched
 				if proof.confidence < confidence then confidence = proof.confidence
 			end for
 			// The goal's '@' is matched against the conclusion's own moment, which its body's

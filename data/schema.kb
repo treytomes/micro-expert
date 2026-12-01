@@ -11,7 +11,7 @@
 //   time      a clock time, HH:mm:ss: 09:30:00
 //   datetime  a date and a clock time, yyyy-MM-dd HH:mm:ss: 2019-04-01 09:30:00
 //   a|b|c     one of these words, exactly
-//   unique(t) t, and at most one such value per subject: unique(number)
+//   unique(t) t, and at most one such value per subject at one moment: unique(number)
 //
 // The prompt holds a typed fact against this before storing it, so has-age(tim, twenty)
 // is refused rather than filed away where no rule could ever reach it. A question is held
@@ -81,14 +81,16 @@ was-answer-to(text, text)
 
 // ── The readings a forecast answers with ────────────────────────────────────
 // docs/api/open-meteo.md's vocabulary for one hour of a reply. The subject is the place and
-// the hour is the fact's '@', so none of these is unique: two hours of one variable are two
-// facts, told apart by the span they cover.
+// the hour is the fact's '@', and unique(...) is one value per subject at one moment: two hours
+// of one variable are two facts, told apart by the span they cover, while two readings of one
+// hour are one value - a fresher reading takes the held one's place, and two that differ are a
+// disagreement /conflicts names.
 
-has-temperature-2m(text, number)
-has-relative-humidity-2m(text, number)
-has-precipitation(text, number)
-has-wind-speed-10m(text, number)
-has-weather-code(text, number)
+has-temperature-2m(text, unique(number))
+has-relative-humidity-2m(text, unique(number))
+has-precipitation(text, unique(number))
+has-wind-speed-10m(text, unique(number))
+has-weather-code(text, unique(number))
 
 // ── Derived by rules ─────────────────────────────────────────────────────────
 

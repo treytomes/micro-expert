@@ -184,6 +184,14 @@ if not engineSession.offline then
 	end if
 	engineSession.providers = providers.registry(globals["api/http_client"],
 		globals["services/declared"], globals["uid"], maps)
+	// The predicates a document declares in its schema clause join the session's types, so a list a
+	// service answers with is a list: see session.adoptServiceSchema.
+	for problem in globals["session"].adoptServiceSchema(engineSession, maps)
+		log.warning "a service's schema line is off: {why}", {"why": problem}
+	end for
+	for problem in globals["session"].adoptServiceRules(engineSession, maps)
+		log.warning "a service's rule is off: {why}", {"why": problem}
+	end for
 end if
 
 // 'known', not 'fact': a top-level loop variable is a global here, so naming it

@@ -119,6 +119,20 @@ run = function(t, parser, schemaLoader, h)
 	likes = {"likes": ["text", "text"]}
 	h.check("a field that is not unique takes a second value",
 		parser.uniqueClash(likes, [spo("zed", "likes", "tea")], spo("zed", "likes", "coffee")) == null)
+	// One value per subject at one moment: a reading for an hour is unique among that hour's, and
+	// the next hour's is another pair.
+	hourly = {"has-temperature-2m": ["text", "unique(number)"]}
+	tenAm = spo("paris", "has-temperature-2m", 18)
+	tenAm.at = "[2026-12-01 10:00, 2026-12-01 11:00]"
+	elevenAm = spo("paris", "has-temperature-2m", 19)
+	elevenAm.at = "[2026-12-01 11:00, 2026-12-01 12:00]"
+	tenAgain = spo("paris", "has-temperature-2m", 17)
+	tenAgain.at = tenAm.at
+	h.check("a unique value at another moment is another pair",
+		parser.uniqueClash(hourly, [tenAm], elevenAm) == null)
+	h.check("and a second value at the same moment is a clash",
+		parser.uniqueClash(hourly, [tenAm, elevenAm], tenAgain) ==
+			"the object is already taken: " + tenAm.text)
 
 	// The reader a date field's text goes through is temporal.ms's, and this module hands it
 	// on, so the two names it exposes have to agree about what they build; the reader's own

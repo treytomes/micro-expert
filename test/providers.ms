@@ -161,6 +161,33 @@ run = function(providers, declared, apiClient, triples, uid, ipwhois, geocode, o
 	h.check("and the registry reads every map it is given",
 		providers.registry(client, declared, uid, [quiet, decl]).len == 1)
 
+	// ── A reply about one thing that names others ───────────────────────────
+	// `about` reads the reply onto the part the question named, and only the facts about the reply's
+	// own subject move: a person's open issues are read onto the person asked about, and each issue's
+	// summary stays about its issue.
+	openDecl = {"service": "tracker", "base": "https://t", "endpoints": {"open": {"method": "GET",
+		"path": "/open", "params": [{"name": "account", "type": "text"}],
+		"provides": [{"fact": ["has-open-issue", "?person", "?issue"], "about": "?person",
+			"from": {"account": ["has-account"]}}],
+		"reply": {"each": "$.issues", "require": ["assignee"],
+			"subject": {"name": "person", "kind": "person", "from": ["assignee"]},
+			"facts": [["has-open-issue", "?person", "$.key"], ["has-issue-summary", "$.key", "$.summary"]]}}}}
+	openReply = {"issues": [{"key": "T-1", "assignee": "acc-1", "summary": "First"},
+		{"key": "T-2", "assignee": "acc-1", "summary": "Second"}]}
+	openCapability = providers.registry(stubFor(openReply), declared, uid, [openDecl])[0]
+	asker = uid.of("person", ["acc-1"])
+	openAnswer = providers.answer(openCapability, triples, {"account": "acc-1"}, asker, [])
+	openTexts = []
+	for fact in openAnswer.facts
+		openTexts.push triples.SpoTriple.make(fact.subject, fact.predicate, fact.object).text
+	end for
+	h.check("the facts about the reply's own subject are read onto the part the question named",
+		openTexts.indexOf("has-open-issue(" + asker + ", T-1)") != null and
+			openTexts.indexOf("has-open-issue(" + asker + ", T-2)") != null)
+	h.check("and the facts about the other things it names stay about them",
+		openTexts.indexOf("has-issue-summary(T-1, First)") != null and
+			openTexts.indexOf("has-issue-summary(T-2, Second)") != null)
+
 	// ── Which fact a service says it answers ────────────────────────────────
 
 	capability = providers.forGoal(registry, triples, sessionPlace)

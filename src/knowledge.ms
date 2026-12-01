@@ -252,7 +252,11 @@ end function
 // ── One value per subject ────────────────────────────────────────────────────
 // unique(...) is the schema's one statement about how many values a pair may take, and it
 // is the one check that a single term cannot answer: a value that fits its type can still
-// be the second one for this subject. So it is checked against the facts already held,
+// be the second one for this subject. It is one value per subject at one moment - a fact's
+// '@' - so a reading that holds for an hour can be unique too, and has-birthdate, which
+// names no moment, is one per person as it always was. A predicate the schema declares
+// without it takes any number of values: is-parent-of(walter, bill) and
+// is-parent-of(walter, george) are two facts, and so are a person's open issues. So it is checked against the facts already held,
 // not by fieldFits, and the subject slot is read first, the way schemaMisfit reads it, so
 // a fact that breaks both names the first.
 
@@ -281,6 +285,9 @@ uniqueTaken = function(types, facts, triple)
 			// object, and the object limits a unique subject.
 			if not (known.predicate isa string) then continue
 			if known.predicate != triple.predicate then continue
+			// One value per subject at one moment: two hours of a forecast are two facts, and a
+			// fact that names no moment is held against the others that name none.
+			if known.at != triple.at then continue
 			if slot == 1 then
 				if not sameValue(known.subject, triple.subject) then continue
 				// The same value again is the fact already held, which the caller reports in its

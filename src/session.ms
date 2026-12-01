@@ -365,7 +365,7 @@ disputedGroups = function(session)
 	answered = []
 	for question in session.triples.groupBy(session.facts, ["subject", "predicate", "at"],
 			@session.triples.sameMomentOf)
-		if session.triples.contradictionIn(question) then answered.push(question)
+		if session.triples.contradictionIn(question, heldTypes(session)) then answered.push(question)
 	end for
 	return answered
 end function
@@ -709,7 +709,7 @@ disputedReadings = function(session, question, proof)
 		reading = moment[0]
 		others = []
 		for held in session.facts
-			if session.triples.contradicts(held, reading) then others.push(held)
+			if session.triples.contradicts(held, reading, heldTypes(session)) then others.push(held)
 		end for
 		if others.len > 0 then found.push({"reading": reading, "others": others})
 	end for
@@ -776,8 +776,14 @@ factsRead = function(session, path)
 end function
 
 rulesLines = function(session)
-	"One rules-file line per rule the session holds."
-	return session.knowledge.rulesLines(session.rules)
+	"One rules-file line per rule the session holds - the domain's own, not the ones a service document brought."
+	served = serviceRuleTexts(session)
+	if served.len == 0 then return session.knowledge.rulesLines(session.rules)
+	own = []
+	for rule in session.rules
+		if not served.hasIndex(rule.text) then own.push rule
+	end for
+	return session.knowledge.rulesLines(own)
 end function
 
 rulesRead = function(session, path)
@@ -793,6 +799,19 @@ rulesRead = function(session, path)
 	// makes, so the file is refused before it is held and the session keeps the rules it had.
 	problem = unenforceable(session, heldTypes(session), loaded)
 	if problem isa error then return problem
+	// A service's rules are not the file's, so they stay beside whatever the file holds - unless the
+	// file states the same rule, which is then the file's.
+	texts = {}
+	for rule in loaded
+		texts[rule.text] = 1
+	end for
+	kept = {}
+	for kv in serviceRuleTexts(session)
+		if texts.hasIndex(kv.key) then continue
+		loaded.push kv.value.rule
+		kept[kv.key] = kv.value
+	end for
+	session.serviceRules = kept
 	session.rules = loaded
 	return loaded
 end function
@@ -821,7 +840,119 @@ schemaLines = function(session)
 	// A session given no schema at all has nothing to save, which is not the same as a schema
 	// with no predicates in it: the first says so in words, the second writes an empty file.
 	if session.types == null then return "no schema to save"
-	return session.knowledge.schemaLines(session.types)
+	// The predicates a service document declared are the service's, and come back with it the next
+	// time the services are read: saving them would copy a service's vocabulary into the domain's
+	// own file, where it would outlive the document that meant it.
+	served = serviceTypeNames(session)
+	if served.len == 0 then return session.knowledge.schemaLines(session.types)
+	own = {}
+	for predicate in session.types.indexes
+		if served.hasIndex(predicate) then continue
+		own[predicate] = session.types[predicate]
+	end for
+	if own.len == 0 and session.hasIndex("typesFromServices") then return "no schema to save"
+	return session.knowledge.schemaLines(own)
+end function
+
+// ── A service's own predicates ─────────────────────────────────────────────
+// A service document may declare the predicates it answers with - `schema: {has-open-issue(text,
+// text); has-issue-status(text, unique(text))}` - in the schema file's own form. They join the
+// session's field types when the services are attached, so a fact the service answers is held to
+// its types, a unique(...) field is one value per subject at one moment, and a list the service
+// answers with is a list rather than a disagreement. The domain's own schema is the reader's and
+// wins: a predicate it already declares keeps its line, and the first document (by file name) to
+// declare a predicate is the one whose line stands. A line that could not be held - a name that is
+// not one, a unique(...) on a predicate a rule concludes, a pair the held facts already fill twice -
+// is left out and said, and costs that line, not the service.
+
+// A document may also bring the rules that make its predicates answer the questions a reader asks -
+// `rules: {has-open-issue(session, ?issue) => and(has-person(session, ?me), has-open-issue(?me,
+// ?issue))}` - in the rules file's own form. They join the session's rules beside the domain's, are
+// never saved into rules.kb, and a rule the domain already states is the domain's. A rule that does
+// not read, or concludes a predicate the schema marks unique(...), is left out and said.
+
+serviceRuleTexts = function(session)
+	"The rules the session holds because a service document brought them: {rule text: {service, rule}}."
+	if not session.hasIndex("serviceRules") then return {}
+	return session.serviceRules
+end function
+
+adoptServiceRules = function(session, maps)
+	"Adds the rules the service documents bring in their rules clauses to the session's rules, never one the session already holds. Answers the rules it left out, each with its reason."
+	problems = []
+	if not session.hasIndex("serviceRules") then session.serviceRules = {}
+	held = {}
+	for rule in session.rules
+		held[rule.text] = 1
+	end for
+	for decl in maps
+		if not (decl isa map) or not decl.hasIndex("rules") then continue
+		service = "a service"
+		if decl.hasIndex("service") then service = decl.service
+		for line in decl.rules
+			pieces = session.triples.parseRule(str(line))
+			if pieces isa error then
+				problems.push(service + ": " + pieces.message)
+				continue
+			end if
+			added = session.Rule.make(pieces.head, pieces.body)
+			problem = unenforceable(session, heldTypes(session), [added])
+			if problem isa error then
+				problems.push(service + ": " + problem.message)
+				continue
+			end if
+			if held.hasIndex(added.text) then continue
+			session.rules.push(added)
+			held[added.text] = 1
+			session.serviceRules[added.text] = {"service": service, "rule": added}
+		end for
+	end for
+	return problems
+end function
+
+serviceTypeNames = function(session)
+	"The predicates the session's types hold because a service document declared them, as a set: {predicate: service}."
+	if not session.hasIndex("serviceTypes") then return {}
+	return session.serviceTypes
+end function
+
+adoptServiceSchema = function(session, maps)
+	"Adds the predicates the service documents declare in their schema clauses to the session's types, never over a line the domain's own schema holds. Answers the lines it left out, each with its reason."
+	problems = []
+	if not session.hasIndex("serviceTypes") then session.serviceTypes = {}
+	for decl in maps
+		if not (decl isa map) or not decl.hasIndex("schema") then continue
+		service = "a service"
+		if decl.hasIndex("service") then service = decl.service
+		for line in decl.schema
+			parsed = session.knowledge.parseSchemaEntry(str(line))
+			if parsed isa error then
+				problems.push(service + ": " + parsed.message)
+				continue
+			end if
+			predicate = parsed.predicate
+			one = {}
+			one[predicate] = parsed.types
+			problem = session.triples.predicateProblem(predicate)
+			if problem != null then problem = err(problem + ": " + predicate)
+			if problem == null then problem = unenforceable(session, one, session.rules)
+			if problem == null then problem = session.knowledge.uniqueRepeats(one, session.facts)
+			if problem isa error then
+				problems.push(service + ": " + problem.message)
+				continue
+			end if
+			if session.types == null then
+				// A session given no schema gains one made only of what the services declared, and
+				// still has nothing of its own to save.
+				session.types = {}
+				session.typesFromServices = 1
+			end if
+			if session.types.hasIndex(predicate) then continue
+			session.types[predicate] = parsed.types
+			session.serviceTypes[predicate] = service
+		end for
+	end for
+	return problems
 end function
 
 schemaRead = function(session, path)
@@ -840,7 +971,18 @@ schemaRead = function(session, path)
 	// breaks it.
 	problem = session.knowledge.uniqueRepeats(loaded, session.facts)
 	if problem isa error then return problem
+	// The services' predicates are not the file's, so a schema loaded from a file keeps them for
+	// every predicate the file itself does not declare.
+	served = serviceTypeNames(session)
+	kept = {}
+	for predicate in served.indexes
+		if loaded.hasIndex(predicate) then continue
+		loaded[predicate] = session.types[predicate]
+		kept[predicate] = served[predicate]
+	end for
+	session.serviceTypes = kept
 	session.types = loaded
+	if session.hasIndex("typesFromServices") then session.remove "typesFromServices"
 	return loaded
 end function
 
@@ -1110,8 +1252,11 @@ sayArrival = function(session, triple)
 	"Says what a fact that has just been added answers differently, or that the surer reading of its claim already answers and leaves this one unused."
 	surer = null
 	others = []
+	text = triple.text
 	for held in session.facts
-		if held.text == triple.text then continue
+		// A held fact of another predicate or subject is neither the same claim nor a disagreement.
+		if session.triples.apart(held, triple) then continue
+		if held.text == text then continue
 		// One consequence per held fact, so the pass is one: the same claim at another certainty
 		// is no disagreement but a silence - only the surer reading answers - and a different
 		// object of one question, at one moment, is the disagreement itself.
@@ -1125,7 +1270,7 @@ sayArrival = function(session, triple)
 			end if
 			continue
 		end if
-		if session.triples.contradicts(held, triple) then others.push(held)
+		if session.triples.contradicts(held, triple, heldTypes(session)) then others.push(held)
 	end for
 	if surer != null then
 		repl.say(session, "note", "  " + triple.text + " does not answer: " + surer.text +
@@ -1187,17 +1332,23 @@ end function
 
 alreadyKnown = function(session, triple)
 	"Says whether the session already holds this fact."
+	// The text is built once for this fact, and for a held one only when its predicate and subject
+	// could make it the same fact: see triples.apart.
+	text = triple.text
 	for known in session.facts
-		if known.text == triple.text then return true
+		if session.triples.apart(known, triple) then continue
+		if known.text == text then return true
 	end for
 	return false
 end function
 
 claimFor = function(session, triple)
 	"The held fact that makes the same claim as this one, whatever service, day or certainty it came from, as {at, held}, or null when the session holds no such claim."
+	text = triple.text
 	for index in session.facts.indexes
 		held = session.facts[index]
-		if held.text == triple.text then continue
+		if session.triples.apart(held, triple) then continue
+		if held.text == text then continue
 		// The certainty is left out on purpose: the day the answer was read decides the
 		// replacement, and the certainty decides between two readings of one day.
 		if session.triples.sameClaimAt(held, triple) then return {"at": index, "held": held}

@@ -326,11 +326,17 @@ answer = function(capability, triples, request=null, subject=null, facts=null)
 	// service made up.
 	facts = reading.facts
 	if capability.about != null and subject != null then
+		// Only the facts about the reply's own subject are moved: a fact about anything else the reply
+		// names stays about that. A unit is about the variable the reply named -
+		// has-unit(temperature_2m, celsius) - and an open issue's summary is about the issue, not about
+		// the person whose issues were asked for.
+		own = {}
+		for one in reading.subjects
+			own[triples.termText(one)] = 1
+		end for
 		moved = []
 		for fact in facts
-			// A unit is a fact about the variable the reply named, not about the place it was asked
-			// for: has-unit(temperature_2m, celsius) stays as it was read, so a rule can ask it.
-			if fact.predicate == "has-unit" then
+			if not own.hasIndex(triples.termText(fact.subject)) then
 				moved.push fact
 				continue
 			end if
