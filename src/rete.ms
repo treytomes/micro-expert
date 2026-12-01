@@ -445,30 +445,26 @@ fire = function(net, terminal, token)
 end function
 
 // ── What a conclusion inherits from its body ────────────────────────────────
-// A rule says nothing about when its own conclusion holds, how sure it is, or which service
-// answered it: that is what the readings its body stood on say. When is the window they share,
-// computed by the same function the search uses - what all of them cover, or their span when
-// they cover nothing together - so a rule joining two hours reasons over both. Certainty is the
-// weakest among them, and the service and day are the first that has any. A knowledge base with
-// annotated facts therefore answers forwards as it does backwards.
+// A rule says nothing about when its own conclusion holds or how sure it is: that is what the
+// readings its body stood on say. When is the window they share, computed by the same function
+// the search uses - what all of them cover, or their span when they cover nothing together - so a
+// rule joining two hours reasons over both. Certainty is the weakest among them. A knowledge base
+// with annotated facts therefore answers forwards as it does backwards.
 //
-// A body of bare facts carries none, and then the conclusion is the bare head it always was,
-// so the family's knowledge base derives exactly the lines it used to.
+// No service answered a conclusion, so it names none: '#' is a service's word for a fact it said,
+// and the services a conclusion rests on are its supports'. A body of bare facts carries no window
+// either, and then the conclusion is the bare head it always was, so the family's knowledge base
+// derives exactly the lines it used to.
 
 conclusionOf = function(triples, head, supports)
-	"A rule's head as the fact its body's readings make it: the window they share, their first service and day, and the weakest confidence."
+	"A rule's head as the fact its body's readings make it: the window they share and the weakest confidence. It names no service, since the rule drew it."
 	at = triples.conclusionWindow(supports)
 	confidence = 100
-	source = null
-	fetched = null
 	for support in supports
-		if source == null and support.source != null then source = support.source
-		if fetched == null and support.fetched != null then fetched = support.fetched
 		if support.confidence < confidence then confidence = support.confidence
 	end for
-	if at == null and confidence == 100 and source == null then return head
-	return triples.SpoTriple.make(head.subject, head.predicate, head.object, at, confidence,
-		source, fetched)
+	if at == null and confidence == 100 then return head
+	return triples.SpoTriple.make(head.subject, head.predicate, head.object, at, confidence)
 end function
 
 // ── Taking a fact back ──────────────────────────────────────────────────────

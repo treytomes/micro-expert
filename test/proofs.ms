@@ -135,13 +135,16 @@ run = function(t, rules, h)
 	served = [t.SpoTriple.make("berlin", "has-temperature-2m", 4.1, hour, 80,
 		"open-meteo/forecast", "2026-11-22")]
 	servedCold = t.proveGoals(coldGoal, served, [coldRule], 1)
-	h.check("a rule's answer keeps the service that answered the reading",
-		servedCold.len == 1 and servedCold[0].source == "open-meteo/forecast")
-	h.check("and the day it was read", servedCold[0].fetched == "2026-11-22")
-	h.check("so the conclusion's line carries all four annotations",
+	// No service answered the conclusion - the rule drew it - so it names none: '#' would read as if
+	// open-meteo had said is-cold. The reading it stood on keeps its service, in the proof.
+	h.check("a rule's answer names no service of its own",
+		servedCold.len == 1 and servedCold[0].source == null and servedCold[0].fetched == null)
+	h.check("while the reading it stood on keeps the service that answered it",
+		servedCold[0].reasons[0].conditions[0].source == "open-meteo/forecast")
+	h.check("so the conclusion's line carries its window and certainty, and no service",
 		t.answerTriple(coldGoal, servedCold[0].binds, servedCold[0].at, servedCold[0].confidence,
 			servedCold[0].source, servedCold[0].fetched).text ==
-			"is-cold(berlin, 4.1) @ " + hour + " ~ 80% # open-meteo/forecast 2026-11-22")
+			"is-cold(berlin, 4.1) @ " + hour + " ~ 80%")
 	// A fact's own answer says it too: the annotation is the reading's, and asking for the
 	// reading is not a way to lose it.
 	readingGoal = spo("berlin", "has-temperature-2m", v("t"))

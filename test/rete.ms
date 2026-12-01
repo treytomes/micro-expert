@@ -116,9 +116,9 @@ run = function(t, ruleModule, reteModule, factsLoader, rulesLoader, h)
 	prizeRule = rule(spo(v("x"), "prize-holder", "sprint"), [spo(v("x"), "won-prize", "sprint")])
 	annotatedNet = build([prizeRule],
 		[readFact("won-prize(bill, sprint) @ 2026-05-05 ~ 80% # open-meteo/forecast 2026-05-01")])
-	h.check("an annotated fact derives an annotated conclusion",
+	h.check("an annotated fact derives a conclusion with its window and certainty, and no service",
 		holds(texts(annotatedNet.derivedOf("prize-holder")),
-			"prize-holder(bill, sprint) @ 2026-05-05 ~ 80% # open-meteo/forecast 2026-05-01"))
+			"prize-holder(bill, sprint) @ 2026-05-05 ~ 80%"))
 
 	// Two readings that disagree about how sure they are: the conclusion is only as sure as the
 	// least sure of them, and speaks for the window they share - here they never meet, so the
@@ -130,11 +130,11 @@ run = function(t, ruleModule, reteModule, factsLoader, rulesLoader, h)
 		readFact("has-prize-city(bill, dallas) @ 2026-05-06 ~ 40% # ipwho.is/lookup 2026-05-02")])
 	h.check("the conclusion is as sure as the least sure reading",
 		holds(texts(mixedNet.derivedOf("prize-details")),
-			"prize-details(bill, dallas) @ [2026-05-05, 2026-05-06] ~ 40% # open-meteo/forecast 2026-05-01"))
+			"prize-details(bill, dallas) @ [2026-05-05, 2026-05-06] ~ 40%"))
 	picked = mixedNet.derivedOf("prize-details")
-	h.check("and holds the shared window, certainty and service as its own",
+	h.check("and holds the shared window and certainty as its own, naming no service",
 		picked.len == 1 and picked[0].at == "[2026-05-05, 2026-05-06]" and picked[0].confidence == 40 and
-			picked[0].source == "open-meteo/forecast" and picked[0].fetched == "2026-05-01")
+			picked[0].source == null and picked[0].fetched == null)
 
 	// Two hours that abut share no instant: the first stops where the second starts, so the
 	// conclusion covers both hours rather than the seam between them - the search's rule, on
