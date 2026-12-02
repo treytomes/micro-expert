@@ -15,32 +15,32 @@
 //
 // Two rows are measured, and the second is the floor the first pays on top of. The arithmetic row
 // steps the same chain with nothing but add and the log-sum-exp, its logs precomputed as a file of
-// CPT cells holds them; the difference is what the search, the fold and the proof records cost.
+// CPT cells holds them; what the search, the fold and the proof records add is the difference.
 // Both rows stand the same chain up from the same alphas, and the last slice's log alpha is
 // printed for both, because a fast chain that answers the wrong number is not a measurement.
 //
-// Every run steps the whole chain outside the timed part of nothing: the facts for one slice are
-// built in the timed loop, since a filter builds them too. One untimed warm-up runs first and then
-// `benchRuns` timed runs, and the median is quoted - this machine's timings swing by tens of
-// percent run to run, and the per-slice figure is the whole run divided by its steps.
+// The facts for one slice are built inside the timed loop, since a filter builds them too. One
+// untimed warm-up runs first and then `benchRuns` timed runs, and the median is quoted - this
+// machine's timings swing by tens of percent run to run, and the per-slice figure is the whole run
+// divided by its steps.
 //
 // The comparison this exists for is doc-dbn's: its forward filter and its Viterbi step take a few
 // hundred microseconds a slice in C# over a K-state chain, where a three-state chain here costs
-// about 48 ms one - the arithmetic below says how much of that is the fold. TODO.md item 10
-// carries both numbers.
+// about 48 ms one. TODO.md item 10 carries both numbers.
 
 env["MS_IMPORT_PATH"] = "src"
 
 import "triples"
 
-spo = function(s, p, o)
-	return triples.SpoTriple.make(s, p, o)
-end function
-
-euler = 2.718281828459045
+// The base log space keeps, taken from the module so the two cannot drift apart.
+euler = triples.eulerNumber
 
 ln = function(value)
 	return log(value, euler)
+end function
+
+spo = function(s, p, o)
+	return triples.SpoTriple.make(s, p, o)
 end function
 
 logSumExp = function(values)
@@ -122,9 +122,8 @@ searchChain = function
 		facts.push(spo("row-0-state-" + to, "is-state", to))
 		facts.push(spo("row-0-state-" + to, "has-log-alpha", ln(start[to])))
 	end for
-	byState = {}
 	t0 = time
-	for slice in range(1, slices - 1)
+	for slice in range(1, slices)
 		// The rows this slice answers for, beside the alphas the last one left: the question names
 		// the slice, so the older answers are not what it asks for.
 		held = facts[:] + constants
@@ -137,15 +136,15 @@ searchChain = function
 			spo(triples.var("row"), "has-log-alpha", triples.var("log"))]
 		answered = triples.proveConditions(asked, held, [step], depth, {})
 		facts = []
-		byState = {}
+		last = null
 		for answer in answered
 			facts.push(spo(answer.binds["row"], "at-slice", slice))
 			facts.push(spo(answer.binds["row"], "is-state", answer.binds["to"]))
 			facts.push(spo(answer.binds["row"], "has-log-alpha", answer.binds["log"]))
-			byState[answer.binds["to"]] = answer.binds["log"]
+			if answer.binds["to"] == 1 then last = answer.binds["log"]
 		end for
 	end for
-	return {"micros": (time - t0) * 1000000 / steps, "byState": byState}
+	return {"micros": (time - t0) * 1000000 / steps, "answers": answered.len, "last": last}
 end function
 
 plainChain = function
@@ -155,7 +154,7 @@ plainChain = function
 		logs.push(ln(start[to]))
 	end for
 	t0 = time
-	for slice in range(1, slices - 1)
+	for slice in range(1, slices)
 		next = []
 		for to in range(0, stateCount - 1)
 			terms = []
@@ -166,11 +165,7 @@ plainChain = function
 		end for
 		logs = next
 	end for
-	byState = {}
-	for to in range(0, stateCount - 1)
-		byState[to] = logs[to]
-	end for
-	return {"micros": (time - t0) * 1000000 / steps, "byState": byState}
+	return {"micros": (time - t0) * 1000000 / steps, "answers": logs.len, "last": logs[1]}
 end function
 
 padRight = function(text, width)
@@ -189,9 +184,9 @@ measure = function(run, label)
 	end for
 	samples.sort
 	median = samples[floor(samples.len / 2)]
-	print padRight(label, 34) + padRight(str(warm.byState.len), 9) +
+	print padRight(label, 34) + padRight(str(warm.answers), 9) +
 		padRight(str(round(samples[0])), 9) + padRight(str(round(median)), 9) + str(round(samples[-1]))
-	return {"micros": median, "byState": warm.byState}
+	return {"micros": median, "last": warm.last}
 end function
 
 print "slices " + slices + ", " + stateCount + " states, " + benchRuns + " runs after a warm-up; " +
@@ -204,8 +199,8 @@ searched = measure(@searchChain, "the chain through the search")
 arithmetic = measure(@plainChain, "the same arithmetic alone")
 
 print ""
-difference = abs(searched.byState[1] - arithmetic.byState[1])
-print "the last slice, state 1: " + round(searched.byState[1], 9) + " through the search, " +
-	round(arithmetic.byState[1], 9) + " alone, " + difference + " apart"
+difference = abs(searched.last - arithmetic.last)
+print "the last slice, state 1: " + round(searched.last, 9) + " through the search, " +
+	round(arithmetic.last, 9) + " alone, " + difference + " apart"
 print "whole run: " + round(searched.micros * steps / 1000) + " ms through the search, " +
 	round(arithmetic.micros * steps / 1000) + " ms alone"
