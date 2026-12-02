@@ -320,8 +320,9 @@ reads `name(a, b)`.
   memory keeps its facts twice - in the order they arrived, and under the value of their subject
   and of their object (`alphaRemember`, `listUnder`). A token that reaches a join having already
   bound one of the condition's fields reads only that value's list (`joinCandidates`,
-  `settledValue`, `factsUnder`), the shorter of the two lists when it has bound both, and the
-  memory as before when it has bound neither. A retraction rebuilds the two lists from what is left
+  `settledValue`, `factsUnder`) - the subject's when it settled both, since either is the whole of
+  what can join - and the memory as before when it has bound neither. A retraction rebuilds the
+  two lists from what is left
   (`reindexAlpha`), since a list that still named a fact taken back would answer with it.
 * What it is worth, medians of five runs in one stand: the network row comes to **36,127
   microseconds a slice at 40 slices against the search's 38,799**, from 57,208 against 29,611
@@ -390,6 +391,12 @@ reads `name(a, b)`.
   and a fact about what is closed then concludes nothing while a fact about an open slice still
   does; and a fold beside a closed slice keeps its own token and its group's conclusion, with a
   retraction after that still withdrawing what the moved value concluded.
+* The bench lost what the indexes made pointless: a second argument for how many slices the network
+  row steps, the fifth row that compared the search at that shorter size, and the ratio they
+  printed. The row was stepped short because it used to be minutes; it now costs a quarter of the
+  search over the same 200 slices, so every row steps the chain the argument names. `joinCandidates`
+  gave up choosing the shorter of a token's two settled lists - the subject's, else the object's is
+  what `tokenList` files a token by, and the two now read as mirrors.
 
 # A confidence a question can name
 

@@ -222,8 +222,19 @@ run = function(t, ruleModule, reteModule, factsLoader, rulesLoader, h)
 	h.check("and concludes the aunt the pair gives",
 		holds(texts(strangerNet.derivedOf("has-aunt")), "has-aunt(walter, wes)"))
 
-	// A caller can close part of a chain: the tokens waiting on a number below the one it names go,
-	// since it has said nothing more will arrive about what lies before it.
+	// And a token taken back is not walked again: lisa's parent fact leaves, so a sibling fact for
+	// lisa meets nothing, whichever list it would have been looked up in.
+	strangerNet.retract(spo("doris", "is-parent-of", "lisa"))
+	joinsBefore = strangerNet.stats.joins
+	strangerNet.add(spo("lisa", "is-sibling-of", "wes"))
+	h.check("a token taken back is not walked again", strangerNet.stats.joins - joinsBefore == 0)
+	h.check("so no aunt is concluded for the parent that left",
+		strangerNet.derivedOf("has-aunt").len == 1)
+
+	// ── A caller closing a slice ────────────────────────────────────────
+
+	// The tokens waiting on a number below the one it names go, since it has said nothing more
+	// will arrive about what lies before it.
 	sliceRule = rule(spo(v("r"), "has-value", v("v")),
 		[spo(v("r"), "at-slice", v("t")), spo(v("r"), "has-input", v("v"))])
 	sliceNet = reteModule.Rete.make(t, [sliceRule])
@@ -238,15 +249,6 @@ run = function(t, ruleModule, reteModule, factsLoader, rulesLoader, h)
 		sliceNet.add(spo("a", "has-input", 11)) == 1 and sliceNet.derived.len == 1)
 	h.check("while a fact about an open slice still does",
 		sliceNet.add(spo("b", "has-input", 20)) == 2 and sliceNet.derived.len == 2)
-
-	// And a token taken back is not walked again: lisa's parent fact leaves, so a sibling fact for
-	// lisa meets nothing, whichever list it would have been looked up in.
-	strangerNet.retract(spo("doris", "is-parent-of", "lisa"))
-	joinsBefore = strangerNet.stats.joins
-	strangerNet.add(spo("lisa", "is-sibling-of", "wes"))
-	h.check("a token taken back is not walked again", strangerNet.stats.joins - joinsBefore == 0)
-	h.check("so no aunt is concluded for the parent that left",
-		strangerNet.derivedOf("has-aunt").len == 1)
 
 	// The constraint is a node of its own: a person is never their own sibling, and the
 	// candidate the join makes is dropped by the test rather than by a search.
@@ -343,27 +345,6 @@ run = function(t, ruleModule, reteModule, factsLoader, rulesLoader, h)
 	h.check("and a fold whose body asks for an absence",
 		build([absentFold], []).skipped[0].reason.indexOf("not(...)") != null)
 
-	// Closing part of a chain leaves a fold alone. Its own token is what keeps its groups' claims,
-	// so a slice behind it going takes the fold's body tokens and neither the conclusion nor the
-	// withdrawal that a moved value needs.
-	sliceWeights = rule(spo(v("s"), "weights", v("t")),
-		[spo(v("s"), "at-slice", v("slice")),
-			t.Equal.make(v("t"), t.Sum.make(v("w"), [spo(v("s"), "has-weight", v("w"))]))])
-	closedWeights = build([sliceWeights], [spo("a", "at-slice", 1),
-		spo("a", "has-weight", 0.5), spo("a", "has-weight", 0.25)])
-	h.check("a fold concludes beside the slice it read",
-		derivedTexts(closedWeights) == ["weights(a, 0.75)"])
-	gone = closedWeights.forgetBefore(["slice"], 2)
-	folds = 0
-	for node in closedWeights.betas
-		if node.kind == "group" then folds = node.left.len
-	end for
-	h.check("closing the slice behind a fold takes only the body's tokens, and leaves the fold",
-		gone > 0 and folds == 1 and derivedTexts(closedWeights) == ["weights(a, 0.75)"])
-	closedWeights.retract(spo("a", "has-weight", 0.25))
-	h.check("and a retraction after that still withdraws what the moved value concluded",
-		derivedTexts(closedWeights) == ["weights(a, 0.5)"])
-
 	// ── A fold's body as a subnetwork ───────────────────────────────────────
 	// A fold is a node of its own now: its body is a chain of its own, every reading that chain
 	// ends with goes into the group it belongs to, and the node fires one conclusion per group. A
@@ -404,6 +385,27 @@ run = function(t, ruleModule, reteModule, factsLoader, rulesLoader, h)
 	counts.retract(spo("walter", "is-parent-of", "bo"))
 	h.check("and a value that moves back concludes the old one again", derivedTexts(counts) ==
 		["has-child-count(bill, 1)", "has-child-count(walter, 2)"])
+
+	// Closing part of a chain leaves a fold alone. Its own token is what keeps its groups' claims,
+	// so a slice behind it going takes the fold's body tokens and neither the conclusion nor the
+	// withdrawal that a moved value needs.
+	sliceWeights = rule(spo(v("s"), "weights", v("t")),
+		[spo(v("s"), "at-slice", v("slice")),
+			t.Equal.make(v("t"), t.Sum.make(v("w"), [spo(v("s"), "has-weight", v("w"))]))])
+	closedWeights = build([sliceWeights], [spo("a", "at-slice", 1),
+		spo("a", "has-weight", 0.5), spo("a", "has-weight", 0.25)])
+	h.check("a fold concludes beside the slice it read",
+		derivedTexts(closedWeights) == ["weights(a, 0.75)"])
+	gone = closedWeights.forgetBefore(["slice"], 2)
+	folds = 0
+	for node in closedWeights.betas
+		if node.kind == "group" then folds = node.left.len
+	end for
+	h.check("closing the slice behind a fold takes only the body's tokens, and leaves the fold",
+		gone > 0 and folds == 1 and derivedTexts(closedWeights) == ["weights(a, 0.75)"])
+	closedWeights.retract(spo("a", "has-weight", 0.25))
+	h.check("and a retraction after that still withdraws what the moved value concluded",
+		derivedTexts(closedWeights) == ["weights(a, 0.5)"])
 
 	// A max picks one reading rather than adding them up, so the value comes with the bindings of
 	// the reading it came from.

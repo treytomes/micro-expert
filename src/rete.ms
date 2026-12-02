@@ -538,16 +538,12 @@ arriveAt = function(net, node, token)
 end function
 
 joinCandidates = function(net, node, token)
-	"The facts a token arriving at a join tries: those under a value it has already settled for the condition's subject or object - the shorter of the two lists when it settled both - and the whole memory when it settled neither."
+	"The facts a token arriving at a join tries: those under the value it settled for the condition's subject, else for its object, and the whole memory when it settled neither - the field tokenList files a token by."
 	subject = settledValue(net, token, node.pattern.subject)
+	if subject != null then return factsUnder(node.alpha.bySubject, subject)
 	object = settledValue(net, token, node.pattern.object)
-	if subject == null and object == null then return node.alpha.memory
-	if object == null then return factsUnder(node.alpha.bySubject, subject)
-	if subject == null then return factsUnder(node.alpha.byObject, object)
-	under = factsUnder(node.alpha.bySubject, subject)
-	other = factsUnder(node.alpha.byObject, object)
-	if other.len < under.len then return other
-	return under
+	if object != null then return factsUnder(node.alpha.byObject, object)
+	return node.alpha.memory
 end function
 
 settledValue = function(net, token, term)

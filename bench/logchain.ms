@@ -8,29 +8,17 @@
 //
 //   "3rd-party/miniscript-linux/miniscript" bench/logchain.ms 400
 //
-// A second argument is how many slices the network row steps, 40 unless it says otherwise:
-//
-//   "3rd-party/miniscript-linux/miniscript" bench/logchain.ms 200 40
-//
-// The network row's cost a slice no longer rises as the chain grows, though it still steps fewer
-// slices than the search by default. What it costs, what it was and what ended the climb are
-// DONE.md's to state, in the entries for the group node, the two indexes and the closing; a figure
-// here would be one stand's and go stale. It steps a shorter chain by default and the run stays
-// quick; the
-// search is then stepped that same number of slices as well, so the ratio printed below the table
-// is one size against one size. A run that wants the before and after read off one table gives
-// both arguments the same number: `bench/logchain.ms 40` steps both at 40, and
-// `bench/logchain.ms 100 100` does it at 100.
-// A first argument shorter than the network row's default - `bench/logchain.ms 20` - steps that
-// many slices for every row, since a short run is asking about a short chain.
+// Every row steps that many slices, so a run is one size against one size. The network row's cost
+// a slice no longer rises with the chain: DONE.md's entries for the group node, the two indexes
+// and the closing say what it costs, what it was and what ended the climb, where a figure here
+// would be one stand's and go stale.
 //
 // A slice is what doc-dbn's forward filter does per token: the slice's own rows, the alphas the
 // slice before it answered, and a log-sum-exp over the predecessors between them. One query
 // answers a whole slice - the rows are joined to their alphas by the rule, three answers for a
 // three-state chain - so the figure printed is what one step of a filter costs here.
 //
-// Four rows are measured - five when the network steps a shorter chain, the fifth being the
-// search on that same chain - and the second is the floor the first pays on top of. The arithmetic
+// Four rows are measured, and the second is the floor the first pays on top of. The arithmetic
 // row steps the same chain with nothing but add and the log-sum-exp, its logs precomputed as a
 // file of CPT cells holds them; what the search, the fold and the proof records add is the
 // difference. The third is the search with its CPT's cells named by destination instead of joined
@@ -48,11 +36,9 @@
 // divided by its steps.
 //
 // The comparison this exists for is doc-dbn's: its forward filter and its Viterbi step take a few
-// hundred microseconds a slice in C# over a K-state chain, where the search here costs 33 to 37 ms
-// one at both 200 and 400 slices. An earlier stand of this bench, before it carried the third row,
-// gave 41 to 57 ms for the same slice, and the work a slice carries has not changed, so that spread
-// is this machine's clock - it swings by tens of percent between stands. TODO.md item 10 carries
-// both figures and says which is which.
+// hundred microseconds a slice in C# over a K-state chain, where the search here takes tens of
+// milliseconds one, and the network row a fraction of that. TODO.md item 10 carries the figures
+// and says which is which.
 
 env["MS_IMPORT_PATH"] = "src"
 
@@ -101,31 +87,17 @@ end for
 logEvidence = ln(evidence)
 
 slices = 200
-netSlices = 40
 if shellArgs.len > 1 then slices = floor(val(shellArgs[1]))
-if shellArgs.len > 2 then netSlices = floor(val(shellArgs[2]))
 if slices < 2 then
 	print "error: the argument is how many slices to step, as in bench/logchain.ms 400"
 	exit 1
 end if
-if netSlices < 2 then
-	print "error: the second argument is how many slices the network row steps, as in " +
-		"bench/logchain.ms 400 40"
-	exit 1
-end if
-// A run shorter than the network row's default steps that many slices for every row: the short
-// argument is the one that says how long a chain to measure.
-if shellArgs.len <= 2 and netSlices > slices then netSlices = slices
 
 benchRuns = 5
 // A slice's body reaches the fold, and the fold reaches the slice before it: one level each, and
 // the previous slice's alphas are facts rather than another rule firing.
 depth = 4
 steps = slices - 1
-// The same accounting for a row stepped a different number of slices.
-stepsFor = function(count)
-	return count - 1
-end function
 
 step = triples.parseRule("has-log-alpha(?row, ?log) => and(at-slice(?row, ?t), " +
 	"equal(?previous-slice, subtract(?t, 1)), is-state(?row, ?to), " +
@@ -185,7 +157,7 @@ for to in range(0, stateCount - 1)
 end for
 namedConstants = namedConstants + likelihoods
 
-chainThrough = function(step, constants, count)
+chainThrough = function(step, constants)
 	"Steps the chain one query a slice with this step and these constants."
 	facts = []
 	for to in range(0, stateCount - 1)
@@ -194,7 +166,7 @@ chainThrough = function(step, constants, count)
 		facts.push(spo("row-0-state-" + to, "has-log-alpha", ln(start[to])))
 	end for
 	t0 = time
-	for slice in range(1, count)
+	for slice in range(1, slices)
 		// The rows this slice answers for, beside the alphas the last one left: the question names
 		// the slice, so the older answers are not what it asks for.
 		held = facts[:] + constants
@@ -215,17 +187,12 @@ chainThrough = function(step, constants, count)
 			if answer.binds["to"] == 1 then last = answer.binds["log"]
 		end for
 	end for
-	return {"micros": (time - t0) * 1000000 / stepsFor(count), "answers": answered.len,
+	return {"micros": (time - t0) * 1000000 / steps, "answers": answered.len,
 		"last": last}
 end function
 
 searchChain = function
-	return chainThrough(step, constants, slices)
-end function
-
-searchAtNet = function
-	"The search stepped as many slices as the network row, which is what its figure is compared with."
-	return chainThrough(step, constants, netSlices)
+	return chainThrough(step, constants)
 end function
 
 // The same chain through the network: the alphas of a slice are what the rule derived from the
@@ -254,15 +221,15 @@ networkChain = function
 	network = rete.Rete.make(triples, [step])
 	network.add(constants + firstRows)
 	t0 = time
-	for slice in range(1, netSlices)
+	for slice in range(1, slices)
 		network.add(sliceRows(slice))
 		// The chain knows the slice before this one is done: nothing more will be said about a row
 		// in it or a predecessor out of it, so the tokens waiting on one are let go.
 		network.forgetBefore(["t", "previous-slice"], slice)
 	end for
-	micros = (time - t0) * 1000000 / stepsFor(netSlices)
+	micros = (time - t0) * 1000000 / steps
 	// The same answer the search row ends on: the loop above stops at the slice the search does.
-	lastRow = "row-" + netSlices + "-state-"
+	lastRow = "row-" + slices + "-state-"
 	answers = 0
 	last = null
 	for fact in network.derivedOf("has-log-alpha")
@@ -274,7 +241,7 @@ networkChain = function
 end function
 
 namedChain = function
-	return chainThrough(namedStep, namedConstants, slices)
+	return chainThrough(namedStep, namedConstants)
 end function
 
 plainChain = function
@@ -319,13 +286,8 @@ measure = function(run, label)
 	return {"micros": median, "last": warm.last}
 end function
 
-if netSlices == slices then
-	print "slices " + slices + ", " + stateCount + " states, " + benchRuns +
-		" runs after a warm-up; microseconds a slice"
-else
-	print "slices " + slices + ", the network row " + netSlices + ", " + stateCount + " states, " +
-		benchRuns + " runs after a warm-up; microseconds a slice"
-end if
+print "slices " + slices + ", " + stateCount + " states, " + benchRuns +
+	" runs after a warm-up; microseconds a slice"
 print ""
 print padRight("what one slice costs", 34) + padRight("answers", 9) + padRight("fastest", 9) +
 	padRight("median", 9) + "slowest"
@@ -333,35 +295,18 @@ print padRight("what one slice costs", 34) + padRight("answers", 9) + padRight("
 searched = measure(@searchChain, "the chain through the search")
 named = measure(@namedChain, "the search with named cells")
 arithmetic = measure(@plainChain, "the same arithmetic alone")
-// The network's figure is one slice of a shorter chain, so it is compared with the search on that
-// same chain: a row of its own when the two sizes differ, and the row above when they do not.
-compared = searched
-if netSlices != slices then compared = measure(@searchAtNet, "the search, at its slices")
 networked = measure(@networkChain, "the chain through the network")
 
 print ""
-difference = abs(searched.last - arithmetic.last)
-// The network steps its own chain, so its answer is printed beside the search's on that same
-// chain: the four agree at one size, and at two sizes each pair agrees on its own.
-if netSlices == slices then
-	print "the last slice, state 1: " + round(searched.last, 9) + " through the search, " +
-		round(named.last, 9) + " with named cells, " + round(arithmetic.last, 9) + " alone, " +
-		round(networked.last, 9) + " through the network"
-else
-	print "the last slice, state 1: " + round(searched.last, 9) + " through the search, " +
-		round(named.last, 9) + " with named cells, " + round(arithmetic.last, 9) + " alone"
-	print "the network's slice " + netSlices + ", state 1: " + round(networked.last, 9) +
-		" through the network, " + round(compared.last, 9) + " through the search"
-end if
+// All four stand the same chain up from the same alphas, so they should agree on the last slice's
+// log alpha: a fast chain that answers the wrong number is not a measurement.
+print "the last slice, state 1: " + round(searched.last, 9) + " through the search, " +
+	round(named.last, 9) + " with named cells, " + round(arithmetic.last, 9) + " alone, " +
+	round(networked.last, 9) + " through the network"
 print "the two searches " + abs(searched.last - named.last) + " apart, the search and the " +
-	"arithmetic " + difference + " apart, the network and the search at its own slices " +
-	abs(networked.last - compared.last) + " apart"
-if netSlices != slices then
-	print "at " + netSlices + " slices the network costs " +
-		round(networked.micros / compared.micros, 2) + " times the search: " +
-		round(networked.micros) + " against " + round(compared.micros) + " microseconds a slice"
-end if
+	"arithmetic " + abs(searched.last - arithmetic.last) + " apart, the network and the search " +
+	abs(networked.last - searched.last) + " apart"
 print "whole run: " + round(searched.micros * steps / 1000) + " ms through the search, " +
 	round(named.micros * steps / 1000) + " ms with named cells, " +
 	round(arithmetic.micros * steps / 1000) + " ms alone, " +
-	round(networked.micros * stepsFor(netSlices) / 1000) + " ms through the network"
+	round(networked.micros * steps / 1000) + " ms through the network"
