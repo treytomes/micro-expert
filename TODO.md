@@ -16,8 +16,10 @@
 The sibling at `~/projects/lisp-expert` (Cog-Lisp on Pharo) does six things this program cannot,
 and one (a built-in `inherits?`) that a rule already covers here; [lisp-expert.md](lisp-expert.md)
 reviews it against both trees as they stand. Listed by value, with the questions each one would
-answer. **The examples are how a line would read once the work lands — most of them do not parse
-today** — and the shape of each is the sibling's, since its semantics are the ones worth copying.
+answer. **The examples are how a line would read, and each says what stops it: a head carrying `~`
+will not parse, `inherits?` fails the name rule, and the forward-chain line runs but leaves a
+`not(...)` rule out** — and the shape of each is the sibling's, since its semantics are the ones
+worth copying.
 
 Three of the six are finished - a conclusion's window, a condition's own moment, and `count` and
 `sum` - and their text is in [DONE.md](DONE.md). The four that are left follow.
