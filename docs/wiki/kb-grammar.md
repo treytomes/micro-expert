@@ -326,6 +326,14 @@ A fact with no `~` is `~ 100%`: we are fully confident of it, which is what sayi
 has always meant. The annotations do not depend on each other, so a fact may be sure of
 when it holds, unsure, sure of an instant, or neither.
 
+`~` is a credence in that line and nothing else. Readings are not shares of a whole: nothing
+requires a group of them to add to 100, and nothing here reads one as a distribution, so
+`belongs-to-topic(sentence-7, 3) ~ 62%` says how sure that reading is and not where the other
+38% went. A group that has to add up says so in facts of its own — hold each reading's weight,
+and the group's mass beside it, then divide — since `sum` and `divide` are values a rule can put
+on either side of an `equal`. The arithmetic is then in the knowledge base where a reader can see
+it, rather than in an annotation that only looks like a share.
+
 ```prolog
 works-at(tim, school) @ [2019-04-01 09:00:00, 2019-04-01 17:00:00] ~ 80%
 works-at(tim, school) ~ 80% @ [2019-04-01 09:00:00, 2019-04-01 17:00:00]

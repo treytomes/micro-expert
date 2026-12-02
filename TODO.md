@@ -155,12 +155,10 @@ because for an aggregate the third field is a body.
 
 8. **Argmax, for decoding. Settled 2026-12-02, with `max`.** Done; in [DONE.md](DONE.md).
 
-9. **Certainty is not a distribution.** Now that a question can filter on `~` (below), what is left
-   is semantic: `~ n%` is a credence, taken as the weakest link across a body, and sibling facts are
-   under no obligation to add to 100. A posterior stored as
-   `belongs-to-topic(sentence-7, 3) ~ 62%` holds the number without saying what the other 38% belongs
-   to. Either a `has-mass`-style check ties a group of readings together, or the README says plainly
-   that a reading is a reading. No code either way.
+9. **Certainty is not a distribution. Settled 2026-12-02.** Done; in [DONE.md](DONE.md). A
+   reading is a reading: `~` says how sure one line is and never implies a share of a whole, and
+   a group that has to add up is written as facts and divided, which
+   [docs/wiki/kb-grammar.md](docs/wiki/kb-grammar.md) now says in as many words.
 
 10. **Measured 2026-12-02, by `bench/logchain.ms`.** doc-dbn's forward filter and Viterbi over a
     K-state chain take a few hundred microseconds a slice in C#. Here a slice is one query - the

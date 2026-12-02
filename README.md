@@ -385,15 +385,15 @@ depth bound and the proof tree that go with it.
 
 `bench/rete.ms` measures what that buys. Over the family's own knowledge base the closure takes
 about 50 ms, where a forward chain without the network - ask every rule's head over the facts,
-add what is new, go round again - takes about 400 ms. One more fact in a session that is
+add what is new, go round again - takes about a second. One more fact in a session that is
 already closed, which the network only has to meet, takes two or three milliseconds against the
-same 400 ms for closing it all again, and taking a fact back - which gives up the five facts
-that stood on it - takes about a millisecond against 400 ms for closing the smaller knowledge base
-to find out what is left. Taking back every fact that names bill, six of them with thirty-one
-conclusions standing on them, takes under two milliseconds against about 340 ms for closing what
-is left: a removal costs the network it walks, and a retraction the size of a person is a reading
-next to a rederivation. Even taking all 54 back at once, which empties the closure, takes about
-four milliseconds - less than the 50 ms it takes to build that closure. That holds as the network
+same second for closing it all again, and taking a fact back - which gives up the five facts
+that stood on it - takes three or four milliseconds against a second for closing the smaller
+knowledge base to find out what is left. Taking back every fact that names bill, six of them,
+takes about five milliseconds against about 850 ms for closing what is left: a removal costs the
+network it walks, and a retraction the size of a person is a reading next to a rederivation.
+Even taking all 54 back at once, which empties the closure, takes under ten milliseconds - less
+than the 50 ms it takes to build that closure. That holds as the network
 grows: on five copies of the family - `bench/rete.ms 5`, 270 facts and 1,220 conclusions - the
 closure takes about a second and emptying it about 30 ms, and on ten copies - `bench/rete.ms 10`,
 540 facts and 3,690 conclusions - about 4.3 s to build against about 85 ms to empty, with bill's

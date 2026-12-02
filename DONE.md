@@ -550,3 +550,43 @@ The 1.8 s is the whole run `bench/logchain.ms 60` prints for its search row, tim
 the rest of that bench; the depth a level a slice and the 11 s are the probe's own timings. The
 alphas the stepped shape answers match the filter's own arithmetic to 1e-13 at 5, 20 and 60 slices;
 the whole-chain shape answers the same number at depth 4 for five slices, which is what prices it.
+
+# A reading is a reading (2026-12-02)
+
+Parity's ninth question, and the answer is that `~` needed no new code. A fact's certainty is a
+credence in that line, taken as the weakest link across a body, and sibling readings are under no
+obligation to add to 100, so `belongs-to-topic(sentence-7, 3) ~ 62%` says how sure that one
+reading is and nothing about where the other 38% went.
+
+The temptation was a `has-mass`-style check tying a group of readings together. It is refused
+because an annotation is the wrong place for a whole: a group that has to add up is a group of
+facts, and the engine can now total one (`sum`) and divide, so a knowledge base that wants a
+distribution says so in rules a reader can check rather than in a constraint on how a line is
+annotated - which is also what keeps the derivation explainable, the thing this parity work is
+for.
+
+`docs/wiki/kb-grammar.md`, under "How confident a fact is", now says it plainly. No check:
+nothing in the engine changed.
+
+# The family's forward closure, timed (2026-12-02)
+
+`bench/rete.ms` closes the shipped family, which is not a chain: 54 facts, sixteen rules, and
+bodies that join on shared values rather than reading a slice back. The chain work's indexes were
+measured over `bench/logchain.ms` alone, so this is the other shape, timed by the bench that was
+already there. Two stands, medians of four timed runs after a warm-up:
+
+| Row | New facts | Cost |
+|---|---|---|
+| the network closes the family | 144 | 44 and 62 ms |
+| one fact arrives on a closed session | 5 | 2.8 and 3.0 ms |
+| the naive chain closes it again | 134 | 959 and 1,157 ms |
+| all 54 taken back | -136 | 6.3 and 9.9 ms |
+
+**What a fact arriving costs:** about three milliseconds, and a closed session gets five
+conclusions out of it. A chain without the network pays for the whole closure again to learn the
+same thing, which is about a second here - so the step is worth roughly three hundred of them.
+The network's own closure of the family is about 50 ms, which is what `README.md` quotes; the
+naive side of that paragraph read 400 ms when it was written and reads about a second today, and
+this stand cannot say whether that is the machine or the search. The search's own bench reads
+`is-uncle-of(bill, ?p)` at 51 ms, and there is no earlier figure from the same stand to set
+beside it, so it is named here rather than explained.

@@ -620,6 +620,13 @@ run = function(t, knowledge, h)
 	// import name like ../src/services/... resolving against the entry script.
 	// Beside this suite, where its own case modules stand, so the file is somewhere the lookup
 	// reaches from the module's folder whether the working directory is above it or not.
+	// The file is written at one path and found by another, which can differ only in how this
+	// build spells a separator - file.child joins with a backslash on Windows - so they compare
+	// as one.
+	slashed = function(path)
+		"One spelling of a path, so finding a file is not also a check on a build's separator."
+		return path.replace("\", "/")
+	end function
 	earlier = file.parent(shellArgs[0])
 	beside = file.child(earlier, "micro-expert-knowledge-path.grfon")
 	handle = file.open(beside, "w")
@@ -631,7 +638,7 @@ run = function(t, knowledge, h)
 	savedArgs = shellArgs
 	globals["shellArgs"] = []
 	h.check("an empty shellArgs still finds a file beside its module",
-		knowledge.resolvePath(file.name(beside), module + " line 1") == beside)
+		slashed(knowledge.resolvePath(file.name(beside), module + " line 1")) == slashed(beside))
 	globals["shellArgs"] = savedArgs
 	h.check("and a shellArgs the host provides still resolves an import name",
 		file.exists(knowledge.resolvePath("document.ms", "../src/services/loader.ms line 9")))
