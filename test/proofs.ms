@@ -559,6 +559,57 @@ run = function(t, rules, h)
 	none = t.proveGoals(t.SpoTriple.parse("slice-size(slice-9, ?n)"), sumFacts, [tallyRule], 3)
 	h.check("and a body with no proof is counted as none",
 		none.len == 1 and none[0].binds["n"] == 0)
+	// A document outlives a double: a probability per slice multiplies down to nothing in a few
+	// hundred, so a chain over one keeps its weights as logs and a slice's mass is a log-sum-exp.
+	// Three paths of the first slice are -800 each, which is below the smallest double once it is
+	// exponentiated, and the evidence of the second is -700.
+	h.check("a chain's product underflows long before a document ends",
+		0.3 ^ 700 == 0)
+	chain = [
+		t.SpoTriple.make("edge-0-to-1", "is-to-slice", 1),
+		t.SpoTriple.make("edge-0-to-1", "has-log-weight", -800),
+		t.SpoTriple.make("edge-1-to-1", "is-to-slice", 1),
+		t.SpoTriple.make("edge-1-to-1", "has-log-weight", -800),
+		t.SpoTriple.make("edge-2-to-1", "is-to-slice", 1),
+		t.SpoTriple.make("edge-2-to-1", "has-log-weight", -800),
+		t.SpoTriple.make("edge-0-to-2", "is-to-slice", 2),
+		t.SpoTriple.make("edge-0-to-2", "has-log-weight", -700)]
+	logBody = "and(is-to-slice(?edge, ?s), has-log-weight(?edge, ?each))"
+	logMass = t.parseRule("slice-log-mass(?s, ?log) => equal(?log, log-sum-exp(?each, " +
+		logBody + "))")
+	mass = t.proveGoals(t.SpoTriple.parse("slice-log-mass(1, ?log)"), chain, [logMass], 3)
+	h.check("a log-sum-exp adds terms whose own probabilities are all zero",
+		mass.len == 1 and round(mass[0].binds["log"], 4) == -798.9014)
+	summedLogs = t.parseRule("logged-mass(?s, ?log) => equal(?log, sum(?each, " + logBody + "))")
+	summedLog = t.proveGoals(t.SpoTriple.parse("logged-mass(1, ?log)"), chain, [summedLogs], 3)
+	h.check("and the sum of the logs is a different number, which is why it is not one",
+		summedLog.len == 1 and round(summedLog[0].binds["log"], 4) == -2400)
+	h.check("while a log-sum-exp over nothing has no mass to take a log of",
+		t.proveGoals(t.SpoTriple.parse("slice-log-mass(9, ?log)"), chain, [logMass], 3).len == 0)
+	spread = t.proveGoals(t.SpoTriple.parse("slice-log-mass(?s, ?log)"), chain, [logMass], 3)
+	spreadMass = {}
+	for answer in spread
+		spreadMass[answer.binds["s"]] = round(answer.binds["log"], 4)
+	end for
+	h.check("and a log-sum-exp groups by the slice like a sum, one mass each",
+		spread.len == 2 and spreadMass[1] == -798.9014 and spreadMass[2] == -700)
+	h.check("and one whose value is not a number ends the branch rather than adding a word",
+		t.proveGoals(t.SpoTriple.parse("slice-log-mass(1, ?log)"), [
+			t.SpoTriple.make("edge-0-to-1", "is-to-slice", 1),
+			t.SpoTriple.make("edge-0-to-1", "has-log-weight", "wet")], [logMass], 3).len == 0)
+	// A question names the hour, and the fold's body is read at it: the class has to survive that
+	// too, since a fold rebuilt field by field from its body would be a sum again and answer
+	// -1600 rather than the mass of the two paths.
+	hour = "[2026-11-22 17:00, 2026-11-22 18:00]"
+	named = [
+		t.SpoTriple.make("edge-0-to-1", "is-to-slice", 1, hour),
+		t.SpoTriple.make("edge-0-to-1", "has-log-weight", -800, hour),
+		t.SpoTriple.make("edge-1-to-1", "is-to-slice", 1, hour),
+		t.SpoTriple.make("edge-1-to-1", "has-log-weight", -800, hour)]
+	atHour = t.proveGoals(t.SpoTriple.parse("slice-log-mass(1, ?log) @ 2026-11-22 17:30"),
+		named, [logMass], 3)
+	h.check("and a question that names an hour keeps the fold in log space",
+		atHour.len == 1 and round(atHour[0].binds["log"], 4) == -799.3069)
 	// One word among the numbers is not a total: the branch ends rather than adding the rest.
 	mixedRule = t.parseRule("mixed-total(?s, ?t) => equal(?t, sum(?w, has-reading(?s, ?w)))")
 	h.check("a sum with one value that is not a number has no total",

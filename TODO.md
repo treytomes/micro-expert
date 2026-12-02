@@ -191,7 +191,7 @@ What does not:
 | `Σ` over parents and states | a body's join answers one fact **per match** and cannot add them |
 | `max` (Viterbi) | `max` folds the best value and names the proof it won with |
 | normalization | `divide`, once a total exists — but nothing can count one |
-| log-space | plain floats, which underflow before a document ends |
+| log-space | `log-sum-exp` adds log weights scaled to the largest, so a document's mass adds up |
 | Baum–Welch | no loop, and the search is monotone |
 
 The forward step came back as `slice-1-weight(1, 0.036)` and `slice-1-weight(1, 0.006)` where the
@@ -232,11 +232,16 @@ because for an aggregate the third field is a body.
    after it.
    Effort: small-medium; `bodyRequirements` in `src/triples.ms`.
 
-5. **Log-space.** `add`/`multiply` on probabilities underflow long before a document's worth of
-   slices; doc-dbn keeps every forward/backward/Viterbi/EM step in log-space with `LogSumExp` for
-   exactly this. Either `log`/`exp` join the call names, or the honest one — a `log-sum-exp`
-   aggregate, since summing logs and exponentiating is not the same total.
-   Effort: medium; `callNames`/`evaluate` in `src/triples.ms`, and the constraint work above.
+5. **Log-space. Settled 2026-12-02, with `log-sum-exp`.** `add`/`multiply` on probabilities
+   underflow long before a document's worth of slices; doc-dbn keeps every forward, backward,
+   Viterbi and EM step in log-space with `LogSumExp` for exactly this. Either `log`/`exp` join the
+   call names, or the honest one — a `log-sum-exp` aggregate, since summing logs and
+   exponentiating is not the same total.
+   What landed is the honest one: `equal(?log, log-sum-exp(?each, <body>))` adds the logs, scaling
+   each to the largest, so a mass far below the smallest double still adds up. No `log` or `exp`
+   call: a chain's facts hold the logs, which is where doc-dbn's engine keeps them too, and
+   normalising in log space is a `subtract`. What is left is the edge — a file of plain
+   probabilities cannot take a log of one itself, which is the loader's job either way.
 
 6. **Slice indices.** A rule cannot mint a row id, so the unrolled chain needs one row per
    (slice, state) from the loader — or a single recursive rule, since `equal` evaluates calls and
@@ -312,7 +317,7 @@ monotone and has no loop, so learning stays a host-language job around `/load-fa
 doc-dbn, which trains once and saves a binary. Parity here means *running* a given DBN, not fitting
 one.
 
-## What landed: sum, max and count, as values
+## What landed: sum, max, count and log-sum-exp, as values
 
 Done 2026-12-02. `equal(?total, sum(?each, <body>))`, `equal(?best, max(?each, <body>))` and
 `equal(?n, count(<body>))` — values beside `add(a, b)`, never constraints, so every call still
@@ -348,11 +353,14 @@ reads `name(a, b)`.
   worked out per proof, a body of non-numbers, one non-number among them, a fold's body holding
   `or(...)` and a fold standing as one alternative of it; a max with the term that won it, a tie
   naming both, a value worked out per proof, no proof and a non-number; the report naming a max's
-  body facts and carrying on past a sum of nothing), `test/knowledge.ms` (the file lines, every
-  `and(...)` round trip, the refusals, a max alone in a body), `test/rete.ms` (all three skips),
+  body facts and carrying on past a sum of nothing; a log-sum-exp adding terms whose probabilities
+  have already underflowed, the sum of logs beside it, no proof at all, the group by slice and the
+  hour keeping it in log space), `test/knowledge.ms` (the file lines, every `and(...)` round trip,
+  the refusals, a max alone in a body, a log-sum-exp read back and refused inside a call),
+  `test/rete.ms` (all three skips),
   `test/session.ms` (a rules file end to end for sum, count and max, one folding both sides of an
   `equal` at the hour a question names, the closure skip, the refused
-  typed lines, the fold report at the prompt, and a grouped sum asked with its subject free). 1850
+  typed lines, the fold report at the prompt, and a grouped sum asked with its subject free). 1860
   passing.
 * The group node, for a sum and a count. The names the answer already holds ride down to the body
   (`namesOf`, a `shared` argument on `proveConditions`), and a fold groups its proofs by those the
@@ -365,6 +373,13 @@ reads `name(a, b)`.
   argmax item 8 settled, and `test/proofs.ms` still holds it to that. A grouped sum and a
   grouped count are both held to one answer per subject there, so the count cannot drift out of
   the group the sum keeps.
+* Log space is the fourth fold. `equal(?log, log-sum-exp(?each, <body>))` adds values that are
+  already logs, one term at a time and each scaled to the larger (`logSumAdd`), so a slice's mass
+  is exact where the probabilities would have underflowed to nothing. A group starts with no term
+  rather than zero, and over nothing the branch ends, since zero has no log to report. A sum of the
+  same logs is a different number, which is why the fold is not one. The class survives a fresh copy
+  of a rule and an hour (`renameTerm`, `pinnedFold`), where a fold rebuilt field by field would
+  have quietly become a sum again — the hole the annotation fix closed once already.
 
 ## The forward step, if sum and max existed
 
@@ -603,7 +618,7 @@ search).
   clean lines.
 
 Done in `src/triples.ms`, `src/session.ms` and `src/knowledge.ms`, with checks in `test/display.ms`,
-`test/proofs.ms` and `test/session.ms` — 1850 passing, and one failure about `shellArgs` and path
+`test/proofs.ms` and `test/session.ms` — 1860 passing, and one failure about `shellArgs` and path
 resolution that fails at `HEAD` too, so it is this machine rather than this work.
 
 # Annotations as one algebra (semirings)

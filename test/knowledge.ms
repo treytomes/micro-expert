@@ -152,6 +152,15 @@ run = function(t, knowledge, h)
 	if commaCount != null then
 		h.check("and says to write and(...)", commaCount.message.indexOf("and(") != null)
 	end if
+	logged = parseOneRule("slice-log-mass(?s, ?log) => " +
+		"equal(?log, log-sum-exp(?log-w, has-log-weight(?s, ?log-w)))")
+	h.check("a log-sum-exp parses and reads back", not (logged isa error) and
+		bodyText(logged[0]) == "equal(?log, log-sum-exp(?log-w, has-log-weight(?s, ?log-w)))")
+	h.check("and is a value over a body, like a sum",
+		not (logged isa error) and logged[0].body[0].right isa t.LogSum and
+			logged[0].body[0].right.body.len == 1)
+	nestedLog = failure("a(?x, ?y) => equal(?y, multiply(2, log-sum-exp(?w, b(?x, ?w))))")
+	h.check("and one inside a call is refused as a sum's is", nestedLog != null)
 	best = parseOneRule("slice-heaviest(?s, ?best) => equal(?best, max(?w, has-weight(?s, ?w)))")
 	h.check("a max parses and reads back", not (best isa error) and
 		bodyText(best[0]) == "equal(?best, max(?w, has-weight(?s, ?w)))")

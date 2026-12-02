@@ -1361,7 +1361,8 @@ end function
 sumName = "sum"
 maxName = "max"
 countName = "count"
-foldNames = [sumName, maxName, countName]
+logSumName = "log-sum-exp"
+foldNames = [sumName, maxName, countName, logSumName]
 
 Sum = {}
 
@@ -1412,6 +1413,26 @@ Max.text = function
 	return maxName + "(" + termText(self.each) + ", " + foldBodyText(self.body) + ")"
 end function
 
+// A log-sum-exp is a sum kept in log space, which is what a document's length needs: a probability
+// per slice multiplies down to nothing in a few hundred, and doc-dbn's own steps keep logs for
+// exactly that. Each proof's value is already a log, so the group adds the terms scaled to the
+// largest rather than exponentiating them all first, and the total is a log.
+
+LogSum = {}
+
+LogSum.make = function(each, body)
+	"Builds a log-space fold: the log to add, and the body it is added over."
+	l = new LogSum
+	l.each = each
+	l.body = body
+	return l
+end function
+
+LogSum.text = function
+	"Says the fold the way it was read: log-sum-exp(?log, has-alpha(?s, ?log)), or and(...) around several."
+	return logSumName + "(" + termText(self.each) + ", " + foldBodyText(self.body) + ")"
+end function
+
 foldBodyText = function(conditions)
 	"A fold's body as it is written: one condition as itself, and several inside and(...), so the line reads back."
 	said = []
@@ -1425,8 +1446,8 @@ end function
 // The two are one idea, with and without a value, so everything that ranges over a body asks the
 // same question of them rather than listing the classes again.
 isFold = function(term)
-	"Says whether a term is a body folded into a value: a sum, a max or a count."
-	return term isa Sum or term isa Max or term isa Count
+	"Says whether a term is a body folded into a value: a sum, a max, a count or a log-sum-exp."
+	return term isa Sum or term isa Max or term isa Count or term isa LogSum
 end function
 
 yearsSinceBinds = function(constraint, binds)
@@ -1744,8 +1765,26 @@ namesOf = function(term, names=null)
 	return names
 end function
 
+// Log space is arithmetic on logs rather than on the values they stand for, which is what a
+// document's length needs: a probability per slice multiplies down to nothing in a few hundred.
+// MiniScript reads a log to any base but has no exponential of its own, so the way out is e raised
+// to the power, and the base is the one number both directions share.
+eulerNumber = 2.718281828459045
+
+logSumAdd = function(total, value)
+	"One log term added to a log-space total, the larger carrying the sum so nothing underflows: the term itself when it is the first."
+	if total == null then return value
+	big = total
+	small = value
+	if value > total then
+		big = value
+		small = total
+	end if
+	return big + log(1 + eulerNumber ^ (small - big), eulerNumber)
+end function
+
 foldTotal = function(fold, binds, facts, rules, depth, open, index=null, shared=null)
-	"A fold's value and the ways it got there, each the bindings it leaves, the readings it stood on and the value it holds: a sum or a count over no proof is 0, a max over none has no value at all, and a value that is not a number ends the branch rather than passing for a zero. A max picks one winner over every proof and keeps the proofs that tie with it; a sum or a count is one value per group."
+	"A fold's value and the ways it got there, each the bindings it leaves, the readings it stood on and the value it holds: a sum or a count over no proof is 0, a max or a log-sum-exp over none has no value at all, and a value that is not a number ends the branch rather than passing for a zero. A max picks one winner over every proof and keeps the proofs that tie with it; a sum, a count or a log-sum-exp is one value per group."
 	rows = []
 	for proved in proveConditions(fold.body, facts, rules, depth, binds, open, index, shared)
 		// What one proof contributes: ?each worked out under it, and one for a count. A value that
@@ -1771,7 +1810,12 @@ foldTotal = function(fold, binds, facts, rules, depth, open, index=null, shared=
 		if best == null then return null
 		return {"ways": ways}
 	end if
-	if rows.len == 0 then return {"ways": [{"binds": binds, "proofs": [], "value": 0}]}
+	if rows.len == 0 then
+		// A log-sum-exp over nothing is a mass of zero, and zero has no log: the branch ends rather
+		// than carrying an infinity no number could meet.
+		if fold isa LogSum then return null
+		return {"ways": [{"binds": binds, "proofs": [], "value": 0}]}
+	end if
 	// A group is a name the answer already holds and every reading settles; ?each is the value
 	// being added rather than something to divide by, so the names it reads are not keys.
 	keys = []
@@ -1802,10 +1846,17 @@ foldTotal = function(fold, binds, facts, rules, depth, open, index=null, shared=
 			for name in keys
 				held = unify(Var.make(name), row.binds[name], held)
 			end for
-			groups[key] = {"binds": held, "proofs": [], "value": 0}
+			// A log-space group starts with no term at all, where a sum starts at zero.
+			start = 0
+			if fold isa LogSum then start = null
+			groups[key] = {"binds": held, "proofs": [], "value": start}
 			order.push(key)
 		end if
-		groups[key].value = groups[key].value + row.value
+		if fold isa LogSum then
+			groups[key].value = logSumAdd(groups[key].value, row.value)
+		else
+			groups[key].value = groups[key].value + row.value
+		end if
 		groups[key].proofs = groups[key].proofs + row.proofs
 	end for
 	ways = []
@@ -1915,6 +1966,7 @@ renameTerm = function(term, suffix)
 		each = renameTerm(term.each, suffix)
 		body = renameConditions(term.body, suffix)
 		if term isa Max then return Max.make(each, body)
+		if term isa LogSum then return LogSum.make(each, body)
 		return Sum.make(each, body)
 	end if
 	return term
@@ -2363,9 +2415,10 @@ foldAt = function(condition, moment)
 end function
 
 pinnedFold = function(fold, moment)
-	"The same fold, over its body read at the hour: a count, a total and a max are over the body the rule stands on."
+	"The same fold, over its body read at the hour: a count, a total, a max and a log-sum-exp are over the body the rule stands on."
 	if fold isa Count then return Count.make(bodyAt(fold.body, moment))
 	if fold isa Max then return Max.make(fold.each, bodyAt(fold.body, moment))
+	if fold isa LogSum then return LogSum.make(fold.each, bodyAt(fold.body, moment))
 	return Sum.make(fold.each, bodyAt(fold.body, moment))
 end function
 
@@ -3251,7 +3304,7 @@ end function
 // value. Alone it is refused rather than left to be read as a predicate of that name.
 
 readFold = function(text)
-	"Reads a fold - 'sum(?each, <body>)', 'max(?each, <body>)' or 'count(<body>)' - into the term it stands for, or says what is wrong with it."
+	"Reads a fold - 'sum(?each, <body>)', 'max(?each, <body>)', 'log-sum-exp(?each, <body>)' or 'count(<body>)' - into the term it stands for, or says what is wrong with it."
 	text = trimSpace(text)
 	if text[:countName.len + 1] == countName + "(" then
 		inside = trimSpace(text[countName.len + 1:])
@@ -3271,6 +3324,7 @@ readFold = function(text)
 	// both; a count is the body alone.
 	folding = sumName
 	if text[:maxName.len + 1] == maxName + "(" then folding = maxName
+	if text[:logSumName.len + 1] == logSumName + "(" then folding = logSumName
 	inside = text[folding.len + 1:]
 	wrong = "a " + folding + " is " + folding + "(?each, <body>), a value and the body it is " +
 		"folded over: " + text
@@ -3290,6 +3344,7 @@ readFold = function(text)
 	conditions = parseBodyPart(body, text)
 	if conditions isa error then return conditions
 	if folding == maxName then return Max.make(value, conditions)
+	if folding == logSumName then return LogSum.make(value, conditions)
 	return Sum.make(value, conditions)
 end function
 

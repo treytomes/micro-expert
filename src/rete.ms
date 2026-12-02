@@ -149,7 +149,7 @@ end function
 // recorded with its reason rather than dropped quietly, so a caller can say what it left out.
 
 absenceReason = "a body holding not(...) asks for an absence, and a chain that only adds has no way to take a conclusion back when a fact fills it"
-foldReason = "a body folding its proofs into a value (sum(...), max(...) or count(...)) is worked out over every proof at once, and a chain that joins one fact at a time has no node that folds them"
+foldReason = "a body folding its proofs into a value (sum(...), max(...), count(...) or log-sum-exp(...)) is worked out over every proof at once, and a chain that joins one fact at a time has no node that folds them"
 
 addRule = function(net, rule)
 	"Adds one rule's chains to the network, or records why it has none."
