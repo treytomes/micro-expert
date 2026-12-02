@@ -706,6 +706,17 @@ slice-size(?s, ?n) => equal(?n, count(has-weight(?s, ?w)))
 slice-heaviest(?s, ?best) => equal(?best, max(?w, has-weight(?s, ?w)))
 ```
 
+Both sides can fold, and then the two totals are compared with each other rather than with a value:
+
+```prolog
+as-many-cool(?p, yes) => equal(count(and(has-temperature-2m(?p, ?t), less-than(?t, 10))),
+	                           count(and(has-temperature-2m(?p, ?w))))
+```
+
+That holds at the hours where the two counts agree, and both bodies read at the hour a question
+names, as one fold's does. A way through needs the bindings the two sides left to agree, so a
+body folding every subject on one side and one on the other finds no way at all.
+
 The body is proved under the bindings the conditions before it made, so a fold over a subject
 made earlier is that subject's total, while a `?s` still free is every subject's. A body with no
 proof folds to nothing, so a total is 0 and a count is 0; a max has nothing to be the largest of,

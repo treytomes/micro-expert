@@ -320,10 +320,15 @@ reads `name(a, b)`.
 
 * `src/triples.ms`: `Sum` and `Max` (`each`, `body`) and `Count` (`body`), `isFold`, `readFold`
   (one reader for the shape a sum and a max share) and `equalSide` (the body read by
-  `parseBodyPart`, so a fold nests), `foldOf`/`foldTotal`, and one branch each in `proveConditions`
+  `parseBodyPart`, so a fold nests), `foldOf`/`foldWays`/`foldTotal`, and one branch each in `proveConditions`
   and `bodyRequirements`. What `foldOf` finds is a fold either way, so `proveConditions`, the rete's
   skip and the reader never list the classes again. One proof's contribution is a line in
   `foldTotal` rather than a helper of its own.
+* Both sides of an `equal` may fold, and then the totals are compared with each other:
+  `equal(count(and(has-temperature-2m(?p, ?t), less-than(?t, 10))), count(and(has-temperature-2m(?p, ?w))))`
+  holds where the two agree. `foldWays` returns the ways either shape holds (a total met by a
+  value, or two totals meeting), and `mergeBinds` keeps only the bindings both ways agree on. `foldAt` pins every fold the `equal` holds rather than the first
+  one it finds, so both bodies read at the hour a question names.
 * Argmax is the fold's, not a fourth field: `foldTotal` keeps the proofs that tie at the top and
   returns their bindings, so `proveConditions` goes on under each winner's bindings and the term
   that gave the best value is settled beside it. Read back afterwards it would not work where
@@ -346,7 +351,7 @@ reads `name(a, b)`.
   body facts and carrying on past a sum of nothing), `test/knowledge.ms` (the file lines, every
   `and(...)` round trip, the refusals, a max alone in a body), `test/rete.ms` (all three skips),
   `test/session.ms` (a rules file end to end for sum, count and max, the closure skip, the refused
-  typed lines, the fold report at the prompt). 1844 passing.
+  typed lines, the fold report at the prompt). 1846 passing.
 * Not done: the group node (item 7). A fold groups by what the body had already
   bound: a free subject folds every subject's, which is what `README.md` says.
 
@@ -587,7 +592,7 @@ search).
   clean lines.
 
 Done in `src/triples.ms`, `src/session.ms` and `src/knowledge.ms`, with checks in `test/display.ms`,
-`test/proofs.ms` and `test/session.ms` — 1844 passing, and one failure about `shellArgs` and path
+`test/proofs.ms` and `test/session.ms` — 1846 passing, and one failure about `shellArgs` and path
 resolution that fails at `HEAD` too, so it is this machine rather than this work.
 
 # Annotations as one algebra (semirings)

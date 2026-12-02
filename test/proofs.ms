@@ -811,4 +811,19 @@ run = function(t, rules, h)
 		tintedCount.len == 1 and tintedCount[0].binds["n"] == 2 and
 			tintedCount[0].at == "[2026-11-22 17:00:00, 2026-11-22 19:00:00]" and
 			tintedCount[0].confidence == 40)
+	// Both sides of an 'equal' can be folds, and the hour the question names is every fold's: the
+	// count of the hour's readings matches the count of its cold ones only at an hour that holds
+	// one of each, so a right-hand count still reading the whole day answers nothing.
+	pairedCount = t.parseRule("paired-count(?p, yes) => equal(" +
+		"count(and(has-temperature-2m(?p, ?t), less-than(?t, 10))), " +
+		"count(and(has-temperature-2m(?p, ?w))))")
+	pairedHour = t.proveGoals(t.SpoTriple.parse("paired-count(berlin, ?v) @ 2026-11-22 18:30"),
+		daysReadings, [rule(pairedCount.head, pairedCount.body)], 2)
+	h.check("a fold on either side of an 'equal' reads at the hour the question names",
+		pairedHour.len == 1 and pairedHour[0].binds["v"] == "yes" and
+			pairedHour[0].at == "[2026-11-22 18:00, 2026-11-22 19:00]")
+	pairedDay = t.proveGoals(t.SpoTriple.parse("paired-count(berlin, ?v)"), daysReadings,
+		[rule(pairedCount.head, pairedCount.body)], 2)
+	h.check("and the two totals are compared, so two cold readings are not three",
+		pairedDay.len == 0)
 end function

@@ -914,6 +914,16 @@ withBinding = function(binds, name, value)
 	return copied
 end function
 
+mergeBinds = function(one, two)
+	"The bindings both agree on, or null when they bind one name two ways."
+	joined = copyBinds(one)
+	for name in two.indexes
+		if joined.hasIndex(name) and joined[name] != two[name] then return null
+		joined[name] = two[name]
+	end for
+	return joined
+end function
+
 unify = function(pattern, fact, binds=null)
 	"Unifies a pattern against a fact, returning the bindings it adds, or null."
 	working = copyBinds(binds)
@@ -1685,6 +1695,38 @@ foldOf = function(condition)
 	return null
 end function
 
+foldWays = function(condition, binds, facts, rules, depth, open, index=null)
+	"The ways a fold condition holds, each the bindings it leaves and the readings it stood on: one fold's total meeting the side it is compared with, or two totals meeting each other. None when a value cannot be worked out or the totals do not meet."
+	if isFold(condition.left) and isFold(condition.right) then
+		// Two totals are compared, and the ways they got there meet under the bindings both agree
+		// on: a name the left binds one way and the right another is no way through.
+		left = foldTotal(condition.left, binds, facts, rules, depth, open, index)
+		if left == null then return []
+		right = foldTotal(condition.right, binds, facts, rules, depth, open, index)
+		if right == null then return []
+		if left.total != right.total then return []
+		ways = []
+		for leftWay in left.ways
+			for rightWay in right.ways
+				met = mergeBinds(leftWay.binds, rightWay.binds)
+				if met == null then continue
+				ways.push({"binds": met, "proofs": leftWay.proofs + rightWay.proofs})
+			end for
+		end for
+		return ways
+	end if
+	folded = foldOf(condition)
+	added = foldTotal(folded.fold, binds, facts, rules, depth, open, index)
+	if added == null then return []
+	ways = []
+	for way in added.ways
+		settled = equalBinds(Equal.make(folded.other, added.total), way.binds)
+		if settled == null then continue
+		ways.push({"binds": settled, "proofs": way.proofs})
+	end for
+	return ways
+end function
+
 foldTotal = function(fold, binds, facts, rules, depth, open, index=null)
 	"A fold's value and the ways it got there, each the bindings it leaves and the readings it stood on: a sum or a count over no proof is 0, a max over none has no value at all, a value that is not a number ends the branch rather than passing for a zero, and a max keeps every proof that ties at the top."
 	total = 0
@@ -2255,15 +2297,14 @@ bodyAt = function(conditions, moment)
 end function
 
 foldAt = function(condition, moment)
-	"The 'equal' a fold stands on, with the fold's body read at the hour a question named; the condition itself when it holds no fold."
+	"The 'equal' a fold stands on, with each fold's body read at the hour a question named - both sides, when both fold; the condition itself when neither does."
 	if not (condition isa Equal) then return condition
-	if isFold(condition.left) then
-		return Equal.make(pinnedFold(condition.left, moment), condition.right)
-	end if
-	if isFold(condition.right) then
-		return Equal.make(condition.left, pinnedFold(condition.right, moment))
-	end if
-	return condition
+	if not (isFold(condition.left) or isFold(condition.right)) then return condition
+	left = condition.left
+	right = condition.right
+	if isFold(left) then left = pinnedFold(left, moment)
+	if isFold(right) then right = pinnedFold(right, moment)
+	return Equal.make(left, right)
 end function
 
 pinnedFold = function(fold, moment)
@@ -2313,21 +2354,17 @@ proveConditions = function(conditions, facts, rules, depth, binds, open=null, in
 	// A fold is the one condition whose value comes from a body: the body is proved, one depth
 	// down as a negation's is, and the values it gives are added. It stands as a side of an
 	// 'equal', so the total meets the other side the way two values do - a free one takes it, a
-	// written one is checked against it. A max carries the proof it won with, so the branch goes
-	// on under that proof's bindings and the term that gave the best value stays settled.
+	// written one is checked against it - and when both sides fold, the two totals meet each
+	// other. A max carries the proof it won with, so the branch goes on under that proof's
+	// bindings and the term that gave the best value stays settled.
 	if conditions.len > 0 then
-		folded = foldOf(conditions[0])
-		if folded != null then
-			added = foldTotal(folded.fold, binds, facts, rules, depth, open, index)
-			if added == null then return []
+		if foldOf(conditions[0]) != null then
 			// The fold stands on the readings its body proved, so they are proofs of the answer with
 			// the conditions after it: a total over one hour's readings concludes that hour, the way
 			// a body of conditions does.
 			results = []
-			for way in added.ways
-				settled = equalBinds(Equal.make(folded.other, added.total), way.binds)
-				if settled == null then continue
-				for rest in proveConditions(conditions[1:], facts, rules, depth, settled, open, index)
+			for way in foldWays(conditions[0], binds, facts, rules, depth, open, index)
+				for rest in proveConditions(conditions[1:], facts, rules, depth, way.binds, open, index)
 					results.push({"binds": rest.binds, "proofs": way.proofs + rest.proofs})
 				end for
 			end for
