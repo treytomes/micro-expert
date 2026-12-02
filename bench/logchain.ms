@@ -14,13 +14,13 @@
 //
 // The network row's cost a slice still rises as the chain grows, so stepping it as far as the
 // search would make a long run dearer than the comparison needs - though a slice is now cheaper
-// through the network than through the search: 16,756 microseconds against 37,696 at 40 slices,
-// and 24,593 against 42,592 at 80, which is what the alpha- and token-memory indexes DONE.md
-// records left it. It steps a shorter chain by default
-// and the run stays quick; the search is then stepped that same number of slices
-// as well, so the ratio printed below the table is one size against one size. A run that wants the
-// before and after in DONE.md's group-node entry read off one table gives both arguments the same
-// number: `bench/logchain.ms 40` steps both at 40, and `bench/logchain.ms 100 100` does it at 100.
+// through the network than through the search. What it costs, what it was, and why it climbs are
+// DONE.md's to state, in the entries for the group node and the two indexes; a figure here would
+// be one stand's and go stale. It steps a shorter chain by default and the run stays quick; the
+// search is then stepped that same number of slices as well, so the ratio printed below the table
+// is one size against one size. A run that wants the before and after read off one table gives
+// both arguments the same number: `bench/logchain.ms 40` steps both at 40, and
+// `bench/logchain.ms 100 100` does it at 100.
 // A first argument shorter than the network row's default - `bench/logchain.ms 20` - steps that
 // many slices for every row, since a short run is asking about a short chain.
 //
@@ -36,11 +36,11 @@
 // difference. The third is the search with its CPT's cells named by destination instead of joined
 // through an edge - one fact a predecessor where the first asks three - which is the fold body
 // TODO.md item 10 records. The fourth steps the same chain through the network instead, a slice
-// added at a time, which is what the forward chain's fold node costs: DONE.md's group-node entry
-// carries the figure it had when the node fired on every reading, and this row is what compares
-// that with what it costs now. All four stand the same chain up from the same alphas, and the last
-// slice's log alpha is printed for each, because a fast chain that answers the wrong number is not
-// a measurement.
+// added at a time and the slice behind it closed, which is what the forward chain's fold node and
+// a caller closing a slice cost: DONE.md's group-node entry carries the figure it had when the
+// node fired on every reading, and this row is what compares that with what it costs now. All four
+// stand the same chain up from the same alphas, and the last slice's log alpha is printed for
+// each, because a fast chain that answers the wrong number is not a measurement.
 //
 // The facts for one slice are built inside the timed loop, since a filter builds them too. One
 // untimed warm-up runs first and then `benchRuns` timed runs, and the median is quoted - this
@@ -256,6 +256,9 @@ networkChain = function
 	t0 = time
 	for slice in range(1, netSlices)
 		network.add(sliceRows(slice))
+		// The chain knows the slice before this one is done: nothing more will be said about a row
+		// in it or a predecessor out of it, so the tokens waiting on one are let go.
+		network.forgetBefore(["t", "previous-slice"], slice)
 	end for
 	micros = (time - t0) * 1000000 / stepsFor(netSlices)
 	// The same answer the search row ends on: the loop above stops at the slice the search does.

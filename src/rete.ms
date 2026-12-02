@@ -1016,6 +1016,39 @@ Rete.hold = function(items)
 	return {"retracted": retracted, "added": added}
 end function
 
+Rete.forgetBefore = function(names, value)
+	"Drops the tokens waiting on a number below the one given, for whichever of these variables they settled: the caller is saying that no fact about anything it spoke of below that will arrive again, so a token that bound one has nothing left to meet. Answers how many went."
+	forgotten = 0
+	for node in self.betas
+		// A fold's own token is not one a fact can meet, and it holds the conclusions its group has
+		// to be able to withdraw: it stays whatever the caller says.
+		if node.kind != "join" then continue
+		kept = []
+		for token in node.left
+			if settledBelow(token, names, value) then
+				forgotten = forgotten + 1
+			else
+				kept.push(token)
+			end if
+		end for
+		if kept.len == node.left.len then continue
+		node.left = kept
+		reindexTokens(self, node)
+	end for
+	return forgotten
+end function
+
+settledBelow = function(token, names, value)
+	"Says whether a token has settled one of these variables to a number below the one given, which is what a caller closing part of a chain says will not be spoken of again."
+	for name in names
+		if not token.binds.hasIndex(name) then continue
+		bound = token.binds[name]
+		if not (bound isa number) then continue
+		if bound < value then return true
+	end for
+	return false
+end function
+
 dropConclusion = function(net, claim)
 	"Forgets that a fact was concluded, for one now held for another reason: an entry with no reason is not a conclusion. The derivation is set aside rather than thrown away, since taking the caller's fact back makes it a conclusion again."
 	// Nothing was concluded under this claim, which is the usual case for a fact arriving: the

@@ -323,7 +323,9 @@ values of the facts it holds, and each node's waiting tokens by the values they 
 token reads only the facts that field can meet and a fact only the tokens that field can meet. A
 fact is compared only with the conditions it can meet, and the two ways a node can be activated - a
 token meeting the facts already remembered, a fact meeting the tokens already waiting - are what
-stop a fact from paying for the ones that arrived before it.
+stop a fact from paying for the ones that arrived before it. A caller that knows part of a chain is
+finished says so, and the tokens waiting behind it go (`forgetBefore`), so a chain stepped a slice
+at a time does not carry every slice it has passed.
 
 ```miniscript
 import "rete"

@@ -222,6 +222,23 @@ run = function(t, ruleModule, reteModule, factsLoader, rulesLoader, h)
 	h.check("and concludes the aunt the pair gives",
 		holds(texts(strangerNet.derivedOf("has-aunt")), "has-aunt(walter, wes)"))
 
+	// A caller can close part of a chain: the tokens waiting on a number below the one it names go,
+	// since it has said nothing more will arrive about what lies before it.
+	sliceRule = rule(spo(v("r"), "has-value", v("v")),
+		[spo(v("r"), "at-slice", v("t")), spo(v("r"), "has-input", v("v"))])
+	sliceNet = reteModule.Rete.make(t, [sliceRule])
+	sliceNet.add([spo("a", "at-slice", 0), spo("b", "at-slice", 1), spo("c", "at-slice", 1)])
+	joinsBefore = sliceNet.stats.joins
+	sliceNet.add(spo("a", "has-input", 10))
+	h.check("a token waits with the slice it read", sliceNet.stats.joins - joinsBefore == 1)
+	h.check("and the fact it met concludes", sliceNet.derived.len == 1)
+	closed = sliceNet.forgetBefore(["t"], 1)
+	h.check("closing below a slice lets the tokens behind it go", closed == 1)
+	h.check("so a fact about what is closed concludes nothing",
+		sliceNet.add(spo("a", "has-input", 11)) == 1 and sliceNet.derived.len == 1)
+	h.check("while a fact about an open slice still does",
+		sliceNet.add(spo("b", "has-input", 20)) == 2 and sliceNet.derived.len == 2)
+
 	// And a token taken back is not walked again: lisa's parent fact leaves, so a sibling fact for
 	// lisa meets nothing, whichever list it would have been looked up in.
 	strangerNet.retract(spo("doris", "is-parent-of", "lisa"))

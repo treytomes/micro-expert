@@ -365,6 +365,30 @@ reads `name(a, b)`.
   is not walked again (no join, and no aunt concluded for the parent that left). The first fails
   with the waiting list walked whole, the second with the rebuild left out.
 
+* **Closing a slice: the caller's knowledge, spent.** Done 2026-12-02, the last of TODO.md item 12:
+  a network cannot know that no fact about an earlier slice will arrive, so the caller says it -
+  `Rete.forgetBefore(names, value)` drops the tokens waiting on a number below the one given for
+  any of the variables it names, and answers how many went. A fold's own token stays whatever the
+  caller says, since it holds the conclusions its group has to be able to withdraw. The bench
+  closes each slice once its rows are in (`forgetBefore(["t", "previous-slice"], slice)`), and the
+  alphas come out identical at both sizes.
+* What it is worth: the tokens waiting at the end of a run fall from 2,962, 8,302, 26,182 and 90,742
+  at 20, 40, 80 and 160 slices to **64, 124, 244 and 484** - growth with the slices squared to
+  growth with them, the three a slice being the folds a withdrawal needs. The network row comes to
+  **13,244 microseconds a slice at 40 slices against the search's 40,911**, from 16,756, and
+  **18,668 at 80 against 54,939**, from 24,593, and a slice's joins from 237 and 355 to 174 and
+  232.
+* The climb is smaller and is still there, at three joins a slice: 147, 174, 232 and 352 joins a
+  slice at 20, 40, 80 and 160 slices, and within one run a slice costs 114 joins plus three for
+  every slice before it. Those three are `is-state` facts meeting every row of their own state that
+  the chain has added, since a row is an `is-state` fact like a likelihood is and nothing says one
+  cannot be the other - a match the rule allows, which the knowledge base and not the engine would
+  have to rule out. So the two indexes and the closing take a slice from 4,317 and 7,908 joins to
+  174 and 232 and stop the memories growing; what is left is the rule's own shape.
+* Checks: `test/rete.ms` - a token waits with the slice it read, closing below a slice lets it go,
+  and a fact about what is closed then concludes nothing while a fact about an open slice still
+  does.
+
 # A confidence a question can name
 
 # A confidence a question can name
