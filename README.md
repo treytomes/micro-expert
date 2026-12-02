@@ -395,12 +395,14 @@ network it walks, and a retraction the size of a person is a reading next to a r
 Even taking all 54 back at once, which empties the closure, takes under ten milliseconds - less
 than the 50 ms it takes to build that closure. That holds as the network
 grows: on five copies of the family - `bench/rete.ms 5`, 270 facts and 1,220 conclusions - the
-closure takes about a second and emptying it about 30 ms, and on ten copies - `bench/rete.ms 10`,
-540 facts and 3,690 conclusions - about 4.3 s to build against about 85 ms to empty, with bill's
-facts back in 12 ms. The facts that left are kept as a set, and the two lists the network answers
-with are rebuilt from the claim maps rather than filtered. As a list walked once per memory
-entry, token and reason, emptying the ten copies cost 6.6 s - more than the rebuild it saves. A
-call that finds the facts unchanged is that same comparison and nothing else.
+closure takes about a third of a second against about 60 ms to empty it, and on ten copies -
+`bench/rete.ms 10`, 540 facts and 3,690 conclusions - about 0.9 s to build against about 140 ms
+to empty, with bill's facts back in about 40 ms. One fact arriving costs about two milliseconds
+at either size: the closure grows, the step does not. The facts that left are kept as a set, and
+the two lists the network answers with are rebuilt from the claim maps rather than filtered. As a
+list walked once per memory entry, token and reason, emptying the ten copies cost 6.6 s - more
+than the rebuild it saves. A call that finds the facts unchanged is that same comparison and
+nothing else.
 The counts are printed beside the times: the network derives 144 facts, the naive chain 134,
 because `proveGoals` asked an open head refuses a rule whose body has the goal's own shape - the
 marriage rule, with both sides unbound - and so misses the reversed marriages and the six in-laws

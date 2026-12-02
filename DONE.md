@@ -585,8 +585,17 @@ already there. Two stands, medians of four timed runs after a warm-up:
 **What a fact arriving costs:** about three milliseconds, and a closed session gets five
 conclusions out of it. A chain without the network pays for the whole closure again to learn the
 same thing, which is about a second here - so the step is worth roughly three hundred of them.
+At five and ten copies, from the same stand, the closure takes 328 and 889 ms and emptying it 60
+and 142 ms, while the arriving fact stays at 2.4 and 1.9 ms: the closure grows, the step does not.
+
 The network's own closure of the family is about 50 ms, which is what `README.md` quotes; the
-naive side of that paragraph read 400 ms when it was written and reads about a second today, and
-this stand cannot say whether that is the machine or the search. The search's own bench reads
-`is-uncle-of(bill, ?p)` at 51 ms, and there is no earlier figure from the same stand to set
-beside it, so it is named here rather than explained.
+naive side of that paragraph read 400 ms when it was written and reads about a second today. That
+is the machine rather than a slower search. The commit that wrote the paragraph, `dad9f0f`, run
+from a worktree on this machine, reads 1,056, 1,085 and 1,227 ms for that closure and 1,127 and
+1,084 ms for closing it again, and its single queries read what today's read - `is-uncle-of(bill,
+?p)` at 21.4 and 24.2 ms against 20.1 and 22.7 ms, taken alternately so the machine's state is
+shared. The naive row is the noisiest thing here for the same reason: one stand's four runs
+spanned 736 to 2,108 ms. What did move is the network's own rows, which is the indexes' work -
+79.5 ms to close the family at that commit against 45.5 ms today, and 6.0 ms for the arriving
+fact against 2.8 - and that, not the search, is why the ten-copy closure is 889 ms where the
+README had 4.3 s.
