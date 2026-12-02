@@ -1686,32 +1686,36 @@ foldOf = function(condition)
 end function
 
 foldTotal = function(fold, binds, facts, rules, depth, open, index=null)
-	"A fold's value and the bindings of each proof that won: a sum or a count over no proof is 0, a max over none has no value at all, a value that is not a number ends the branch rather than passing for a zero, and a max keeps every proof that ties at the top."
+	"A fold's value and the ways it got there, each the bindings it leaves and the readings it stood on: a sum or a count over no proof is 0, a max over none has no value at all, a value that is not a number ends the branch rather than passing for a zero, and a max keeps every proof that ties at the top."
 	total = 0
 	best = null
-	winners = []
+	stoodOn = []
+	ways = []
 	for proved in proveConditions(fold.body, facts, rules, depth, binds, open, index)
 		// What one proof contributes: a sum's or a max's ?each worked out under it, and one for a count.
 		value = 1
 		if not (fold isa Count) then value = constraintValue(fold.each, proved.binds)
 		if not (value isa number) then return null
+		// A total is over every proof, so it stands on all of them; a max keeps the one that won.
 		if not (fold isa Max) then
 			total = total + value
+			stoodOn = stoodOn + proved.proofs
 			continue
 		end if
 		// The largest so far, and every proof that ties with it: a max has no zero to fall back on.
+		way = {"binds": proved.binds, "proofs": proved.proofs}
 		if best == null or value > best then
 			best = value
-			winners = [proved.binds]
+			ways = [way]
 		else if value == best then
-			winners.push(proved.binds)
+			ways.push(way)
 		end if
 	end for
 	if fold isa Max then
 		if best == null then return null
-		return {"total": best, "binds": winners}
+		return {"total": best, "ways": ways}
 	end if
-	return {"total": total, "binds": [binds]}
+	return {"total": total, "ways": [{"binds": binds, "proofs": stoodOn}]}
 end function
 
 // ── Proof search ─────────────────────────────────────────────────────────────
@@ -2244,10 +2248,29 @@ bodyAt = function(conditions, moment)
 			end for
 			pinned.push(Or.make(alternatives))
 		else
-			pinned.push(condition)
+			pinned.push(foldAt(condition, moment))
 		end if
 	end for
 	return pinned
+end function
+
+foldAt = function(condition, moment)
+	"The 'equal' a fold stands on, with the fold's body read at the hour a question named; the condition itself when it holds no fold."
+	if not (condition isa Equal) then return condition
+	if isFold(condition.left) then
+		return Equal.make(pinnedFold(condition.left, moment), condition.right)
+	end if
+	if isFold(condition.right) then
+		return Equal.make(condition.left, pinnedFold(condition.right, moment))
+	end if
+	return condition
+end function
+
+pinnedFold = function(fold, moment)
+	"The same fold, over its body read at the hour: a count, a total and a max are over the body the rule stands on."
+	if fold isa Count then return Count.make(bodyAt(fold.body, moment))
+	if fold isa Max then return Max.make(fold.each, bodyAt(fold.body, moment))
+	return Sum.make(fold.each, bodyAt(fold.body, moment))
 end function
 
 matchingRules = function(goal, rules, binds)
@@ -2297,12 +2320,15 @@ proveConditions = function(conditions, facts, rules, depth, binds, open=null, in
 		if folded != null then
 			added = foldTotal(folded.fold, binds, facts, rules, depth, open, index)
 			if added == null then return []
+			// The fold stands on the readings its body proved, so they are proofs of the answer with
+			// the conditions after it: a total over one hour's readings concludes that hour, the way
+			// a body of conditions does.
 			results = []
-			for won in added.binds
-				settled = equalBinds(Equal.make(folded.other, added.total), won)
+			for way in added.ways
+				settled = equalBinds(Equal.make(folded.other, added.total), way.binds)
 				if settled == null then continue
 				for rest in proveConditions(conditions[1:], facts, rules, depth, settled, open, index)
-					results.push(rest)
+					results.push({"binds": rest.binds, "proofs": way.proofs + rest.proofs})
 				end for
 			end for
 			return results
@@ -2551,7 +2577,7 @@ bodyRequirements = function(conditions, facts, rules, depth, binds, open, newVar
 				return bodyRequirements(folded.fold.body, facts, rules, depth, binds, open, newVars,
 					reportOpen)
 			end if
-			settled = equalBinds(Equal.make(folded.other, added.total), added.binds[0])
+			settled = equalBinds(Equal.make(folded.other, added.total), added.ways[0].binds)
 			if settled == null then return []
 			return bodyRequirements(conditions[1:], facts, rules, depth, settled, open, newVars,
 				reportOpen)

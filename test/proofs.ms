@@ -749,4 +749,55 @@ run = function(t, rules, h)
 			[rule(ownHour.head, ownHour.body)], 2).len == 1 and
 			t.proveGoals(t.SpoTriple.parse("was-cold(berlin, ?a) @ 2026-11-22 19:30"), daybook,
 				[rule(ownHour.head, ownHour.body)], 2).len == 0)
+
+	// ── A fold is worked out at the hour too ────────────────────────────────
+	// A fold's body is the rule's body: the count and the total are over the readings the question
+	// named, not over every hour the session holds. Each rule here stands on one reading as well as
+	// folding, so the answer holds for the hour both of them read.
+	daysReadings = [
+		t.SpoTriple.make("berlin", "has-temperature-2m", 5, "[2026-11-22 17:00, 2026-11-22 18:00]"),
+		t.SpoTriple.make("berlin", "has-temperature-2m", 6, "[2026-11-22 18:00, 2026-11-22 19:00]"),
+		t.SpoTriple.make("berlin", "has-temperature-2m", 20, "[2026-11-22 19:00, 2026-11-22 20:00]")]
+	coldCount = t.parseRule("cold-brief(?p, ?n) => and(has-temperature-2m(?p, ?t), " +
+		"equal(?n, count(and(has-temperature-2m(?p, ?temp), less-than(?temp, 10)))))")
+	countedAll = t.proveGoals(t.SpoTriple.parse("cold-brief(berlin, ?n)"), daysReadings,
+		[rule(coldCount.head, coldCount.body)], 2)
+	h.check("a count over the day's cold readings counts them all", countedAll[0].binds["n"] == 2)
+	countedDusk = t.proveGoals(t.SpoTriple.parse("cold-brief(berlin, ?n) @ 2026-11-22 18:30"),
+		daysReadings, [rule(coldCount.head, coldCount.body)], 2)
+	h.check("and the hour the question names is the count it takes",
+		countedDusk.len == 1 and countedDusk[0].binds["n"] == 1)
+	heatTotal = t.parseRule("heat-so-far(?p, ?t) => and(has-temperature-2m(?p, ?x), " +
+		"equal(?t, sum(?temp, has-temperature-2m(?p, ?temp))))")
+	totalledDay = t.proveGoals(t.SpoTriple.parse("heat-so-far(berlin, ?t)"), daysReadings,
+		[rule(heatTotal.head, heatTotal.body)], 2)
+	h.check("a total adds the day's readings", totalledDay[0].binds["t"] == 31)
+	totalledHour = t.proveGoals(t.SpoTriple.parse("heat-so-far(berlin, ?t) @ 2026-11-22 18:30"),
+		daysReadings, [rule(heatTotal.head, heatTotal.body)], 2)
+	h.check("and adds only the hour the question named",
+		totalledHour.len == 1 and totalledHour[0].binds["t"] == 6)
+	warmest = t.parseRule("warmest-so-far(?p, ?t) => and(has-temperature-2m(?p, ?x), " +
+		"equal(?t, max(?temp, has-temperature-2m(?p, ?temp))))")
+	bestDay = t.proveGoals(t.SpoTriple.parse("warmest-so-far(berlin, ?t)"), daysReadings,
+		[rule(warmest.head, warmest.body)], 2)
+	h.check("a max keeps the day's warmest reading", bestDay[0].binds["t"] == 20)
+	bestDusk = t.proveGoals(t.SpoTriple.parse("warmest-so-far(berlin, ?t) @ 2026-11-22 18:30"),
+		daysReadings, [rule(warmest.head, warmest.body)], 2)
+	h.check("and keeps the warmest at the hour the question named",
+		bestDusk.len == 1 and bestDusk[0].binds["t"] == 6)
+	// A body that is only a fold has no reading of its own, so the fold's proof carries the readings
+	// it stood on: the answer holds for the hours they cover, and an hour the question names is read
+	// by the fold rather than filtering an answer that had no hour to offer.
+	onlyFold = t.parseRule("cold-count(?p, ?n) => equal(?n, " +
+		"count(and(has-temperature-2m(?p, ?t), less-than(?t, 10))))")
+	countedDay = t.proveGoals(t.SpoTriple.parse("cold-count(berlin, ?n)"), daysReadings,
+		[rule(onlyFold.head, onlyFold.body)], 2)
+	h.check("a body that is only a count holds for the hours it counted",
+		countedDay.len == 1 and countedDay[0].binds["n"] == 2 and
+			countedDay[0].at == "[2026-11-22 17:00:00, 2026-11-22 19:00:00]")
+	countedAtHour = t.proveGoals(t.SpoTriple.parse("cold-count(berlin, ?n) @ 2026-11-22 18:30"),
+		daysReadings, [rule(onlyFold.head, onlyFold.body)], 2)
+	h.check("and answers the hour the question names rather than being dropped by it",
+		countedAtHour.len == 1 and countedAtHour[0].binds["n"] == 1 and
+			countedAtHour[0].at == "[2026-11-22 18:00, 2026-11-22 19:00]")
 end function

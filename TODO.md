@@ -34,10 +34,14 @@ today** — and the shape of each is the sibling's, since its semantics are the 
   has-icy-road(?p, yes) => and(has-temperature-2m(?p, ?t), less-than(?t, 0),
                                has-precipitation(?p, ?mm), greater-than(?mm, 0))
 
-  ? has-icy-road(berlin, yes) @ 2026-11-22 05:00   // the hour the rain fell
+  ? has-icy-road(berlin, yes) @ 2026-11-22 05:00   // the body read at 05:00, where nothing stands
   ? has-icy-road(berlin, yes) @ ?when             // the window, [01:00, 06:00] here, end exclusive
   ? has-freezing-hours(berlin, yes) @ ?when       // the whole run of cold hours, as one span
   ```
+
+  A written hour is the hour the body reads, not a filter on the hull the unfiltered answer carries:
+  asking about one hour of a hull is a different question from asking what the hull was, and the
+  body has to have read that hour for it to answer.
 
   The storage is why this is not a one-line fix: a fact is keyed by its whole line, `at` included
   (`sameClaimAt`, `src/triples.ms:334-350`), so a computed window cannot go in the field the claim
@@ -54,9 +58,11 @@ today** — and the shape of each is the sibling's, since its semantics are the 
   moment of its own at that hour (`askedHour`, `bodyAt`), so a body reasons over the hour asked
   for rather than concluding a window its two hours span and being filtered afterwards. A condition
   that names its own keeps it, a negation's body and a choice's alternatives are the same body, and
-  a question with no `@` still takes whichever hour answers. Not done: a fold's own body is read at
-  every hour, since its conditions hang off a value rather than standing in the body, and a `?`
-  line that is only a body has no goal to name an hour on.
+  a question with no `@` still takes whichever hour answers. A fold's own body is read at that hour
+  too (`foldAt`, `pinnedFold`), since a count, a total or a max is over the body the rule stands
+  on, and its answer stands on the readings that body proved, so a body that is only a count
+  holds for the hours it counted and answers when the question names one.
+  Not done: a `?` line that is only a body has no goal to name an hour on.
 
 * **`count` and `sum`.** Value: high, and it is the most conventional thing on this list. There is
   arithmetic over a value now (`add`, `subtract`, `multiply`, `divide`, `round` in a constraint
@@ -337,7 +343,7 @@ reads `name(a, b)`.
   body facts and carrying on past a sum of nothing), `test/knowledge.ms` (the file lines, every
   `and(...)` round trip, the refusals, a max alone in a body), `test/rete.ms` (all three skips),
   `test/session.ms` (a rules file end to end for sum, count and max, the closure skip, the refused
-  typed lines, the fold report at the prompt). 1830 passing.
+  typed lines, the fold report at the prompt). 1838 passing.
 * Not done: the group node (item 7). A fold groups by what the body had already
   bound: a free subject folds every subject's, which is what `README.md` says.
 
@@ -465,10 +471,12 @@ won-prize(bill, ?what) ~ [?lo, ?hi]   // names the window its answers span
 
 ## What `@` had, and what changed
 
-`unifyAt` (`src/triples.ms`) is the whole of it, and both directions reach it: `unify` for a stored
-fact, `proveGoals` for a rule's conclusion. It gives a free variable the fact's moment, works out a
-call (`add-hours(has-time(session, ?now), 9)`), tests a written moment for equality, and tests
-containment when the question names an instant and the fact holds over a span. `AtSpan` is the term
+`unifyAt` (`src/triples.ms`) is where a question's '@' meets a reading, from both sides: `unify` for
+a stored fact, `proveGoals` for a rule's conclusion. It gives a free variable the fact's moment,
+works out a call (`add-hours(has-time(session, ?now), 9)`), tests a written moment for equality, and
+tests containment when the question names an instant and the fact holds over a span. A written hour
+is also the hour the body reads (`askedHour`, `bodyAt`, through `matchingRules`), so that match is
+the last check on an answer rather than the only one. `AtSpan` is the term
 that makes the last of those possible: `readSpanTerms` builds one whenever either end of `[...]` is a
 variable or a call, and `spanWindow`/`unifySpan` evaluate and compare it.
 
@@ -576,7 +584,7 @@ search).
   clean lines.
 
 Done in `src/triples.ms`, `src/session.ms` and `src/knowledge.ms`, with checks in `test/display.ms`,
-`test/proofs.ms` and `test/session.ms` — 1830 passing, and one failure about `shellArgs` and path
+`test/proofs.ms` and `test/session.ms` — 1838 passing, and one failure about `shellArgs` and path
 resolution that fails at `HEAD` too, so it is this machine rather than this work.
 
 # Annotations as one algebra (semirings)
