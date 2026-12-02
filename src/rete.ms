@@ -42,7 +42,9 @@
 //                   token arriving meets every fact already remembered (left activation); a fact
 //                   arriving meets every token already waiting (right activation). Those two
 //                   directions are the point of the structure: nothing already matched is
-//                   matched a second time.
+//                   matched a second time. Both sides are keyed by what they settled - a memory
+//                   by its facts' subject and object, a node's tokens by the value the token
+//                   bound - so a join tries only the pairs that can agree.
 //   group nodes     a fold's node: its body is a subnetwork of its own, and every reading that
 //                   subnetwork ends with is kept against the token it was read for, grouped the
 //                   way the search groups them, so a sum, a count, a max or a log-sum-exp fires
@@ -233,6 +235,11 @@ makeNode = function(net, condition, rule=null)
 		node.pattern = condition
 		node.alpha = alphaFor(net, condition)
 		node.alpha.betas.push(node)
+		// A token reaching this node is filed under the value it has settled, so an arriving fact
+		// walks the tokens it can meet rather than every one waiting.
+		node.bySubject = {}
+		node.byObject = {}
+		node.unsettled = []
 	else if folded != null then
 		// A fold is not a test on one token: its value is every reading of its body that agrees
 		// with the token, so the body is a chain of its own and the node folds what reaches it.
@@ -524,10 +531,9 @@ arriveAt = function(net, node, token)
 	end if
 	// Only a join node remembers what reached it: a fact arriving later meets those tokens, and
 	// no fact ever arrives at a test or a production, so neither has anything to keep.
-	node.left.push(token)
+	tokenRemember(net, node, token)
 	for fact in joinCandidates(net, node, token)
-		joined = joinToken(net, node, token, fact)
-		if joined != null then arriveAt(net, node.successor, joined)
+		joinOnward(net, node, token, fact)
 	end for
 end function
 
@@ -560,12 +566,54 @@ factsUnder = function(index, value)
 	return index[value]
 end function
 
-rightActivate = function(net, node, fact)
-	"A fact reaches a node whose memory already holds tokens: the pairs it makes are the ones left activation has not made yet."
+tokenList = function(net, node, token)
+	"The list a waiting token belongs in: the value it has settled for the condition's subject, else for its object, else the tokens that have settled neither and so meet whatever arrives."
+	subject = settledValue(net, token, node.pattern.subject)
+	if subject != null then return namedList(node.bySubject, subject)
+	object = settledValue(net, token, node.pattern.object)
+	if object != null then return namedList(node.byObject, object)
+	return node.unsettled
+end function
+
+namedList = function(index, value)
+	"The list one value of a field holds, made when it holds none yet."
+	if not index.hasIndex(value) then index[value] = []
+	return index[value]
+end function
+
+tokenRemember = function(net, node, token)
+	"A token joins a node's waiting list, and the list for the value it has settled, so an arriving fact walks only the tokens it can meet."
+	node.left.push(token)
+	waiting = tokenList(net, node, token)
+	waiting.push(token)
+end function
+
+reindexTokens = function(net, node)
+	"Builds a node's waiting tokens into their lists again from the ones it holds, which is what taking facts back needs."
+	node.bySubject = {}
+	node.byObject = {}
+	node.unsettled = []
 	for token in node.left
-		joined = joinToken(net, node, token, fact)
-		if joined != null then arriveAt(net, node.successor, joined)
+		waiting = tokenList(net, node, token)
+		waiting.push(token)
 	end for
+end function
+
+rightActivate = function(net, node, fact)
+	"A fact reaches a node whose memory already holds tokens: the pairs it makes are the ones left activation has not made yet, walked from the tokens waiting on its own subject or object and the ones that have settled neither."
+	for token in node.unsettled
+		joinOnward(net, node, token, fact)
+	end for
+	if node.bySubject.hasIndex(fact.subject) then
+		for token in node.bySubject[fact.subject]
+			joinOnward(net, node, token, fact)
+		end for
+	end if
+	if node.byObject.hasIndex(fact.object) then
+		for token in node.byObject[fact.object]
+			joinOnward(net, node, token, fact)
+		end for
+	end if
 end function
 
 joinToken = function(net, node, token, fact)
@@ -574,6 +622,12 @@ joinToken = function(net, node, token, fact)
 	matched = net.triples.unify(node.pattern, fact, token.binds)
 	if matched == null then return null
 	return onwardToken(token, matched, token.facts + [fact])
+end function
+
+joinOnward = function(net, node, token, fact)
+	"The token one fact makes of a waiting one, followed on down the chain when the two agree."
+	joined = joinToken(net, node, token, fact)
+	if joined != null then arriveAt(net, node.successor, joined)
 end function
 
 onwardToken = function(token, binds, facts)
@@ -922,6 +976,7 @@ takeBack = function(net, pending, handBack)
 	for node in net.betas
 		if node.kind == "join" then
 			node.left = tokensStillHeld(node.left, takenBack)
+			reindexTokens(net, node)
 		else if node.kind == "group" then
 			// A token reaching a fold is not made of facts, but the readings it folded are.
 			node.left = tokensStillHeld(node.left, takenBack)

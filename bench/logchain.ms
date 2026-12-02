@@ -12,10 +12,11 @@
 //
 //   "3rd-party/miniscript-linux/miniscript" bench/logchain.ms 200 40
 //
-// The network row is the slowest of the four and its cost a slice rises as the chain grows -
-// 36,127 microseconds at 40 slices against the search's 38,799, and 60,702 at 80 against 36,530,
-// which is what the alpha-memory index DONE.md records left it - so stepping it as far as the
-// search would make a run longer than the comparison needs. It steps a shorter chain by default
+// The network row's cost a slice still rises as the chain grows, so stepping it as far as the
+// search would make a long run dearer than the comparison needs - though a slice is now cheaper
+// through the network than through the search: 16,756 microseconds against 37,696 at 40 slices,
+// and 24,593 against 42,592 at 80, which is what the alpha- and token-memory indexes DONE.md
+// records left it. It steps a shorter chain by default
 // and the run stays quick; the search is then stepped that same number of slices
 // as well, so the ratio printed below the table is one size against one size. A run that wants the
 // before and after in DONE.md's group-node entry read off one table gives both arguments the same

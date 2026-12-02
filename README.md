@@ -319,10 +319,11 @@ lookup in the result rather than a search for it. That is the [Rete
 algorithm](https://en.wikipedia.org/wiki/Rete_algorithm) - an alpha memory per condition
 *shape*, a chain of join nodes per rule that remembers the tokens it has already matched, and a
 production at the end of the chain that adds what the rule concludes. Each memory is keyed by the
-values of the facts it holds, so a token that has bound a field reads only the facts that field can
-meet. A fact is compared only with the conditions it can meet, and the two ways a node can be
-activated - a token meeting the facts already remembered, a fact meeting the tokens already waiting
-- are what stop a fact from paying for the ones that arrived before it.
+values of the facts it holds, and each node's waiting tokens by the values they have bound, so a
+token reads only the facts that field can meet and a fact only the tokens that field can meet. A
+fact is compared only with the conditions it can meet, and the two ways a node can be activated - a
+token meeting the facts already remembered, a fact meeting the tokens already waiting - are what
+stop a fact from paying for the ones that arrived before it.
 
 ```miniscript
 import "rete"

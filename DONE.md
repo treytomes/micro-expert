@@ -341,6 +341,30 @@ reads `name(a, b)`.
   token that arrives after a sibling is taken back walks what is left (three joins, not four).
   Both fail with the memory walked whole, and both fail with the rebuild left out.
 
+* **The mirror: a node's waiting tokens, keyed by what they bound.** Done 2026-12-02, the other
+  direction the same item asked for: a token reaching a join is filed under the value it has
+  settled for the condition's subject, else for its object, else among the tokens that have
+  settled neither (`tokenList`, `tokenRemember`), so a fact arriving walks the tokens waiting on
+  its own subject and object and those loose ones (`rightActivate`) instead of every token the
+  node holds. A token taken back leaves a node's lists along with its waiting list, and the two
+  are built again from what is left (`reindexTokens`), since a list that still named a token whose
+  facts went would walk it.
+* What it is worth: the network row comes to **16,756 microseconds a slice at 40 slices against the
+  search's 37,696**, from 36,127, and **24,593 at 80 against 42,592**, from 60,702 - 0.44 and 0.58
+  of the search's figure where the alpha memory alone left 0.93 and 1.66. A slice's joins fall from
+  1,877 to 237 at 40 and from 3,554 to 355 at 80, so the two indexes together take them from 4,317
+  and 7,908 to 237 and 355, eighteen and twenty-two times. The row is below the search at both
+  sizes, which it has not been since the fold node landed.
+* It has not stopped climbing. Joins a slice at 20, 40, 80 and 160 slices are 180, 237, 355 and
+  595, and the tokens waiting 2,962, 8,302, 26,182 and 90,742: a token is still made for every
+  match a fact makes and none is ever dropped, so the lists a later fact walks keep growing with
+  the chain. What is left is the caller closing a slice, so the tokens behind it go, which is
+  knowledge the chain has and the network does not; TODO.md item 12 carries it.
+* Checks: `test/rete.ms` - two parents waiting on different children are not both walked by a
+  sibling fact for one of them (one join, not two), and a token whose parent fact was taken back
+  is not walked again (no join, and no aunt concluded for the parent that left). The first fails
+  with the waiting list walked whole, the second with the rebuild left out.
+
 # A confidence a question can name
 
 # A confidence a question can name

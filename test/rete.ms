@@ -211,6 +211,26 @@ run = function(t, ruleModule, reteModule, factsLoader, rulesLoader, h)
 		holds(dorisAunts, "has-aunt(doris, yan)") and holds(dorisAunts, "has-aunt(doris, wes)") and
 			not holds(dorisAunts, "has-aunt(doris, zoe)"))
 
+	// The other direction: a fact arriving walks only the tokens that can meet it. Two parents are
+	// waiting on different children, and the sibling fact is bill's, so lisa's token is not tried.
+	strangerNet = reteModule.Rete.make(t, [auntRule])
+	strangerNet.add([spo("walter", "is-parent-of", "bill"), spo("doris", "is-parent-of", "lisa")])
+	joinsBefore = strangerNet.stats.joins
+	strangerNet.add(spo("bill", "is-sibling-of", "wes"))
+	h.check("a fact walks only the tokens that can meet it",
+		strangerNet.stats.joins - joinsBefore == 1)
+	h.check("and concludes the aunt the pair gives",
+		holds(texts(strangerNet.derivedOf("has-aunt")), "has-aunt(walter, wes)"))
+
+	// And a token taken back is not walked again: lisa's parent fact leaves, so a sibling fact for
+	// lisa meets nothing, whichever list it would have been looked up in.
+	strangerNet.retract(spo("doris", "is-parent-of", "lisa"))
+	joinsBefore = strangerNet.stats.joins
+	strangerNet.add(spo("lisa", "is-sibling-of", "wes"))
+	h.check("a token taken back is not walked again", strangerNet.stats.joins - joinsBefore == 0)
+	h.check("so no aunt is concluded for the parent that left",
+		strangerNet.derivedOf("has-aunt").len == 1)
+
 	// The constraint is a node of its own: a person is never their own sibling, and the
 	// candidate the join makes is dropped by the test rather than by a search.
 	h.check("nobody is their own sibling",

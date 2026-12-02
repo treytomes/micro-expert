@@ -217,22 +217,20 @@ because for an aggregate the third field is a body.
     fires once a pass instead of once a reading, and `bench/logchain.ms` carries the row that says
     what that was worth.
 
-12. **A chain's memories grow with its slices. Half done 2026-12-02.** A slice of the log chain
-    costs more the longer the chain is. Indexing each alpha memory by the values of its facts'
-    subjects and objects - so a token that has already bound a field walks only the facts that field
-    can meet - came to 36,127 microseconds a slice at 40 slices and 60,702 at 80, where the
-    search's own are 38,799 and 36,530. A slice's joins fell from 4,317 to 1,877 at 40 and from
-    7,908 to 3,554 at 80, and the climb from 40 slices to 80 from 2.02 times the search's figure to
-    1.68. What is left is the other direction: a fact arriving is offered to every token waiting at
-    the node, and those lists grow with the slices - 20,169 tokens waiting at
-    `has-log-likelihood(?likelihood, ?evidence)` at 80 slices where three facts of that shape are
-    held, so each `is-state` fact walks all of them. Indexing a node's waiting tokens by what they
-    have bound is the next thing to try. Dropping the tokens whose slice is past, which the chain
-    knows can never meet a fact again, is the other, and takes a slice to 0.69, 0.53 and 0.49 of the
-    search's figure at 20, 40 and 80 in the probe that measured it - that one is a decision about
-    what a network may forget on its own. Figures and what was measured are in [DONE.md](DONE.md).
-    Effort: the token index is a change to `rightActivate` and the three places a node's tokens are
-    pushed or filtered; the closing is a small one and a question about its shape.
+12. **A chain's memories grow with its slices. The indexes done 2026-12-02; the growth is left.**
+    A slice of the log chain costs more the longer the chain is. Both sides of a join are keyed now:
+    an alpha memory by the values of its facts' subjects and objects, and a node's waiting tokens by
+    the value they have bound, so a token walks only the facts that can meet it and a fact only the
+    tokens. That came to 16,756 microseconds a slice at 40 slices and 24,593 at 80, where the
+    search's own are 37,696 and 42,592, and a slice's joins from 4,317 and 7,908 to 237 and 355.
+    The climb is still there: joins a slice are 180, 237, 355 and 595 at 20, 40, 80 and 160 slices,
+    and the tokens waiting 2,962, 8,302, 26,182 and 90,742, because a token is made for every match
+    a fact makes and none is ever dropped. What is left is dropping the tokens whose slice is past,
+    which the chain knows can never meet a fact again: a probe took a slice to 0.69, 0.53 and 0.49
+    of the search's figure at 20, 40 and 80. That one is a decision about what a network may forget
+    on its own - a caller saying which slices are closed - and the largest token lists are the
+    price of not asking. Figures and what was measured are in [DONE.md](DONE.md).
+    Effort: the closing is a small change to `src/rete.ms` and a question about its shape.
 
 The folds' design, and what landed, are in [DONE.md](DONE.md).
 
