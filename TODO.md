@@ -293,6 +293,14 @@ because for an aggregate the third field is a body.
     extra records a row are 1.2 ms; the rest is the three predecessor branches, which the fold's
     own body takes 5.7 ms a row to prove. So the arithmetic is not the bill - 15 microseconds a
     slice, one part in three thousand - but proving the fold's body is, at about half the row.
+    What that 6 ms is made of, counted by wrapping the module's globals: 22 goal evaluations a
+    row, and the CPT cell the fold adds is three of the six predicates - `is-to` once, `is-from`
+    nine times, six of them failing, and `has-log-transition` three - 15 of the 22 and 2.3 ms of
+    the 3.5 ms they come to, 0.7 of it in the eight visits that answer nothing. A visit costs 70
+    to 300 microseconds by shape - 296 for the three edges `is-to` returns, 205 for one
+    `has-log-transition`, 127 for one `has-log-alpha`, 72 for an `is-from` that fails - where the
+    answer record is 57, the loop guard's `enterGoal` 20, and the three adds the fold evaluates
+    are under a tenth of a millisecond between them.
     Parity therefore holds for what is answered and not for what it costs: about 150 times
     doc-dbn's step, compiled C# against an interpreter, and the log space adds none of it.
 
