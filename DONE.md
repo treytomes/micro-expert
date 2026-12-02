@@ -284,20 +284,28 @@ reads `name(a, b)`.
   both sides. `explain` names a rule by the same text a withdrawal does (`saidRule`), which is
   what a conclusion drawn by a parsed rule needed: `rule.text` is a method a plain map does not
   have, and reading one there crashed.
-* The cost, measured 2026-12-02 by a throwaway probe that stood the same TCP chain up as facts and
-  added one slice at a time, against `bench/logchain.ms`'s own search loop in the same process:
-  the chain took **137 ms a slice at 20 slices** (two runs after a warm-up, median) against the
-  search's 34, **285 to 365 at 40** against 29 to 36 (a single run and a two-run median - the same
-  swing this machine's clock gives the bench), and **1,269 at 100** (one run after a warm-up)
-  against 50. The step gets dearer as the chain grows where the search stays flat, and the reason
-  is the node's own churn: at 100 slices a slice made 921 `groupFire` calls, each walking all 590
-  readings the node holds to find its own three - 543,534 comparisons, about 54.5 x slices^2 a
-  slice - and at 40 slices 6 `takeBack` walks, each rebuilding `net.facts` and `net.derived` over
-  219 facts and filtering every memory. Of the 1,269 ms slice at 100 slices the bare walk
-  reproduced on its own is 249 ms; at 40 slices 77% of the slice sat inside a top-level `takeBack`
-  walk, and `groupFire`'s own time reads higher than the whole step because a withdrawal runs a
-  fold again - the two overlap and are not additive. A slice that fires each reading and withdraws
-  what the next one moves is paying for values nothing keeps.
+* The cost, measured 2026-12-02 with the row the bench now carries (`bench/logchain.ms`'s fourth:
+  the same TCP chain stepped through the network, a slice at a time, beside the search's own
+  loop). Before the fix, a median of five runs at 40 slices: **257,973 microseconds a slice**
+  through the network against 29,905 through the search, 8.6 times as much, and a slice walked
+  `takeBack` six times, each rebuilding 219 facts and refiltering every memory, with 921
+  `groupFire` calls a slice at 100 slices. The step also got dearer as the chain grew: a throwaway probe had 137 ms a slice at 20
+  slices, 285 to 365 at 40 and 1,269 at 100, against the search's 34, 29 to 36 and 50, because
+  each reading fired a value the next reading withdrew - about 54.5 x slices^2 readings walked a
+  slice, since every call looked through all the readings the node held.
+* What landed: the readings are kept on the token they were read for, and the node fires a token
+  when the pass ends (`markDirty` queues it, `flushGroups` fires it once after `Rete.add` or a
+  retraction's walk, draining what a withdrawal marks again). So a value is claimed once, with
+  every reading the pass gave it, and no intermediate value is claimed and taken back. After: a
+  median of five runs at 40 slices, **57,795 microseconds a slice against the search's 36,005**
+  (1.6 times), 3.15 `groupFire` calls a slice and **no `takeBack` at all** - the churn is gone.
+  The row is the before and after in one place: 20, 40, 80 and 100 slices came to 36,273, 57,795,
+  118,768 and 159,586 microseconds a slice, where the search's stayed 31,752, 36,005, 31,766 and
+  29,505 - and the old chain at 100 slices took 1,269 ms a slice, so the churn was most of it. What is left
+  of the growth is the chain's own memories: every fact arriving is offered to every token
+  waiting, and a chain's tokens grow with its slices, so a slice costs more as the chain lengthens.
+  That is the network's shape rather than the fold node's firing, and cutting it would mean not
+  keeping tokens whose slice is past.
 
 # A confidence a question can name
 

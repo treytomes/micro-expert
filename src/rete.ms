@@ -43,8 +43,8 @@
 //   group nodes     a fold's node: its body is a subnetwork of its own, and every reading that
 //                   subnetwork ends with is kept against the token it was read for, grouped the
 //                   way the search groups them, so a sum, a count, a max or a log-sum-exp fires
-//                   one conclusion per group - and withdraws the one an old value produced when
-//                   the value moves, which a chain of joins cannot say.
+//                   one conclusion per group when the pass ends - and withdraws the one an old
+//                   value produced when the value moves, which a chain of joins cannot say.
 //   productions     the end of a chain: the rule's head with the token's bindings applied,
 //                   added to working memory when it is not already there - which is itself a
 //                   fact arriving at every memory that could meet it, and so on until nothing
@@ -112,9 +112,11 @@ Rete.make = function(triples, rules)
 	// that mistake into a halt that can be seen rather than a hang.
 	net.maxFacts = 20000
 	net.halted = false
-	// A fold worked out again after facts left may withdraw a conclusion, which is another walk of
-	// the same kind: the flag keeps one pass from starting the same pass again.
-	net.refreshing = false
+	// A fold is worked out when the pass ends rather than once a reading, so the tokens with readings
+	// to work out are queued: `dirty` is the queue the pass is holding, and `flushing` says a pass is
+	// firing them, since firing a value can withdraw one and start another walk.
+	net.dirty = []
+	net.flushing = false
 	if rules != null then
 		for rule in rules
 			addRule(net, rule)
@@ -134,6 +136,9 @@ Rete.add = function(items)
 	else
 		insertFact(self, items, null)
 	end if
+	// The facts are in, so this is where the folds they read are worked out - once each, with every
+	// reading the pass gave them.
+	flushGroups(self)
 	return self.facts.len - before
 end function
 
@@ -234,7 +239,6 @@ makeNode = function(net, condition, rule=null)
 		node.rule = rule
 		node.headNames = net.triples.namesOf(rule.head)
 		node.roots = []
-		node.proofs = []
 		for way in bodyWays(net.triples, folded.fold.body)
 			addFoldChain(net, node, way)
 		end for
@@ -255,7 +259,7 @@ addFoldChain = function(net, node, conditions)
 		last.successor = inner
 		last = inner
 	end for
-	last.successor = {"kind": "proof", "node": node}
+	last.successor = {"kind": "proof"}
 	node.roots.push(root.successor)
 end function
 
@@ -476,7 +480,7 @@ arriveAt = function(net, node, token)
 		return
 	end if
 	if node.kind == "proof" then
-		proofAdd(net, node.node, token)
+		proofAdd(net, token)
 		return
 	end if
 	if node.kind == "group" then
@@ -543,39 +547,67 @@ end function
 // ── The group a fold concludes ──────────────────────────────────────────────
 // A fold's value is not read off one token: it is every reading of its body that agrees with the
 // token, grouped the way the search groups them and added up by the same code. So the body is a
-// chain of its own under the node, whose end hands each reading back, and the node fires the value
-// it comes to - once per group, and only while that group reads the same. A sum, a count, a max
-// and a log-sum-exp all move when a fact arrives or leaves, so the node withdraws the conclusion
-// the old value produced before it fires the new one: that is the one thing a chain of joins
-// cannot say, and why the withdrawal came first.
+// chain of its own under the node, whose end hands each reading back to the token it was read for,
+// and that token is fired when the pass ends - once, with every reading the pass gave it. A sum, a
+// count, a max and a log-sum-exp all move when a fact arrives or leaves, so a value that moved has
+// the conclusion the old value produced withdrawn before the new one is fired. Claiming the value a
+// reading at a time would fire and withdraw the same conclusion once a reading, and pay a walk to
+// take back for each: TODO.md item 11 measured that, and this is what it came to.
 
 groupArrive = function(net, node, token)
 	"A token reaches a fold: it is remembered with what it concluded, and the fold's own body is run from it."
-	local = {"binds": token.binds, "facts": [], "fold": token, "groups": {}}
-	node.left.push(local)
+	folding = {"binds": token.binds, "facts": [], "fold": token, "groups": {}, "readings": [],
+		"node": node, "dirty": false}
+	node.left.push(folding)
 	for root in node.roots
-		arriveAt(net, root, {"binds": local.binds, "facts": [], "fold": local})
+		arriveAt(net, root, {"binds": folding.binds, "facts": [], "fold": folding})
 	end for
+	// A fold over no reading is still a value - a count of nothing is zero - so the token is worked
+	// out whether its body found anything or not.
+	markDirty(net, folding)
 end function
 
-proofAdd = function(net, node, token)
-	"One reading of a fold's body arrives: it is kept with the token it was read for, and that token's values are fired again."
-	node.proofs.push({"fold": token.fold, "binds": token.binds, "facts": token.facts})
-	groupFire(net, node, token.fold)
+proofAdd = function(net, token)
+	"One reading of a fold's body arrives: it is kept on the token it was read for, which is fired when the pass ends rather than once a reading."
+	token.fold.readings.push({"binds": token.binds, "facts": token.facts})
+	markDirty(net, token.fold)
+end function
+
+markDirty = function(net, folding)
+	"Notes that a fold has readings to work out, once however many arrive in the pass: the value they come to is claimed when the pass ends."
+	if folding.dirty then return
+	folding.dirty = true
+	net.dirty.push(folding)
+end function
+
+flushGroups = function(net)
+	"Fires every fold that has readings to work out, once each: a value is claimed when its readings are in, so an intermediate one is never claimed and never has to be withdrawn."
+	// Firing a value can withdraw one and start another walk, which marks more folds: the queue is
+	// drained until it is empty rather than read once.
+	if net.flushing then return
+	net.flushing = true
+	while net.dirty.len > 0
+		ready = net.dirty
+		net.dirty = []
+		for folding in ready
+			folding.dirty = false
+			groupFire(net, folding.node, folding)
+		end for
+	end while
+	net.flushing = false
 end function
 
 groupFire = function(net, node, foldToken)
 	"Fires what one token's readings come to, once per group: a group whose value moved has the conclusion the old value produced withdrawn first, and a group that reads the same is left alone."
 	rows = []
-	for proof in node.proofs
-		if not refEquals(proof.fold, foldToken) then continue
+	for reading in foldToken.readings
 		value = 1
 		if not (node.fold isa net.triples.Count) then
-			value = net.triples.constraintValue(node.fold.each, proof.binds)
+			value = net.triples.constraintValue(node.fold.each, reading.binds)
 		end if
 		// A reading whose value is not a number is not one to add up.
 		if not (value isa number) then continue
-		rows.push({"binds": proof.binds, "proofs": proof.facts, "value": value})
+		rows.push({"binds": reading.binds, "proofs": reading.facts, "value": value})
 	end for
 	folded = net.triples.foldRows(node.fold, foldToken.binds, rows, node.headNames)
 	values = {}
@@ -624,9 +656,10 @@ refreshGroups = function(net)
 	for node in net.betas
 		if node.kind != "group" then continue
 		for token in node.left
-			groupFire(net, node, token)
+			markDirty(net, token)
 		end for
 	end for
+	flushGroups(net)
 end function
 
 // ── What a conclusion inherits from its body ────────────────────────────────
@@ -831,9 +864,11 @@ takeBack = function(net, pending, handBack)
 		if node.kind == "join" then
 			node.left = tokensStillHeld(node.left, takenBack)
 		else if node.kind == "group" then
-			// A token reaching a fold is not made of facts, but the readings folded under it are.
+			// A token reaching a fold is not made of facts, but the readings it folded are.
 			node.left = tokensStillHeld(node.left, takenBack)
-			node.proofs = proofsStillHeld(node.proofs, takenBack)
+			for token in node.left
+				token.readings = readingsStillHeld(token.readings, takenBack)
+			end for
 		end if
 	end for
 	net.derived = []
@@ -841,12 +876,8 @@ takeBack = function(net, pending, handBack)
 		net.derived.push net.derivedByClaim[claim]
 	end for
 	// A fold's value can move when a reading leaves, so every fold is worked out again from what is
-	// left. A withdrawal inside that is the same pass and does not start it again.
-	if not net.refreshing then
-		net.refreshing = true
-		refreshGroups(net)
-		net.refreshing = false
-	end if
+	// left - once each, when the walk is done.
+	refreshGroups(net)
 	return gone.len
 end function
 
@@ -974,10 +1005,10 @@ factsStillHeld = function(items, takenBack)
 	return kept
 end function
 
-proofsStillHeld = function(proofs, takenBack)
-	"The proofs among these whose readings are all still held, since a proof that used a fact taken back is no proof."
+readingsStillHeld = function(readings, takenBack)
+	"The readings among these whose facts are all still held, since a reading that used a fact taken back is no reading."
 	kept = []
-	for proof in proofs
+	for proof in readings
 		used = false
 		for fact in proof.facts
 			if takenBack.hasIndex(fact) then

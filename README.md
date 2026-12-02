@@ -734,10 +734,12 @@ out where the facts are: it stands alone on its side of the `equal` and cannot b
 `add`, `multiply` or `divide`. Normalising is two steps - `equal(?total, sum(...))` and then
 `equal(?share, divide(?w, ?total))` - which is what the arithmetic wants anyway. The forward chain
 runs a fold too: the body becomes a subnetwork of its own, and the node above it fires one
-conclusion per group, grouped by the names the rule's head asks for. A fold's value moves when a
-fact arrives or leaves, which a chain of joins cannot say, so the node withdraws the conclusion the
-old value produced before it fires the new one; a group that still reads the same is left alone. A
-fold whose own body folds again is the one the chain leaves out, and `net.skipped` names it.
+conclusion per group, grouped by the names the rule's head asks for. It fires once a pass rather
+than once a reading, so the value a pass comes to is claimed once, when the facts are in. A fold's
+value moves when a fact arrives or leaves, which a chain of joins cannot say, so the node
+withdraws the conclusion the old value produced before it fires the new one; a group that still
+reads the same is left alone. A fold whose own body folds again is the one the chain leaves out,
+and `net.skipped` names it.
 
 A fourth fold keeps a total in log space: `log-sum-exp(?log, <body>)` adds values that are already
 logs, scaling each to the largest before it is added, so a mass far below the smallest double still

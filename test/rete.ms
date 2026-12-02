@@ -281,6 +281,10 @@ run = function(t, ruleModule, reteModule, factsLoader, rulesLoader, h)
 		spo("slice-1", "has-weight", 0.5)])
 	h.check("a fold's body is run as its own subnetwork",
 		derivedTexts(weighted) == ["weights(slice-1, 0.75)"])
+	// Both readings arrived in the one pass, and the value is claimed once at the end of it: the
+	// conclusion is the total, not the first reading's value and then the total.
+	h.check("and its value is claimed when the pass ends",
+		weighted.derived.len == 1 and weighted.derived[0].reasons.len == 1)
 	h.check("and the rule is no longer named as one to leave out", weighted.skipped.len == 0)
 	logRule = rule(spo(v("s"), "log-of", v("l")), [t.Equal.make(v("l"),
 		t.LogSum.make(v("w"), [spo(v("s"), "has-log", v("w"))]))])

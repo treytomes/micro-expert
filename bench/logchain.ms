@@ -13,14 +13,18 @@
 // answers a whole slice - the rows are joined to their alphas by the rule, three answers for a
 // three-state chain - so the figure printed is what one step of a filter costs here.
 //
-// Three rows are measured, and the second is the floor the first pays on top of. The arithmetic
+// Four rows are measured, and the second is the floor the first pays on top of. The arithmetic
 // row steps the same chain with nothing but add and the log-sum-exp, its logs precomputed as a
 // file of CPT cells holds them; what the search, the fold and the proof records add is the
 // difference. The third is the search with its CPT's cells named by destination instead of joined
 // through an edge - one fact a predecessor where the first asks three - which is the fold body
-// TODO.md item 10 records. All three stand the same chain up from the same alphas, and the last
-// slice's log alpha is printed for each, because a fast chain that answers the wrong number is
-// not a measurement.
+// TODO.md item 10 records. The fourth steps the same chain through the network instead, a slice
+// added at a time, which is what the forward chain's fold node costs: DONE.md's group-node entry
+// carries the figure it had when the node fired on every reading, and this row is what compares
+// that with what it costs now. The network row is the slowest of the four by far, and its cost a
+// slice rises as the chain grows, so a long run is minutes of this row alone. All four stand the
+// same chain up from the same alphas, and the last slice's log alpha is printed for each, because a
+// fast chain that answers the wrong number is not a measurement.
 //
 // The facts for one slice are built inside the timed loop, since a filter builds them too. One
 // untimed warm-up runs first and then `benchRuns` timed runs, and the median is quoted - this
@@ -37,6 +41,7 @@
 env["MS_IMPORT_PATH"] = "src"
 
 import "triples"
+import "rete"
 
 // The base log space keeps, taken from the module so the two cannot drift apart.
 euler = triples.eulerNumber
@@ -187,6 +192,48 @@ searchChain = function
 	return chainThrough(step, constants)
 end function
 
+// The same chain through the network: the alphas of a slice are what the rule derived from the
+// slice before, so nothing is carried in by hand and a slice is one `add`.
+sliceRows = function(slice)
+	"The rows a slice answers for: one per state, at that slice."
+	rows = []
+	for to in range(0, stateCount - 1)
+		rows.push(spo("row-" + slice + "-state-" + to, "at-slice", slice))
+		rows.push(spo("row-" + slice + "-state-" + to, "is-state", to))
+	end for
+	return rows
+end function
+
+firstRows = function
+	"The first slice's rows, with the alphas the filter starts from."
+	rows = sliceRows(0)
+	for to in range(0, stateCount - 1)
+		rows.push(spo("row-0-state-" + to, "has-log-alpha", ln(start[to])))
+	end for
+	return rows
+end function
+
+networkChain = function
+	"A slice at a time through the network, which derives the next slice's alphas itself."
+	network = rete.Rete.make(triples, [step])
+	network.add(constants + firstRows)
+	t0 = time
+	for slice in range(1, slices)
+		network.add(sliceRows(slice))
+	end for
+	micros = (time - t0) * 1000000 / steps
+	// The same answer the search row ends on: the loop above stops at the slice the search does.
+	lastRow = "row-" + slices + "-state-"
+	answers = 0
+	last = null
+	for fact in network.derivedOf("has-log-alpha")
+		if fact.subject.indexOf(lastRow) != 0 then continue
+		answers = answers + 1
+		if fact.subject == lastRow + "1" then last = fact.object
+	end for
+	return {"micros": micros, "answers": answers, "last": last}
+end function
+
 namedChain = function
 	return chainThrough(namedStep, namedConstants)
 end function
@@ -242,13 +289,17 @@ print padRight("what one slice costs", 34) + padRight("answers", 9) + padRight("
 searched = measure(@searchChain, "the chain through the search")
 named = measure(@namedChain, "the search with named cells")
 arithmetic = measure(@plainChain, "the same arithmetic alone")
+networked = measure(@networkChain, "the chain through the network")
 
 print ""
 difference = abs(searched.last - arithmetic.last)
 print "the last slice, state 1: " + round(searched.last, 9) + " through the search, " +
-	round(named.last, 9) + " with named cells, " + round(arithmetic.last, 9) + " alone"
+	round(named.last, 9) + " with named cells, " + round(arithmetic.last, 9) + " alone, " +
+	round(networked.last, 9) + " through the network"
 print "the two searches " + abs(searched.last - named.last) + " apart, the search and the " +
-	"arithmetic " + difference + " apart"
+	"arithmetic " + difference + " apart, the network and the search " +
+	abs(networked.last - searched.last) + " apart"
 print "whole run: " + round(searched.micros * steps / 1000) + " ms through the search, " +
 	round(named.micros * steps / 1000) + " ms with named cells, " +
-	round(arithmetic.micros * steps / 1000) + " ms alone"
+	round(arithmetic.micros * steps / 1000) + " ms alone, " +
+	round(networked.micros * steps / 1000) + " ms through the network"
