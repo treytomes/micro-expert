@@ -1808,6 +1808,21 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 		printed(totalled.answers.lines, "  slice-heaviest(slice-2, 0.125)"))
 	h.check("and a max with nothing to take asks for the fact its body is waiting on",
 		printed(totalled.answers.lines, "      has-weight(slice-9, ?w)"))
+	// The group belongs to the answer rather than to the rule: asked with its subject free, the same
+	// file answers once per subject and names each one.
+	groupedPath = scratch("grouped-fold.kb")
+	writeFile(groupedPath, [
+		"slice-weight(?s, ?total) => equal(?total, sum(?w, has-weight(?s, ?w)))"])
+	grouped = startSession([t.SpoTriple.parse("has-weight(slice-1, 0.25)"),
+		t.SpoTriple.parse("has-weight(slice-1, 0.5)"), t.SpoTriple.parse("has-weight(slice-2, 0.125)")],
+		[], ["/load-rules " + quoted(groupedPath), "slice-weight(?s, ?t)"], null, 0, null)
+	file.delete(groupedPath)
+	groupedLines = []
+	for line in grouped.answers.lines
+		if line.indexOf("  slice-weight(") == 0 then groupedLines.push(line)
+	end for
+	h.check("a grouped sum from a rule file answers one total per subject, each named",
+		groupedLines.join("|") == "  slice-weight(slice-1, 0.75)|  slice-weight(slice-2, 0.125)")
 
 	// A fold is the body that used to conclude nothing about when, so its rule went unheard by a
 	// question naming an hour: the fold's proof carries the readings it counted now, and the answer

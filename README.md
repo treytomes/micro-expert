@@ -722,12 +722,12 @@ groups by the names the rule or the question already holds: a fold over a subjec
 that subject's total, and a `?s` still free is one total per subject rather than one over every
 subject's readings. A max never groups, since it picks one winner over every proof and names the
 subject that won. A body with no proof folds to nothing, so a total is 0 and a count is 0; a max
-has nothing to be the largest of, so the branch ends. A question nothing answers names the facts the fold's body is waiting on,
-since those are the ones that would let it fold. A body of several conditions is written
-`and(...)`, and a sum's or a max's proof whose `?each` is not a number ends the branch rather
-than passing for zero. A fold is a value rather than a constraint, so it is worked out where the
-facts are: it stands alone on its side of the `equal` and cannot be nested inside `add`,
-`multiply` or `divide`. Normalising is two steps - `equal(?total, sum(...))` and then
+has nothing to be the largest of, so the branch ends. A question nothing answers names the facts
+the fold's body is waiting on, since those are the ones that would let it fold. A body of several
+conditions is written `and(...)`, and a sum's or a max's proof whose `?each` is not a number ends
+the branch rather than passing for zero. A fold is a value rather than a constraint, so it is worked
+out where the facts are: it stands alone on its side of the `equal` and cannot be nested inside
+`add`, `multiply` or `divide`. Normalising is two steps - `equal(?total, sum(...))` and then
 `equal(?share, divide(?w, ?total))` - which is what the arithmetic wants anyway. The forward chain
 leaves a rule holding one out and names it in `net.skipped`, since a chain that joins one fact at
 a time has no node that folds them; the search answers it.

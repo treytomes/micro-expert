@@ -1746,46 +1746,45 @@ end function
 
 foldTotal = function(fold, binds, facts, rules, depth, open, index=null, shared=null)
 	"A fold's value and the ways it got there, each the bindings it leaves, the readings it stood on and the value it holds: a sum or a count over no proof is 0, a max over none has no value at all, and a value that is not a number ends the branch rather than passing for a zero. A max picks one winner over every proof and keeps the proofs that tie with it; a sum or a count is one value per group."
-	if fold isa Max then
-		// A max picks rather than divides: one value over every proof, and the winner's own
-		// bindings come with it, which is what names the subject the best value came from.
-		best = null
-		ways = []
-		for proved in proveConditions(fold.body, facts, rules, depth, binds, open, index, shared)
-			value = constraintValue(fold.each, proved.binds)
-			if not (value isa number) then return null
-			way = {"binds": proved.binds, "proofs": proved.proofs, "value": value}
-			if best == null or value > best then
-				best = value
-				ways = [way]
-			else if value == best then
-				ways.push(way)
-			end if
-		end for
-		if best == null then return null
-		return {"ways": ways}
-	end if
 	rows = []
 	for proved in proveConditions(fold.body, facts, rules, depth, binds, open, index, shared)
-		// What one proof contributes: ?each worked out under it, and one for a count.
+		// What one proof contributes: ?each worked out under it, and one for a count. A value that
+		// is not a number ends the branch rather than passing for a zero.
 		value = 1
 		if not (fold isa Count) then value = constraintValue(fold.each, proved.binds)
 		if not (value isa number) then return null
 		rows.push({"binds": proved.binds, "proofs": proved.proofs, "value": value})
 	end for
+	// A max picks rather than divides: one value over every proof, and the winner's own bindings
+	// come with it, which is what names the subject the best value came from.
+	if fold isa Max then
+		best = null
+		ways = []
+		for row in rows
+			if best == null or row.value > best then
+				best = row.value
+				ways = [row]
+			else if row.value == best then
+				ways.push(row)
+			end if
+		end for
+		if best == null then return null
+		return {"ways": ways}
+	end if
 	if rows.len == 0 then return {"ways": [{"binds": binds, "proofs": [], "value": 0}]}
-	// ?each is the value being added, so the names it reads are the body's to settle rather than
-	// the answer's: a sum of ?w is one total per subject, not one per reading.
-	eachNames = {}
-	if not (fold isa Count) then eachNames = namesOf(fold.each)
-	// A group is a name the answer already holds, and the body settles for itself.
+	// A group is a name the answer already holds and every reading settles; ?each is the value
+	// being added rather than something to divide by, so the names it reads are not keys.
 	keys = []
 	if shared != null then
-		for row in rows
-			for name in row.binds.indexes
-				if shared.hasIndex(name) and not eachNames.hasIndex(name) and
-					keys.indexOf(name) == null then keys.push(name)
+		eachNames = {}
+		if not (fold isa Count) then eachNames = namesOf(fold.each)
+		for name in shared.indexes
+			if eachNames.hasIndex(name) then continue
+			settled = true
+			for row in rows
+				if not row.binds.hasIndex(name) then settled = false
 			end for
+			if settled then keys.push(name)
 		end for
 	end if
 	groups = {}
@@ -1796,11 +1795,12 @@ foldTotal = function(fold, binds, facts, rules, depth, open, index=null, shared=
 			key = key + "|" + str(row.binds[name])
 		end for
 		if not groups.hasIndex(key) then
-			// A group settles the names it is grouped by and nothing else: the reading's own ?temp
-			// is not the answer's to carry.
+			// A group settles the names it is grouped by through the variables the question asked
+			// with, so an answer names its subject; the reading's own ?temp is not the answer's to
+			// carry.
 			held = copyBinds(binds)
 			for name in keys
-				held[name] = row.binds[name]
+				held = unify(Var.make(name), row.binds[name], held)
 			end for
 			groups[key] = {"binds": held, "proofs": [], "value": 0}
 			order.push(key)

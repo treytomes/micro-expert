@@ -352,14 +352,17 @@ reads `name(a, b)`.
   `and(...)` round trip, the refusals, a max alone in a body), `test/rete.ms` (all three skips),
   `test/session.ms` (a rules file end to end for sum, count and max, one folding both sides of an
   `equal` at the hour a question names, the closure skip, the refused
-  typed lines, the fold report at the prompt). 1848 passing.
+  typed lines, the fold report at the prompt, and a grouped sum asked with its subject free). 1849
+  passing.
 * The group node, for a sum and a count. The names the answer already holds ride down to the body
   (`namesOf`, a `shared` argument on `proveConditions`), and a fold groups its proofs by those the
   sub-body settles itself, leaving out the names `?each` reads since those are the value being
   added: `slice-weight(?s, ?total)` over a free `?s` is 12 and 100, not one total of 112. A group
-  settles only the names it is grouped by, so a reading's own `?temp` is not the answer's to carry.
-  A max is left out on purpose: it picks one winner over every proof and names the subject that won,
-  which is the argmax item 8 settled, and `test/proofs.ms` still holds it to that.
+  settles only the names it is grouped by, through the variables the question asked with, so a
+  reading's own `?temp` is not the answer's to carry and an answer names its subject: `?s` free at
+  the prompt answers `slice-weight(slice-1, 0.75)` and `slice-weight(slice-2, 0.125)`. A max is left
+  out on purpose: it picks one winner over every proof and names the subject that won, which is the
+  argmax item 8 settled, and `test/proofs.ms` still holds it to that.
 
 ## The forward step, if sum and max existed
 
@@ -598,7 +601,7 @@ search).
   clean lines.
 
 Done in `src/triples.ms`, `src/session.ms` and `src/knowledge.ms`, with checks in `test/display.ms`,
-`test/proofs.ms` and `test/session.ms` — 1848 passing, and one failure about `shellArgs` and path
+`test/proofs.ms` and `test/session.ms` — 1849 passing, and one failure about `shellArgs` and path
 resolution that fails at `HEAD` too, so it is this machine rather than this work.
 
 # Annotations as one algebra (semirings)

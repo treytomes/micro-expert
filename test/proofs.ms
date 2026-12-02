@@ -834,15 +834,15 @@ run = function(t, rules, h)
 		t.SpoTriple.make("slice-2", "has-weight", 100, null)]
 	sliceWeight = t.parseRule("slice-weight(?s, ?total) => " +
 		"equal(?total, sum(?w, has-weight(?s, ?w)))")
+	groupedGoal = t.SpoTriple.parse("slice-weight(?s, ?total)")
 	grouped = []
-	for answer in t.proveGoals(t.SpoTriple.parse("slice-weight(?s, ?total)"), weights,
-		[rule(sliceWeight.head, sliceWeight.body)], 2)
-		grouped.push(answer.binds["total"])
+	for answer in t.proveGoals(groupedGoal, weights, [rule(sliceWeight.head, sliceWeight.body)], 2)
+		grouped.push(answerText(groupedGoal, answer))
 	end for
 	grouped.sort
 	namedSlice = t.proveGoals(t.SpoTriple.parse("slice-weight(slice-1, ?total)"), weights,
 		[rule(sliceWeight.head, sliceWeight.body)], 2)
 	h.check("a fold groups by the subject the rule leaves free, one total each",
-		grouped.join("|") == "12|100" and namedSlice.len == 1 and
-			namedSlice[0].binds["total"] == 12)
+		grouped.join("|") == "slice-weight(slice-1, 12)|slice-weight(slice-2, 100)" and
+			namedSlice.len == 1 and namedSlice[0].binds["total"] == 12)
 end function
