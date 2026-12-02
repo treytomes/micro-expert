@@ -148,11 +148,7 @@ because for an aggregate the third field is a body.
 4. **The missing-fact report. Settled 2026-12-02.** Done; in [DONE.md](DONE.md).
 5. **Log-space. Settled 2026-12-02.** Done; in [DONE.md](DONE.md).
 
-6. **Slice indices.** A rule cannot mint a row id, so the unrolled chain needs one row per
-   (slice, state) from the loader — or a single recursive rule, since `equal` evaluates calls and
-   `?t` can be `add(?previous-slice, 1)`. The recursion is the better shape: then `--depth` *is* the
-   time horizon, and its default of 8 becomes a chain of at most eight slices rather than a bug.
-   Effort: small, but it decides what a document's length costs.
+6. **Slice indices. Settled 2026-12-02.** Done; in [DONE.md](DONE.md).
 
 7. **The forward chain.** `bodyWays` returns a reason for a body holding `Not` or a fold, and
    `net.skipped` says which rules that leaves out. The group node — one with its own subnetwork

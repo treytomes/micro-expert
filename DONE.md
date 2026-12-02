@@ -114,14 +114,14 @@ what is still open.
    each to the largest, so a mass far below the smallest double still adds up. Both directions are
    calls shaped like the arithmetic, their second field a base, the word `e` or a number: a file of
    plain probabilities takes the log itself with `log(?p, e)`, and `exp(?lp, e)` brings a log back
-   to the probability it stands for, so a posterior is reported as one. Normalising in log space is
+   to the probability it stands for, so a posterior is reported as one. Normalizing in log space is
    a `subtract`. A two-slice
    chain built that way answers the filter's own numbers: alphas of 0.333, 0.312 and 0.168 with a
    mass of 0.813, and posteriors of 0.4096, 0.3838 and 0.2066, which add to 1.
    A 400-slice chain is where the fold earns its name: the plain filter's product underflows to
    zero at slice 324, while the chain stepped through the KB answers log alphas of -920.17,
    -919.58 and -919.83 at slice 400, a log mass of -918.73 that matches an independent log filter
-   to 1e-13, and posteriors of 0.2381, 0.4286 and 0.3333 that a normalised probability filter
+   to 1e-13, and posteriors of 0.2381, 0.4286 and 0.3333 that a normalized probability filter
    agrees with to the last digit. The mass itself is below a double by then, so only its log
    carries it, which is the point. Cost: 16.9s for the 400 slices asked one row at a
    time, about 42ms a slice; item 10 measures a slice a query.
@@ -320,7 +320,7 @@ Now, beside `AtSpan`'s shape:
   the search. Three things had to follow it:
   `splitOutside` counts `[...]` so a window's comma is not a condition separator, and `renameTriple`
   carries the certainty it renames — it rebuilt each condition from its three fields, which
-  dropped the `~` every time a rule was standardised apart and left the constraint beside it
+  dropped the `~` every time a rule was standardized apart and left the constraint beside it
   comparing a variable nothing had bound.
 * An answer's window is the question's, not the answer's. `substitute` works the window out under
   the bindings, and `answerTriple` used to hand it back on a reading that had nothing else to say
@@ -373,3 +373,27 @@ search).
 Done in `src/triples.ms`, `src/session.ms` and `src/knowledge.ms`, with checks in `test/display.ms`,
 `test/proofs.ms` and `test/session.ms` — 1868 passing, and one failure about `shellArgs` and path
 resolution that fails at `HEAD` too, so it is this machine rather than this work.
+
+# Slice indices (2026-12-02)
+
+A rule's head has two fields, so it cannot spell a row id: `row-7-state-0` is not a term a body can
+build from a slice and a state, and a chain's rows therefore come from the loader, one per (slice,
+state). What the recursion does buy is one rule for every slice, which is what `bench/logchain.ms`
+steps: the body reads `equal(?previous-slice, subtract(?t, 1))` and the previous slice's alphas are
+facts, so `--depth` bounds rule nesting rather than time.
+
+Both shapes were measured with a throwaway probe over the same three-state chain:
+
+| Shape | Depth needed | Cost |
+|---|---|---|
+| one query a slice, rows from the loader | 4, for 5, 20 or 60 slices | 60 slices in about 2.5 s |
+| one query for the whole chain | one level a slice: 4 for 5 slices, 7 for 8 | 8 slices in 11 s at depth 7 |
+
+The second is the shape that makes `--depth` a horizon, and it is the wrong trade: depth 4 answers 60
+slices when the step is one slice a query, where deriving the chain whole costs a level a slice and
+grows far faster than the length does. So the loader keeps writing the rows, one rule answers every
+slice, and the default depth of 8 is not a limit on a document's length.
+
+The alphas the stepped shape answers match the filter's own arithmetic to 1e-13 at 5, 20 and 60
+slices; the whole-chain shape answers the same number at depth 4 for five slices, which is what
+prices it.
