@@ -1045,8 +1045,8 @@ handleLine = function(session, line)
 	// and(has-location(session, ?loc), has-latitude(?loc, ?lat)) joins the two facts the way a
 	// rule would, without being stored as one.
 	if session.triples.groupingOf(session.triples.trimSpace(line)) != null then
-		// A question written as a body may name the moment its conditions have to hold for.
-		body = session.triples.parseBodyPart(line, line, 1)
+		// A body names the moment its conditions have to hold for, as a rule's body does.
+		body = session.triples.parseBodyPart(line, line)
 		if body isa error then
 			repl.say(session, "warning", "  " + body.message)
 			return

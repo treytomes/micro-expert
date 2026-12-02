@@ -670,6 +670,19 @@ name is a shape a body checks, not a predicate a fact stores or a question asks,
 written as one, exponent and all - `1e3` is a thousand - and the digits are checked on
 both sides of the `e`, so `1e` stays text.
 
+A condition may also name what the reading it matches has to say - its hour in `@` and its
+certainty in `~`, the way a question does. `@ ?when` binds the moment the reading holds for, a
+written moment or span keeps only the readings that cover it, and `~ [?lo, ?hi]` keeps the
+certainties inside a window, so a rule compares an hour or a certainty the way one condition
+compares a value with another:
+
+```prolog
+cool-at-dusk(?t) => has-temperature-2m(berlin, ?t) @ 2026-11-25 17:30
+in-low-band(?p, yes) => has-age(?p, ?n) ~ [?lo, ?hi], less-than-or-equal(?lo, 50)
+```
+
+A rule's head takes neither: it says what follows, not when or how surely.
+
 The seven built-in constraint names, and what each one does with a field that is still a
 variable, are in [docs/constraints.md](docs/constraints.md).
 

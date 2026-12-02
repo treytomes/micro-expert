@@ -252,10 +252,13 @@ run = function(t, h)
 	h.check("a moment no reader takes is refused",
 		t.SpoTriple.parse("wakes-up(anna, early) @ 2019-02-30") isa error)
 
-	// A rule is not a fact: its head and its conditions are written bare, so an annotation on
-	// either is refused where the rule is read rather than kept as something it is not.
+	// A rule is not a fact: its head says what follows, so an annotation there is refused where the
+	// rule is read rather than kept as something it is not. A condition names its moment, the way a
+	// question does, and keeps it.
 	h.check("an annotation on a rule's head is refused",
 		t.parseRule("wakes-up(anna, early) @ 2019-04-05 => is-parent-of(anna, ?y)") isa error)
-	h.check("an annotation on a condition is refused",
-		t.parseRule("wakes-up(?x, early) => is-parent-of(?x, ?y) @ 2019-04-05") isa error)
+	timed = t.parseRule("wakes-up(?x, early) => is-parent-of(?x, ?y) @ 2019-04-05")
+	h.check("while a condition's moment is kept, and reads back",
+		not (timed isa error) and timed.body[0].at == "2019-04-05" and
+			timed.body[0].text == "is-parent-of(?x, ?y) @ 2019-04-05")
 end function

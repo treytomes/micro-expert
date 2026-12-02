@@ -16,7 +16,7 @@
 The sibling at `~/projects/lisp-expert` (Cog-Lisp on Pharo) does six things this program cannot,
 and one (a built-in `inherits?`) that a rule already covers here; [lisp-expert.md](lisp-expert.md)
 reviews it against both trees as they stand. Listed by value, with the questions each one would
-answer. **The examples are how a line would read once the work lands — none of them parses
+answer. **The examples are how a line would read once the work lands — most of them do not parse
 today** — and the shape of each is the sibling's, since its semantics are the ones worth copying.
 
 * **A conclusion holds while its supports do.** Done in both directions on 2026-11-29
@@ -30,7 +30,7 @@ today** — and the shape of each is the sibling's, since its semantics are the 
   wrong hour.
 
   ```prolog
-  // today both conditions take every hour's reading: a rule cannot name a moment
+  // a condition can pin its hour now (@ ?when); the conclusion still takes the hull below
   has-icy-road(?p, yes) => and(has-temperature-2m(?p, ?t), less-than(?t, 0),
                                has-precipitation(?p, ?mm), greater-than(?mm, 0))
 
@@ -45,30 +45,13 @@ today** — and the shape of each is the sibling's, since its semantics are the 
   prices the three shapes. Effort: medium for the computation and a side table, large if the file
   format changes; `src/triples.ms`, `src/rete.ms` and `src/knowledge.ms`'s writer.
 
-* **A moment a rule body can name.** Value: high, and it is the other half of the item above. A
-  rule's head and conditions are written bare and an annotation there is refused
-  (`src/knowledge.ms:583`), so a condition takes a timed fact without saying which moment it
-  matched, and a negation cannot be scoped to an hour at all: `not(...)` is proved against the
-  session as it stands. The sibling evaluates a whole query at a parameter (`with-time`,
-  `eval-query-at`) and offers `valid?`/`at` as goals inside a body, so a rule means something at a
-  time.
-
-  ```prolog
-  // the rule reads at the moment the question asks about, every condition with it
-  is-dry-cold(?p) => and(has-temperature-2m(?p, ?t) @ ?now, less-than(?t, 10),
-                         not(has-precipitation(?p, ?mm) @ ?now))
-
-  ? is-dry-cold(berlin) @ 2026-11-22 01:30
-  ? is-dry-cold(?p) @ ?now     // with has-time(session, ?now) settling it, as it does now
-  ```
-
-  Two ways to say it, and either is enough: `@` on a condition, as above, or a query-wide moment
-  the whole body is evaluated at (`--as-of`, or a session setting), which is the sibling's shape
-  and needs no grammar change at all. A question's clock is already pinned once per question
-  (`beginQuestion`), so `?now` in two conditions of one body agrees. Note the grammar work: a
-  condition is a call of exactly two fields today, so this is the first annotation a rule has ever
-  carried. Effort: medium; `src/triples.ms`'s `unifyAt` and `proveGoals`, and `src/knowledge.ms`'s
-  rule reader.
+* **A moment a rule body can name.** Done 2026-12-02 for the grammar half: `@` on a condition, so
+  `is-dry-cold` above reads as written — `@ ?now` settles one hour for the conditions that name it,
+  and `not(... @ ?now)` scopes a negation to that hour. Both body readers take it, and `atAllowed`
+  is gone with the flag it threaded; `unifyAt` needed the alias fix the section below describes.
+  What is left is the other way to say it: one moment for the whole body, named by the question
+  (`--as-of`, or a session setting) rather than by each condition. Effort: small;
+  `beginQuestion` already pins a question's clock once, so it is where the setting would live.
 
 * **`count` and `sum`.** Value: high, and it is the most conventional thing on this list. There is
   arithmetic over a value now (`add`, `subtract`, `multiply`, `divide`, `round` in a constraint
@@ -349,7 +332,7 @@ reads `name(a, b)`.
   body facts and carrying on past a sum of nothing), `test/knowledge.ms` (the file lines, every
   `and(...)` round trip, the refusals, a max alone in a body), `test/rete.ms` (all three skips),
   `test/session.ms` (a rules file end to end for sum, count and max, the closure skip, the refused
-  typed lines, the fold report at the prompt). 1808 passing.
+  typed lines, the fold report at the prompt). 1815 passing.
 * Not done: the group node (item 7). A fold groups by what the body had already
   bound: a free subject folds every subject's, which is what `README.md` says.
 
@@ -523,7 +506,7 @@ Now, beside `AtSpan`'s shape:
 * **A condition may name a certainty.** Both body readers take it — `parseCondition` in
   `src/triples.ms` for a rule typed at the prompt, the one in `src/knowledge.ms` for a file — so
   `has-score(?x, ?s) ~ [?lo, ?hi]` followed by `less-than-or-equal(?lo, 60)` is a rule about how sure
-  it was. An `@` is still refused there: a moment is the reading's own. `test/session.ms` runs the
+  it was. A moment is named there too, which the section below describes. `test/session.ms` runs the
   rule both ways end to end - typed at the prompt, and loaded from a rules file with `/load-rules`,
   which is the only way the file's `parseCondition` is reached - and answers from the closure and
   the search. Three things had to follow it:
@@ -556,11 +539,30 @@ A fact's `~` stays a point. An interval credence is a different semantic from th
 credence `~` already is, and parity's certainty question (task 9 below) is about one reading against
 its siblings, not about a stored range.
 
-## What remains
+## A body names a moment too
 
-* **A body names a certainty, and still not a moment.** `parseCondition` takes `~` in both readers
-  and refuses `@`, so a rule compares how sure a reading was but cannot ask for an hour — that half
-  of parity is still the `@` work above.
+Done 2026-12-02. `parseCondition` refused `@` in both readers, so a rule could say how sure a
+reading was and not when it was — the half of `@` the certainty work left behind. Both readers
+take it now, and `atAllowed` is gone along with the distinction it drew: a condition names its
+moment exactly as a question does, `@ ?when` binding the hour the reading holds for, a written
+moment or span keeping only the readings that cover it, and a call working one out. The head stays
+bare, since it says what follows rather than when or how surely.
+
+Two things had to follow it. `renameTriple` renames the moment a condition names, as it already
+renamed the certainty, since one use of a rule must share neither with another; and `renameTerm`
+gained the `AtSpan` its ends are renamed through. `unifyAt` had been binding the pattern's own name
+rather than the variable a renaming leaves it standing for: `unify(fresh.head, goal)` binds the
+head's `?when_1` to the question's `?when`, so a body bound `when_1` and the answer still printed
+`?when`. It binds the name the alias settles on now, as `unifyTerms` does — and `unifyConfidence`
+with it, since the same slip would have shown in any rule comparing a certainty.
+
+Checks: `test/proofs.ms` (a rule binds the hour of the reading it stood on, a written moment keeps
+one reading, a head still refuses an annotation), `test/knowledge.ms` (the file's body reader takes
+`@`, and still refuses `#`), `test/display.ms` (a condition's moment reads back), `test/session.ms`
+(a rule naming an hour, typed at the prompt and loaded from a rules file, in the closure and the
+search).
+
+## What remains
 * **`--min-confidence` is a global floor that hides nothing.** Now that a question can name its own
   certainty, decide whether the flag becomes the default window rather than the only control.
 * **Probing caution.** `? ` typed at the start of a line is the prompt echo, not syntax: it makes the
@@ -568,7 +570,7 @@ its siblings, not about a stored range.
   clean lines.
 
 Done in `src/triples.ms`, `src/session.ms` and `src/knowledge.ms`, with checks in `test/display.ms`,
-`test/proofs.ms` and `test/session.ms` — 1748 passing, and one failure about `shellArgs` and path
+`test/proofs.ms` and `test/session.ms` — 1815 passing, and one failure about `shellArgs` and path
 resolution that fails at `HEAD` too, so it is this machine rather than this work.
 
 # Annotations as one algebra (semirings)

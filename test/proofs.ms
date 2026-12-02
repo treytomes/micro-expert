@@ -311,14 +311,32 @@ run = function(t, rules, h)
 			hourFacts, [], 0).len == 1)
 	h.check("a reading with no moment answers no moment question",
 		t.proveGoals(whenGoal, [spo("berlin", "has-temperature-2m", 4.1)], [], 0).len == 0)
-	h.check("and a rule's head and conditions still take no annotation",
-		t.parseRule("warm(?p, ?t) => has-temperature-2m(?p, ?t) @ ?when") isa error)
+	h.check("and a rule's head still takes no annotation",
+		t.parseRule("warm(?p, ?t) @ ?when => has-temperature-2m(?p, ?t)") isa error)
 	bodyLine = "and(has-temperature-2m(?p, ?t) @ ?when, has-location(session, ?p))"
-	body = t.parseBodyPart(bodyLine, bodyLine, 1)
+	body = t.parseBodyPart(bodyLine, bodyLine)
 	h.check("an and(...) question names the moment its reading has to hold for",
 		not (body isa error) and body.len == 2 and body[0].at isa t.Var)
-	h.check("while a rule body keeps its conditions bare",
-		t.parseBodyPart("has-temperature-2m(?p, ?t) @ ?when", "a rule line") isa error)
+	conditional = t.parseBodyPart("has-temperature-2m(?p, ?t) @ ?when", "a rule line")
+	h.check("and a rule's condition names it the same way",
+		not (conditional isa error) and conditional[0].at isa t.Var)
+	// The moment is the reading's, so a rule binds the hour it stood on, and a written moment
+	// keeps only the reading that covers it.
+	momentRule = rule(spo(v("t"), "read-at", v("when")),
+		[t.SpoTriple.parse("has-temperature-2m(berlin, ?t) @ ?when")])
+	momentAnswers = t.proveGoals(spo(v("t"), "read-at", v("when")), hourFacts, [momentRule], 1)
+	boundHours = []
+	for answer in momentAnswers
+		boundHours.push(answer.binds["when"])
+	end for
+	h.check("a rule binds the hour of the reading it stood on",
+		momentAnswers.len == 2 and
+			boundHours.indexOf("[2026-11-22 00:00, 2026-11-22 01:00]") != null and
+			boundHours.indexOf("[2026-11-22 20:00, 2026-11-22 21:00]") != null)
+	duskRule = rule(spo(v("t"), "read-at-dusk", "yes"),
+		[t.SpoTriple.parse("has-temperature-2m(berlin, ?t) @ 2026-11-22 20:30")])
+	h.check("a written moment in a body keeps only the reading that covers it",
+		t.proveGoals(spo(v("t"), "read-at-dusk", "yes"), hourFacts, [duskRule], 1).len == 1)
 
 	// ── The certainty a question asks about ──────────────────────────────
 	// '~' is a field of the question the way '@' is: it binds the reading's certainty, and a
@@ -400,7 +418,7 @@ run = function(t, rules, h)
 		t.evaluate(t.Call.make("add-hours", ["2026-11-25 20:00:00", 6]), {}).value == "2026-11-26 02:00:00")
 	// A body asked with no facts yet still asks for the reading, whose call promises ?now.
 	coldBody = t.parseBodyPart("and(has-temperature-2m(berlin, ?t) @ add-hours(has-time(session, ?now), 9))",
-		"a cold question", 1)
+		"a cold question")
 	coldNeeds = t.needsConditions(coldBody, [], [], 8)
 	h.check("a cold body asks for the reading the call settles",
 		coldNeeds.len == 1 and coldNeeds[0].needs.len == 1 and
@@ -460,7 +478,7 @@ run = function(t, rules, h)
 			not t.holdsConstraint(t.constraintOf("not-equal(add-hours(2026-11-25 20:00:00, 2), 2026-11-25 22:00:00)"), {}))
 	h.check("a call written with the wrong number of fields is refused where it is read",
 		t.constraintOf("equal(?x, add-hours(1))") isa error and
-			t.parseBodyPart("and(has-temperature-2m(berlin, ?t) @ add-hours(1))", "a bad call", 1) isa error)
+			t.parseBodyPart("and(has-temperature-2m(berlin, ?t) @ add-hours(1))", "a bad call") isa error)
 	t.clock = null
 
 	// ── Number arithmetic is a call too ─────────────────────────────────

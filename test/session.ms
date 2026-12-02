@@ -1734,6 +1734,34 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 	h.check("and the surer reading the file's rule filters out does not answer",
 		not holds(bandedFile.answers.lines, "in-low-band(zed"))
 
+	// A condition names its moment the way a question does, so a rule says which hour its reading
+	// has to hold for: the reading that covers it concludes, and the day's other one does not.
+	hourFacts = [t.SpoTriple.parse("has-temperature-2m(berlin, 7.3) @ [2026-11-25 17:00, 2026-11-25 18:00]"),
+		t.SpoTriple.parse("has-temperature-2m(berlin, 9.8) @ [2026-11-25 20:00, 2026-11-25 21:00]")]
+	duskRule = rules.Rule.make(spo(v("t"), "cool-at-dusk", "yes"),
+		[t.SpoTriple.parse("has-temperature-2m(berlin, ?t) @ 2026-11-25 17:30")])
+	dusk = startSession(hourFacts + [], [duskRule],
+		["cool-at-dusk(?t, ?v)", "/forward cool-at-dusk"], null, 3, uniqueAge)
+	h.check("a rule's condition names the hour its reading has to hold for",
+		holds(dusk.answers.lines, "cool-at-dusk(7.3, yes)") and
+			not holds(dusk.answers.lines, "cool-at-dusk(9.8"))
+	h.check("and the forward chain concludes that one reading, not the day's other",
+		holds(dusk.answers.lines, "    cool-at-dusk(7.3, yes)") and
+			not holds(dusk.answers.lines, "    cool-at-dusk(9.8"))
+
+	// A rules document has a body reader of its own, so the moment is named through that door too:
+	// read, loaded, derived by the closure, and searched.
+	hourPath = scratch("hour-rules.kb")
+	writeFile(hourPath, [
+		"cool-at-dusk(?t, yes) => has-temperature-2m(berlin, ?t) @ 2026-11-25 17:30"])
+	hourFile = startSession(hourFacts + [], [],
+		["/load-rules " + quoted(hourPath), "cool-at-dusk(?t, ?v)"], null, 3, uniqueAge)
+	file.delete(hourPath)
+	h.check("a rule file's body names a moment", hourFile.session.rules.len == 1)
+	h.check("and the reading it names is the one that answers",
+		holds(hourFile.answers.lines, "cool-at-dusk(7.3, yes)") and
+			not holds(hourFile.answers.lines, "cool-at-dusk(9.8"))
+
 	// A fold is the number doc-dbn's forward step needs: a body alone answers one fact per match,
 	// and a rule sums or counts them into one. Both go through the same file door, and the chain
 	// says why it left the rules out rather than dropping them.

@@ -21,9 +21,10 @@
 //
 // The temporal one is any text the reader in temporal.ms takes, so a short shape is read as
 // it is there, and the text is kept on the triple as it was written. A fact with no '@' is
-// not time-bound, and one with no '~' is fully confident. A rule's head and conditions are
-// written bare, because a rule says what follows rather than when a fact holds, so an
-// annotation there is refused.
+// not time-bound, and one with no '~' is fully confident. A rule's head is written bare,
+// because it says what follows rather than when a fact holds, so an annotation there is
+// refused; a condition is the reading it matches, and names its '@' and '~' the way a
+// question does.
 //
 // A rule is a head and a body joined by '=>':
 //
@@ -541,14 +542,13 @@ parseCondition = function(triples, text)
 	"Reads one condition: a fact, or a constraint call such as not-equal(?x, ?y), built by the caller's triples module."
 	constraint = triples.constraintOf(trimSpace(text))
 	if constraint != null then return constraint
-	// A condition names the certainty it wants the way a question does - '~ 80%', '~ ?c', or a
-	// window to have named - since that is what a rule comparing certainty reads. Its moment
-	// stays the reading's own: '@' is what a question asks with, and a body has nothing to ask
-	// it of.
+	// A condition names what it wants of the reading it matches the way a question does - its
+	// moment in '@' and its certainty in '~' - since that is what a rule comparing an hour or a
+	// certainty reads. '#' is a stored fact's own either way.
 	condition = parseFact(triples, text)
 	if condition isa error then return condition
-	if condition.at != null then
-		return err("a condition takes a '~', and not an '@': " + trimSpace(text))
+	if condition.source != null then
+		return err("a condition takes no '#': " + trimSpace(text))
 	end if
 	return condition
 end function
@@ -572,13 +572,13 @@ parseFact = function(triples, text)
 end function
 
 parseBareFact = function(triples, text)
-	"Reads 'predicate(subject, object)' alone into a triple, or an error; an annotation is refused, since only a stored fact carries one."
+	"Reads 'predicate(subject, object)' alone into a triple, or an error. An annotation is refused here, since this is the reader a rule's head comes through and a head is written bare."
 	text = trimSpace(text)
 	if not balancedQuotes(text) then
 		return err("a quoted value has no closing quote: " + text)
 	end if
 	if triples.indexOfAnnotation(text) != null then
-		return err("an annotation belongs to a fact, not to a rule's head or condition: " + text)
+		return err("an annotation belongs to a fact or a condition, not to a rule's head: " + text)
 	end if
 	called = parseCall(text)
 	if called isa error then return called
@@ -601,7 +601,8 @@ end function
 // ── A fact's annotations ────────────────────────────────────────────
 // A fact's '@' and '~' are read by triples.ms, the module a typed line comes through,
 // so a fact in a file and one typed at the prompt are read by the same code. A rule's
-// head and its conditions are written bare, and that reader refuses an annotation there.
+// head is written bare - it says what follows, not when or how surely - while a
+// condition names both, through the reader above.
 
 // ── Quotes ──────────────────────────────────────────────────────────────────
 // A field may be written in double quotes, so a value can hold what the format would

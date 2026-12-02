@@ -499,9 +499,9 @@ end function
 
 
 SpoTriple.parseBare = function(line)
-	"SpoTriple.parse with no annotations, for a rule's head and conditions, which are written bare: only a stored fact carries one."
+	"SpoTriple.parse with no annotations, for a rule's head: it says what follows rather than when or how surely. A condition names both, so it is read by SpoTriple.parse."
 	if indexOfAnnotation(line) != null then
-		return err("an annotation belongs to a fact, not to a rule's head or condition: " + line)
+		return err("an annotation belongs to a fact or a condition, not to a rule's head: " + line)
 	end if
 	return SpoTriple.parse(line)
 end function
@@ -966,8 +966,11 @@ unifyAt = function(pattern, fact, binds)
 	// whose span covers it, so every reading in the list would answer.
 	asked = pattern.at
 	if asked isa Var then
+		// A rule's fresh copy names its own variables, and unify(fresh.head, goal) may already have
+		// stood them for the question's - ?when_1 for ?when - so the name that settles is the one the
+		// alias ends on, the way unifyTerms binds it.
 		settled = deref(asked, binds)
-		if settled isa Var then return withBinding(binds, asked.name, fact.at)
+		if settled isa Var then return withBinding(binds, settled.name, fact.at)
 		asked = settled
 	end if
 	if asked isa AtSpan then return unifySpan(asked, fact, binds)
@@ -1138,7 +1141,7 @@ unifyConfidence = function(pattern, fact, binds)
 	if not (reading isa number) then return null
 	if asked isa Var then
 		settled = deref(asked, binds)
-		if settled isa Var then return withBinding(binds, asked.name, reading)
+		if settled isa Var then return withBinding(binds, settled.name, reading)
 		if not (settled isa number) then return null
 		if settled == reading then return binds
 		return null
@@ -1160,8 +1163,8 @@ unifyConfidence = function(pattern, fact, binds)
 		if high isa number and reading > high then return null
 		// An end still free is the certainty of the reading it stands on.
 		settled = binds
-		if not (low isa number) then settled = withBinding(settled, asked.low.name, reading)
-		if not (high isa number) then settled = withBinding(settled, asked.high.name, reading)
+		if not (low isa number) then settled = withBinding(settled, low.name, reading)
+		if not (high isa number) then settled = withBinding(settled, high.name, reading)
 		return settled
 	end if
 	if asked == reading then return binds
@@ -1786,10 +1789,13 @@ renameTerm = function(term, suffix)
 		end for
 		return Call.make(term.name, args)
 	end if
-	// A certainty a body names is renamed with it, since the condition beside it compares the
-	// variable the reading bound.
+	// A moment or a certainty a body names is renamed with it, since the condition beside it
+	// compares or carries the variable the reading bound.
 	if term isa ConfidenceSpan then
 		return ConfidenceSpan.make(renameTerm(term.low, suffix), renameTerm(term.high, suffix))
+	end if
+	if term isa AtSpan then
+		return AtSpan.make(renameTerm(term.start, suffix), renameTerm(term.finish, suffix))
 	end if
 	// A fold holds variables of its own - the value and everything its body names - so one use
 	// of a rule cannot share the total with another.
@@ -1804,15 +1810,15 @@ renameTerm = function(term, suffix)
 end function
 
 renameTriple = function(triple, suffix)
-	"Copies a triple, renaming the variables in its fields and in the certainty it names."
+	"Copies a triple, renaming the variables in its fields and in the moment and certainty it names."
 	if triple isa SpoTriple then
-		// A moment travels as it stands: no body names one, and a head takes no annotation.
 		renamed = SpoTriple.make(renameTerm(triple.subject, suffix),
 			renameTerm(triple.predicate, suffix), renameTerm(triple.object, suffix),
-			triple.at, renameTerm(triple.confidence, suffix), triple.source, triple.fetched)
-		// A condition that names a certainty names it for this use: dropping it here would leave
-		// the copy asking for nothing, and the condition beside it comparing a variable no
-		// reading ever bound.
+			renameTerm(triple.at, suffix), renameTerm(triple.confidence, suffix),
+			triple.source, triple.fetched)
+		// A condition that names a moment or a certainty names it for this use: dropping either
+		// would leave the copy asking for nothing, and the condition beside it comparing a variable
+		// no reading ever bound.
 		renamed.confidenceStated = triple.confidenceStated
 		return renamed
 	end if
@@ -3052,23 +3058,18 @@ splitConditions = function(text)
 	return splitOutside(text, ",", true)
 end function
 
-parseCondition = function(text, line, atAllowed=0)
+parseCondition = function(text, line)
 	"Reads one condition of a rule body: a triple, or a constraint such as not-equal(?x, ?y), equal(?n, 18), years-since(2019-04-01, ?n) or less-than-or-equal(?n, 18)."
 	text = trimSpace(text)
 	if text == "" then return err(badRule(line))
 	constraint = constraintOf(text)
 	if constraint != null then return constraint
-	// A condition may name the certainty it wants the way a question does - '~ 80%', '~ ?c', or a
-	// window to have named - since that is what a rule comparing certainty reads. A moment is not
-	// a body's to name: '@' belongs to the reading the condition matches, and only a question
-	// written as a body - and(...) typed at the prompt - is asking for one. '#' is a stored fact's
-	// own either way.
+	// A condition names what it wants of the reading it matches the way a question does - its
+	// moment in '@', a moment or a variable to hold one, and its certainty in '~' - since that is
+	// what a rule comparing an hour or a certainty reads. '#' is a stored fact's own either way.
 	triple = SpoTriple.parse(text)
 	if triple isa error then return triple
 	if triple.source != null then return err("a condition takes no '#': " + text)
-	if triple.at != null and not atAllowed then
-		return err("a condition takes a '~', and not an '@': " + text)
-	end if
 	return triple
 end function
 
@@ -3188,13 +3189,13 @@ constraintOf = function(text)
 	return Comparison.make(comparisonNames[name], leftTerm, rightTerm)
 end function
 
-parseBodyPart = function(text, line, atAllowed=0)
+parseBodyPart = function(text, line)
 	"Reads one piece of a rule body into the conditions it stands for: a fact, a constraint, and(...) flattened, or or(...) and not(...) as one condition."
 	text = trimSpace(text)
 	if text == "" then return err(badRule(line))
 	called = groupingOf(text)
 	if called == null then
-		condition = parseCondition(text, line, atAllowed)
+		condition = parseCondition(text, line)
 		if condition isa error then return condition
 		return [condition]
 	end if
@@ -3203,14 +3204,14 @@ parseBodyPart = function(text, line, atAllowed=0)
 	parts = splitConditions(inner)
 	if called.name == "not" then
 		if parts.len != 1 then return err(badRule(line))
-		body = parseBodyPart(parts[0], line, atAllowed)
+		body = parseBodyPart(parts[0], line)
 		if body isa error then return body
 		return [Not.make(body)]
 	end if
 	if called.name == "and" then
 		conditions = []
 		for part in parts
-			more = parseBodyPart(part, line, atAllowed)
+			more = parseBodyPart(part, line)
 			if more isa error then return more
 			conditions = conditions + more
 		end for
@@ -3218,7 +3219,7 @@ parseBodyPart = function(text, line, atAllowed=0)
 	end if
 	alternatives = []
 	for part in parts
-		alternative = parseBodyPart(part, line, atAllowed)
+		alternative = parseBodyPart(part, line)
 		if alternative isa error then return alternative
 		alternatives.push(alternative)
 	end for

@@ -395,16 +395,21 @@ run = function(t, knowledge, h)
 		refusedFact("won-prize(bill, sprint) @ 2002-04-05 extra"))
 
 	// A rule says what follows rather than when a fact holds, so its head carries no annotation.
-	// Its body may name a certainty the way a question does, since a rule comparing certainty
-	// reads one; a moment is not the body's to name.
+	// Its body names what it wants of the reading the way a question does - the moment in '@' and
+	// the certainty in '~' - since that is what a rule comparing either reads.
 	h.check("a rule's head takes no annotation",
 		knowledge.parseRules(t, ["is-anything(?x, ?y) @ 2002-04-05 => is-parent-of(?y, ?x)"]) isa error)
-	h.check("a rule's body takes no moment",
-		knowledge.parseRules(t, ["is-anything(?x, ?y) => is-parent-of(?y, ?x) @ 2002-04-05"]) isa error)
+	timedBody = knowledge.parseRules(t,
+		["is-anything(?x, ?y) => is-parent-of(?y, ?x) @ 2002-04-05"])
+	h.check("a rule's body names the moment its reading has to hold for",
+		not (timedBody isa error) and timedBody[0].body[0].at == "2002-04-05")
 	bandedBody = knowledge.parseRules(t,
 		["is-anything(?x, ?y) => is-parent-of(?y, ?x) ~ [?lo, ?hi]"])
 	h.check("a rule's body names a certainty the way a question does",
 		not (bandedBody isa error) and bandedBody[0].body[0].confidence isa t.ConfidenceSpan)
+	h.check("and a body still takes no '#'",
+		knowledge.parseRules(t,
+			["is-anything(?x, ?y) => is-parent-of(?y, ?x) # open-meteo/forecast 2026-11-22"]) isa error)
 
 	// /save-facts writes the annotations back, and what it writes reads again.
 	h.check("an annotated fact is written with its annotations",
