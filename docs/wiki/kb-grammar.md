@@ -423,6 +423,45 @@ stands on a fact with no `@` is timed by the reading it used, and a body of bare
 nothing about when. The window is what a question matches and what `@ ?when` binds, so a
 question inside the span answers and one beyond it does not.
 
+### A predicate a fact names
+
+A condition's predicate may be a variable, and a fact may hold the name it stands for: written as
+text in an object field, bound, then used where the name would be.
+
+```prolog
+has-transition-name(1, has-log-transition-to-1)   // which predicate state 1's cells carry
+has-log-transition-to-1(0, -0.693147)             // ...and the cells themselves
+has-log-transition-to-1(1, -0.510826)
+```
+
+The name is text — a bare word may hold it, since a name in an object field is text like any
+other — and it is bound before the condition that uses it is proved:
+
+```prolog
+has-log-alpha(?row, ?log) =>
+  and(at-slice(?row, ?t), equal(?previous-slice, subtract(?t, 1)), is-state(?row, ?to),
+      is-state(?likelihood, ?to), has-log-likelihood(?likelihood, ?evidence),
+      equal(?log-total, log-sum-exp(?term,
+        and(at-slice(?previous, ?previous-slice), is-state(?previous, ?from),
+            has-log-alpha(?previous, ?before), has-transition-name(?to, ?name),
+            ?name(?from, ?transition), equal(?term, add(?before, ?transition))))),
+      equal(?log, add(?evidence, ?log-total)))
+```
+
+`?name(?from, ?transition)` is a call whose predicate is a variable, and it is read the way the
+same call would be with the name written out: the facts are grouped by predicate once a query
+starts, so a predicate settled before the condition is proved still costs one lookup, and a family
+of predicates needs one binding rather than one rule each. What it cannot do is build a name: the
+text has to be written, in a fact or in a variable bound from one, so `?name` stands for a name a
+file holds and never for one assembled at proof time.
+
+The shape earns its facts when the alternative is a join: a cell a predecessor reads through three
+predicates — `is-to`, `is-from` and `has-log-transition` — is one `?name` condition here.
+`bench/logchain.ms` measures the difference over a three-state chain: 7.5 ms of a 33 ms slice.
+Its cost is the schema: each state's cells name a predicate of their own, so a schema that
+declares predicates declares the whole family, and one it does not know reads as a predicate
+taking any number of values at one moment.
+
 ## Constraints
 
 ```bnf

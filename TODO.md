@@ -280,10 +280,14 @@ because for an aggregate the third field is a body.
 10. **Measured 2026-12-02, by `bench/logchain.ms`.** doc-dbn's forward filter and Viterbi over a
     K-state chain take a few hundred microseconds a slice in C#. Here a slice is one query - the
     slice's rows joined to the alphas before them, the log-sum-exp between - and a three-state
-    chain costs **about 48 ms a slice**: the medians over 200 and 400 slices ran 41 to 57 ms,
-    five runs each after a warm-up, the fastest 44 and the slowest 77, and a 400-slice run takes
-    about 20 s. The figure is flat as the chain grows, because a slice's body reads exactly one
-    slice back, and the last slice's log alpha matches the same filter written out in
+    chain costs **33 to 37 ms a slice**: the medians over 200 and 400 slices were 33.2 and
+    36.7 ms, five runs each after a warm-up, the fastest 31.2 and the slowest 38.4, and a 400-slice
+    run takes about 15 s. An earlier stand of the same bench, before it carried the third row,
+    gave 41 to 57 ms with the fastest 44 and the slowest 77 for the same slice - the same 48 facts
+    and the same records - so that spread is this machine's clock, which swings by tens of percent
+    between stands, rather than a cheaper chain since. The figure is flat as the chain grows,
+    because a slice's body reads exactly one slice back, and the last slice's log alpha matches the
+    same filter written out in
     probabilities and logs to 1e-13, so what is measured is a step and not a wrong answer.
     Where a row goes, measured with the same step and a throwaway probe: the search proves the
     slice over 48 facts and builds 75 proof records for it - an answer each, with its goal, its

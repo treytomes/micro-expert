@@ -28,8 +28,11 @@
 // divided by its steps.
 //
 // The comparison this exists for is doc-dbn's: its forward filter and its Viterbi step take a few
-// hundred microseconds a slice in C# over a K-state chain, where a three-state chain here costs
-// about 48 ms one. TODO.md item 10 carries both numbers.
+// hundred microseconds a slice in C# over a K-state chain, where the search here costs 33 to 37 ms
+// one at both 200 and 400 slices. An earlier stand of this bench, before it carried the third row,
+// gave 41 to 57 ms for the same slice, and the work a slice carries has not changed, so that spread
+// is this machine's clock - it swings by tens of percent between stands. TODO.md item 10 carries
+// both figures and says which is which.
 
 env["MS_IMPORT_PATH"] = "src"
 
