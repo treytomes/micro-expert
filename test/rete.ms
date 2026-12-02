@@ -232,6 +232,19 @@ run = function(t, ruleModule, reteModule, factsLoader, rulesLoader, h)
 	h.check("the rules that can run still run", skipping.derived.len == 1)
 	h.check("nothing is concluded from an absence",
 		skipping.derivedOf("is-only-child-of").len == 0)
+	// Naming the hour inside the negation makes it no more runnable: the chain still cannot take a
+	// conclusion back, so the rule is left out rather than run against every hour at once.
+	scopedAbsence = rule(spo("berlin", "is-dry", "yes"),
+		[t.SpoTriple.parse("has-temperature-2m(berlin, ?t) @ ?now"),
+			t.constraintOf("less-than(?t, 10)"),
+			t.Not.make([t.SpoTriple.parse("has-precipitation-2m(berlin, ?mm) @ ?now")])])
+	scopedNet = build([scopedAbsence], [
+		t.SpoTriple.make("berlin", "has-temperature-2m", 8, "[2026-11-22 17:00, 2026-11-22 18:00]"),
+		t.SpoTriple.make("berlin", "has-precipitation-2m", 0.4, "[2026-11-22 18:00, 2026-11-22 19:00]")])
+	h.check("a negation naming an hour is left out of the network",
+		scopedNet.skipped.len == 1 and scopedNet.skipped[0].reason.indexOf("not(...)") != null)
+	h.check("so no hour is concluded for it at all",
+		scopedNet.derivedOf("is-dry").len == 0)
 
 	// A head that concludes a variable its body never binds is not a fact any chain can state.
 	unsafeRule = rule(spo(v("x"), "has-age", v("n")), [spo(v("x"), "has-birthdate", v("b"))])

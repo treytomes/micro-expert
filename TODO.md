@@ -45,13 +45,18 @@ today** — and the shape of each is the sibling's, since its semantics are the 
   prices the three shapes. Effort: medium for the computation and a side table, large if the file
   format changes; `src/triples.ms`, `src/rete.ms` and `src/knowledge.ms`'s writer.
 
-* **A moment a rule body can name.** Done 2026-12-02 for the grammar half: `@` on a condition, so
+* **A moment a rule body can name.** Done 2026-12-02: `@` on a condition, so
   `is-dry-cold` above reads as written — `@ ?now` settles one hour for the conditions that name it,
   and `not(... @ ?now)` scopes a negation to that hour. Both body readers take it, and `atAllowed`
   is gone with the flag it threaded; `unifyAt` needed the alias fix the section below describes.
-  What is left is the other way to say it: one moment for the whole body, named by the question
-  (`--as-of`, or a session setting) rather than by each condition. Effort: small;
-  `beginQuestion` already pins a question's clock once, so it is where the setting would live.
+  A question names one hour for the whole body
+  (`? damp(berlin, ?a) @ 2026-11-22 19:30`), and `matchingRules` reads each condition that names no
+  moment of its own at that hour (`askedHour`, `bodyAt`), so a body reasons over the hour asked
+  for rather than concluding a window its two hours span and being filtered afterwards. A condition
+  that names its own keeps it, a negation's body and a choice's alternatives are the same body, and
+  a question with no `@` still takes whichever hour answers. Not done: a fold's own body is read at
+  every hour, since its conditions hang off a value rather than standing in the body, and a `?`
+  line that is only a body has no goal to name an hour on.
 
 * **`count` and `sum`.** Value: high, and it is the most conventional thing on this list. There is
   arithmetic over a value now (`add`, `subtract`, `multiply`, `divide`, `round` in a constraint
@@ -332,7 +337,7 @@ reads `name(a, b)`.
   body facts and carrying on past a sum of nothing), `test/knowledge.ms` (the file lines, every
   `and(...)` round trip, the refusals, a max alone in a body), `test/rete.ms` (all three skips),
   `test/session.ms` (a rules file end to end for sum, count and max, the closure skip, the refused
-  typed lines, the fold report at the prompt). 1822 passing.
+  typed lines, the fold report at the prompt). 1830 passing.
 * Not done: the group node (item 7). A fold groups by what the body had already
   bound: a free subject folds every subject's, which is what `README.md` says.
 
@@ -571,7 +576,7 @@ search).
   clean lines.
 
 Done in `src/triples.ms`, `src/session.ms` and `src/knowledge.ms`, with checks in `test/display.ms`,
-`test/proofs.ms` and `test/session.ms` — 1822 passing, and one failure about `shellArgs` and path
+`test/proofs.ms` and `test/session.ms` — 1830 passing, and one failure about `shellArgs` and path
 resolution that fails at `HEAD` too, so it is this machine rather than this work.
 
 # Annotations as one algebra (semirings)

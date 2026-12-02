@@ -712,4 +712,41 @@ run = function(t, rules, h)
 		[rule(duskOnly.head, duskOnly.body)], 2)
 	h.check("and a constraint compares the end it named",
 		dusk.len == 1 and dusk[0].binds["mm"] == 0.4)
+
+	// ── The question names one hour for the whole body ──────────────────────
+	// A body of two conditions over a day's readings concludes the window that spans the hours they
+	// came from, so asking about an hour inside that window used to take an answer the body had
+	// drawn from two other hours. The question's '@' is the hour the body stands at instead.
+	daybook = [
+		t.SpoTriple.make("berlin", "has-temperature-2m", 5, "[2026-11-22 17:00, 2026-11-22 18:00]"),
+		t.SpoTriple.make("berlin", "has-temperature-2m", 6, "[2026-11-22 19:00, 2026-11-22 20:00]"),
+		t.SpoTriple.make("berlin", "has-precipitation-2m", 0.4, "[2026-11-22 19:00, 2026-11-22 20:00]")]
+	dampRule = t.parseRule("damp(?p, yes) => and(has-temperature-2m(?p, ?t), " +
+		"has-precipitation-2m(?p, ?mm), greater-than(?mm, 0))")
+	damper = [rule(dampRule.head, dampRule.body)]
+	wholeDay = t.proveGoals(t.SpoTriple.parse("damp(berlin, ?a)"), daybook, damper, 2)
+	wholeDayAt = []
+	for answer in wholeDay
+		wholeDayAt.push(answer.at)
+	end for
+	wholeDayAt.sort
+	h.check("a body naming no hour reads them all, and concludes the window that spans them",
+		wholeDayAt.join("|") ==
+			"[2026-11-22 17:00:00, 2026-11-22 20:00:00]|[2026-11-22 19:00, 2026-11-22 20:00]")
+	atDusk = t.proveGoals(t.SpoTriple.parse("damp(berlin, ?a) @ 2026-11-22 19:30"), daybook,
+		damper, 2)
+	h.check("the hour the question names is the hour the body reads",
+		atDusk.len == 1 and atDusk[0].at == "[2026-11-22 19:00, 2026-11-22 20:00]")
+	h.check("and an hour the body read nothing at is no answer, though the window spans it",
+		t.proveGoals(t.SpoTriple.parse("damp(berlin, ?a) @ 2026-11-22 17:30"), daybook, damper,
+			2).len == 0)
+	// A condition naming its own moment keeps it, so a rule that is about the day still answers the
+	// question that names an hour, as long as the reading it names covers that hour.
+	ownHour = t.parseRule("was-cold(?p, yes) => has-temperature-2m(?p, ?t) @ 2026-11-22 17:30, " +
+		"less-than(?t, 10)")
+	h.check("a condition that names its own hour keeps it",
+		t.proveGoals(t.SpoTriple.parse("was-cold(berlin, ?a) @ 2026-11-22 17:30"), daybook,
+			[rule(ownHour.head, ownHour.body)], 2).len == 1 and
+			t.proveGoals(t.SpoTriple.parse("was-cold(berlin, ?a) @ 2026-11-22 19:30"), daybook,
+				[rule(ownHour.head, ownHour.body)], 2).len == 0)
 end function

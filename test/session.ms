@@ -1762,6 +1762,27 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 		holds(hourFile.answers.lines, "cool-at-dusk(7.3, yes)") and
 			not holds(hourFile.answers.lines, "cool-at-dusk(9.8"))
 
+	// The same door with a negation scoped to the hour the conditions before it settle: the search
+	// answers the hour that is dry, and the closure leaves the rule out rather than concluding an
+	// absence it could not take back.
+	dryPath = scratch("dry-rules.kb")
+	writeFile(dryPath, [
+		"is-dry(?p, yes) => and(has-temperature-2m(?p, ?t) @ ?now, less-than(?t, 10), " +
+			"not(has-precipitation-2m(?p, ?mm) @ ?now))"])
+	dryHours = [
+		t.SpoTriple.make("berlin", "has-temperature-2m", 8, "[2026-11-22 17:00, 2026-11-22 18:00]"),
+		t.SpoTriple.make("berlin", "has-temperature-2m", 9, "[2026-11-22 18:00, 2026-11-22 19:00]"),
+		t.SpoTriple.make("berlin", "has-precipitation-2m", 0.4, "[2026-11-22 17:00, 2026-11-22 18:00]")]
+	dried = startSession(dryHours + [], [], ["/load-rules " + quoted(dryPath),
+		"is-dry(berlin, ?v)", "/forward is-dry"], null, 3, uniqueAge)
+	file.delete(dryPath)
+	h.check("a rule file's negation is scoped to the hour the body settled",
+		dried.session.rules.len == 1 and
+			printed(dried.answers.lines, "  is-dry(berlin, yes) @ [2026-11-22 18:00, 2026-11-22 19:00]"))
+	h.check("and the closure says why it left that rule out",
+		holds(dried.answers.lines, "backward chaining still answers is-dry") and
+			holds(dried.answers.lines, "not(...)"))
+
 	// A fold is the number doc-dbn's forward step needs: a body alone answers one fact per match,
 	// and a rule sums or counts them into one. Both go through the same file door, and the chain
 	// says why it left the rules out rather than dropping them.
@@ -2083,16 +2104,15 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 	h.check("two readings that never meet leave the span they cover",
 		printed(apart.answers.lines,
 			"  has-icy-road(berlin, yes) @ [2026-11-22 17:00:00, 2026-11-22 21:00:00]"))
-	// And that span is what a question matches: an hour inside it answers, an hour beyond it
-	// does not.
+	// And the hour a question names is the hour its body reads, so an hour inside that span is no
+	// answer: the two readings never shared one, which is what the span was standing in for.
 	inSpan = startSession([frostHour, lateRain], [icyRule],
 		["has-icy-road(berlin, ?answer) @ 2026-11-22 20:00"], null, 0, icyTypes)
 	beyondSpan = startSession([frostHour, lateRain], [icyRule],
 		["has-icy-road(berlin, ?answer) @ 2026-11-22 22:00"], null, 0, icyTypes)
-	h.check("a question inside the span is answered by the conclusion",
-		printed(inSpan.answers.lines,
-			"  has-icy-road(berlin, yes) @ [2026-11-22 17:00:00, 2026-11-22 21:00:00]"))
-	h.check("and a question beyond it is not",
+	h.check("a question names the hour the body reads, so an hour it read nothing at is no answer",
+		printed(inSpan.answers.lines, "  no solution found at depth 8"))
+	h.check("and a question beyond the span is not either",
 		printed(beyondSpan.answers.lines, "  no solution found at depth 8"))
 	// Two windows that overlap leave what they overlap: the hours both readings cover.
 	longFrost = t.SpoTriple.make("berlin", "has-temperature-2m", -1.0, "[2026-11-22 17:00, 2026-11-22 20:00]")

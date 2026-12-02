@@ -683,6 +683,12 @@ in-low-band(?p, yes) => has-age(?p, ?n) ~ [?lo, ?hi], less-than-or-equal(?lo, 50
 
 A rule's head takes neither: it says what follows, not when or how surely.
 
+A question can name one hour for a whole body instead of each condition naming its own: in
+`? is-wet(berlin, ?v) @ 2026-11-25 17:30` a condition that names no moment reads at 17:30, so the
+rule reasons over that hour rather than being answered from another hour whose window happened to
+cover it. A condition that names its own keeps it, and a question with no `@` takes whichever hour
+answers.
+
 The seven built-in constraint names, and what each one does with a field that is still a
 variable, are in [docs/constraints.md](docs/constraints.md).
 

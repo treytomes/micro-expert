@@ -1899,13 +1899,19 @@ canonicalLabel = function(part, names)
 	return names[part.name]
 end function
 
-askedMoment = function(goal, binds)
-	"The instant a question asks for, or null when it asks for whichever moment answers: a moment written at the '@', or one a call worked out."
+askedHour = function(goal, binds)
+	"The moment a question names for its whole body, as it was written, or null when it asks for whichever moment answers: a moment or a span at the '@', or a call that works one out. A variable names the reading's own, so it names none."
 	if goal.at == null then return null
 	asked = evaluate(goal.at, binds)
-	if asked == null then return null
-	if not (asked.value isa string) or asked.value[:1] == "[" then return null
-	moment = temporal.DateTime.receive(asked.value)
+	if asked == null or not (asked.value isa string) then return null
+	return asked.value
+end function
+
+askedMoment = function(goal, binds)
+	"The instant a question asks for, or null when it asks for whichever moment answers, or for a span: the moment askedHour names, when it is one."
+	asked = askedHour(goal, binds)
+	if asked == null or asked[:1] == "[" then return null
+	moment = temporal.DateTime.receive(asked)
 	if moment isa error then return null
 	return moment
 end function
@@ -2209,15 +2215,51 @@ matchingFacts = function(goal, facts, binds, index=null)
 	return matches
 end function
 
+// ── The hour a question stands at ───────────────────────────────────────────
+// A question names the hour for a whole body - '? is-wet(berlin, ?v) @ 2026-11-25 17:30' - and a
+// condition that names no moment of its own reads at that hour. Filtering the conclusion is not the
+// same thing: a body that read two hours concludes the window that spans them, so the hour asked
+// for fell inside a window the body never stood on together.
+
+bodyAt = function(conditions, moment)
+	"Each condition of a body that names no moment of its own, taken at the hour the question named: one that names its own keeps it, and a negation's body and a choice's alternatives are the same body."
+	if moment == null then return conditions
+	pinned = []
+	for condition in conditions
+		if condition isa SpoTriple then
+			if condition.at != null then
+				pinned.push(condition)
+				continue
+			end if
+			copied = SpoTriple.make(condition.subject, condition.predicate, condition.object, moment,
+				condition.confidence, condition.source, condition.fetched)
+			copied.confidenceStated = condition.confidenceStated
+			pinned.push(copied)
+		else if condition isa Not then
+			pinned.push(Not.make(bodyAt(condition.body, moment)))
+		else if condition isa Or then
+			alternatives = []
+			for alternative in condition.alternatives
+				alternatives.push(bodyAt(alternative, moment))
+			end for
+			pinned.push(Or.make(alternatives))
+		else
+			pinned.push(condition)
+		end if
+	end for
+	return pinned
+end function
+
 matchingRules = function(goal, rules, binds)
-	"Every rule whose head meets the goal: the rule, a fresh copy of its body, and the bindings."
+	"Every rule whose head meets the goal: the rule, a fresh copy of its body read at the hour the question names when it names one, and the bindings."
+	hour = askedHour(goal, binds)
 	matches = []
 	for candidate in rules
 		if not predicatesMeet(goal, candidate.head, binds) then continue
 		fresh = standardizeApart(candidate)
 		matched = unify(fresh.head, goal, binds)
 		if matched != null then
-			matches.push({"rule": candidate, "body": fresh.body, "binds": matched})
+			matches.push({"rule": candidate, "body": bodyAt(fresh.body, hour), "binds": matched})
 		end if
 	end for
 	return matches
