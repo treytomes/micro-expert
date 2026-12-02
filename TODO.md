@@ -62,7 +62,10 @@ today** — and the shape of each is the sibling's, since its semantics are the 
   too (`foldAt`, `pinnedFold`), since a count, a total or a max is over the body the rule stands
   on, and its answer stands on the readings that body proved, so a body that is only a count
   holds for the hours it counted and answers when the question names one.
-  Not done: a `?` line that is only a body has no goal to name an hour on.
+  A `?` line that is only a body names one after the body, where a goal would carry it
+  (`? and(...) @ 2026-11-22 18:30`, read by `parseBodyLine`), so every condition reads at that
+  hour and the day's other readings are not answers. A variable there names each reading's own,
+  as it does on a goal, and so names none.
 
 * **`count` and `sum`.** Value: high, and it is the most conventional thing on this list. There is
   arithmetic over a value now (`add`, `subtract`, `multiply`, `divide`, `round` in a constraint
@@ -343,7 +346,7 @@ reads `name(a, b)`.
   body facts and carrying on past a sum of nothing), `test/knowledge.ms` (the file lines, every
   `and(...)` round trip, the refusals, a max alone in a body), `test/rete.ms` (all three skips),
   `test/session.ms` (a rules file end to end for sum, count and max, the closure skip, the refused
-  typed lines, the fold report at the prompt). 1841 passing.
+  typed lines, the fold report at the prompt). 1844 passing.
 * Not done: the group node (item 7). A fold groups by what the body had already
   bound: a free subject folds every subject's, which is what `README.md` says.
 
@@ -584,7 +587,7 @@ search).
   clean lines.
 
 Done in `src/triples.ms`, `src/session.ms` and `src/knowledge.ms`, with checks in `test/display.ms`,
-`test/proofs.ms` and `test/session.ms` — 1841 passing, and one failure about `shellArgs` and path
+`test/proofs.ms` and `test/session.ms` — 1844 passing, and one failure about `shellArgs` and path
 resolution that fails at `HEAD` too, so it is this machine rather than this work.
 
 # Annotations as one algebra (semirings)

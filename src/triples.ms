@@ -3267,6 +3267,31 @@ constraintOf = function(text)
 	return Comparison.make(comparisonNames[name], leftTerm, rightTerm)
 end function
 
+parseBodyLine = function(text, line)
+	"Reads a line that is only a body, as {conditions, moment}: the moment is the hour the whole body is read at, written after it - and(...) @ 2026-11-22 18:30 - or null when the line names none. Null when the line is not a body at all."
+	text = trimSpace(text)
+	// The moment stands after the body's own close, so a condition naming its own hour keeps it:
+	// only a sign outside the brackets is the line's. What stands before that sign has to be the
+	// body on its own, or the line is a fact with annotations and none of this is its.
+	signAt = indexOfOutside(text, "@", true)
+	written = text
+	if signAt != null then written = trimSpace(text[:signAt])
+	if groupingOf(written) == null then return null
+	moment = null
+	if signAt != null then
+		read = readAtTerm(text[signAt + 1:])
+		if read isa error then return read
+		if trimSpace(read.rest) != "" then
+			return err("a body line ends at the moment it names: " + text)
+		end if
+		// A variable names each reading's own hour on a goal, and so names none: it leaves the
+		// body as free as it would be with nothing written after it.
+		if not (read.text isa Var) then moment = read.text
+	end if
+	conditions = parseBodyPart(written, line)
+	if conditions isa error then return conditions
+	return {"conditions": conditions, "moment": moment}
+end function
 parseBodyPart = function(text, line)
 	"Reads one piece of a rule body into the conditions it stands for: a fact, a constraint, and(...) flattened, or or(...) and not(...) as one condition."
 	text = trimSpace(text)

@@ -2032,6 +2032,41 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 		null, 0, whenTypes)
 	h.check("and a question written as a body names it the same way",
 		printed(whenBody.answers.lines, "  has-temperature-2m(berlin, 9.8) @ " + whenHour))
+	// A body that is the whole line has no goal to put the hour after, so it names one after the
+	// body: every condition reads at that hour, and the day's other readings are not answers.
+	dayHours = [
+		t.SpoTriple.make("berlin", "has-temperature-2m", 8, "[2026-11-22 17:00, 2026-11-22 18:00]"),
+		t.SpoTriple.make("berlin", "has-temperature-2m", 6, "[2026-11-22 18:00, 2026-11-22 19:00]"),
+		t.SpoTriple.make("berlin", "has-temperature-2m", 20, "[2026-11-22 19:00, 2026-11-22 20:00]")]
+	coldBody = "and(has-temperature-2m(berlin, ?t), less-than(?t, 10))"
+	namedBody = startSession(dayHours, [], [coldBody + " @ 2026-11-22 18:30"], null, 0,
+		whenTypes)
+	h.check("a body line names one hour for the whole body",
+		printed(namedBody.answers.lines,
+			"  has-temperature-2m(berlin, 6) @ [2026-11-22 18:00, 2026-11-22 19:00]") and
+			not holds(namedBody.answers.lines, "has-temperature-2m(berlin, 8)"))
+	// A variable names each reading's own hour on a goal, and so names none here either: the body
+	// stays as free as it would be with nothing after it, each condition holding at its own hour
+	// rather than the two being held to one.
+	spreadBody = [
+		t.SpoTriple.make("berlin", "has-temperature-2m", 8, "[2026-11-22 17:00, 2026-11-22 18:00]"),
+		t.SpoTriple.make("berlin", "has-humidity-2m", 70, "[2026-11-22 18:00, 2026-11-22 19:00]")]
+	spreadTypes = {"has-temperature-2m": ["text", "number"],
+		"has-humidity-2m": ["text", "number"]}
+	askedWhen = startSession(spreadBody, [],
+		["and(has-temperature-2m(berlin, ?t), has-humidity-2m(berlin, ?h)) @ ?when"], null, 0,
+		spreadTypes)
+	h.check("a variable for the hour names none, so each condition keeps its own",
+		printed(askedWhen.answers.lines,
+			"  has-temperature-2m(berlin, 8) @ [2026-11-22 17:00, 2026-11-22 18:00]") and
+			printed(askedWhen.answers.lines,
+				"  has-humidity-2m(berlin, 70) @ [2026-11-22 18:00, 2026-11-22 19:00]"))
+	wholeDayBody = startSession(dayHours, [], [coldBody], null, 0, whenTypes)
+	h.check("while the same body with no hour answers every cold reading",
+		printed(wholeDayBody.answers.lines,
+			"  has-temperature-2m(berlin, 8) @ [2026-11-22 17:00, 2026-11-22 18:00]") and
+			printed(wholeDayBody.answers.lines,
+				"  has-temperature-2m(berlin, 6) @ [2026-11-22 18:00, 2026-11-22 19:00]"))
 
 	// ── The clock asked as an offset ───────────────────────────────────────
 	// A question names its hour as a call: the clock, nine hours on, is the reading the span

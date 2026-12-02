@@ -1040,18 +1040,18 @@ handleLine = function(session, line)
 		addRule(session, line)
 		return
 	end if
-	// A line that is only a grouping - and(...), or(...), not(...) - is a body rather than a
-	// fact: it is read the way a rule's body is and asked as a one-off rule with no head, so
-	// and(has-location(session, ?loc), has-latitude(?loc, ?lat)) joins the two facts the way a
-	// rule would, without being stored as one.
-	if session.triples.groupingOf(session.triples.trimSpace(line)) != null then
-		// A body names the moment its conditions have to hold for, as a rule's body does.
-		body = session.triples.parseBodyPart(line, line)
-		if body isa error then
-			repl.say(session, "warning", "  " + body.message)
-			return
-		end if
-		askBody(session, body, line)
+	// A line that is only a grouping - and(...), or(...), not(...) - is a body rather than a fact:
+	// it is read the way a rule's body is and asked as a one-off rule with no head, so
+	// and(has-location(session, ?loc), has-latitude(?loc, ?lat)) joins the two facts the way a rule
+	// would, without being stored as one. It names one hour for the whole body where a goal would
+	// carry it (and(...) @ 2026-11-22 18:30), so the day's other readings are not answers.
+	body = session.triples.parseBodyLine(line, line)
+	if body isa error then
+		repl.say(session, "warning", "  " + body.message)
+		return
+	end if
+	if body != null then
+		askBody(session, body.conditions, body.moment, line)
 		return
 	end if
 	// A line in square brackets is a span and not a value: the two dates it lies between, read
@@ -1414,9 +1414,10 @@ askGoal = function(session, goal)
 	askQuestion(session, {"goal": goal, "conditions": [goal], "text": goal.text})
 end function
 
-askBody = function(session, conditions, line)
-	"Answers a line that is only a grouping, as a one-off rule with no head: the conditions are proved the way a rule's body is, and the answer is the fact each of them settled."
-	askQuestion(session, {"goal": null, "conditions": conditions, "text": session.triples.trimSpace(line)})
+askBody = function(session, conditions, moment, line)
+	"Answers a line that is only a grouping, as a one-off rule with no head: the conditions are proved the way a rule's body is, and the answer is the fact each of them settled. A moment named for the line is the hour the whole body is read at."
+	askQuestion(session, {"goal": null, "conditions": session.triples.bodyAt(conditions, moment),
+		"text": session.triples.trimSpace(line)})
 end function
 
 placeClocks = function(session)

@@ -687,7 +687,9 @@ A question can name one hour for a whole body instead of each condition naming i
 `? is-wet(berlin, ?v) @ 2026-11-25 17:30` a condition that names no moment reads at 17:30, so the
 rule reasons over that hour rather than being answered from another hour whose window happened to
 cover it. A condition that names its own keeps it, and a question with no `@` takes whichever hour
-answers.
+answers. A line that is only a body has no goal to carry the hour, so it names one after the body:
+`? and(has-temperature-2m(berlin, ?t), less-than(?t, 10)) @ 2026-11-25 17:30`. A variable there
+names each reading's own hour, as it does on a goal, and so names none.
 
 The seven built-in constraint names, and what each one does with a field that is still a
 variable, are in [docs/constraints.md](docs/constraints.md).
