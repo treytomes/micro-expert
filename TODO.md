@@ -244,6 +244,12 @@ because for an aggregate the third field is a body.
    probabilities cannot take a log of one itself, which is the loader's job either way. A two-slice
    chain built that way answers the filter's own numbers: alphas of 0.333, 0.312 and 0.168 with a
    mass of 0.813, and posteriors of 0.4096, 0.3838 and 0.2066, which add to 1.
+   A 400-slice chain is where the fold earns its name: the plain filter's product underflows to
+   zero at slice 324, while the chain stepped through the KB answers log alphas of -920.17,
+   -919.58 and -919.83 at slice 400, a log mass of -918.73 that matches an independent log filter
+   to 1e-13, and posteriors of 0.2381, 0.4286 and 0.3333 that a normalised probability filter
+   agrees with to the last digit. The mass itself is below a double by then, so only its log
+   carries it, which is the point. Cost: 16.9s for the 400 slices, about 42ms a slice.
 
 6. **Slice indices.** A rule cannot mint a row id, so the unrolled chain needs one row per
    (slice, state) from the loader — or a single recursive rule, since `equal` evaluates calls and
