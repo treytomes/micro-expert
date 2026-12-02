@@ -13,11 +13,14 @@
 // answers a whole slice - the rows are joined to their alphas by the rule, three answers for a
 // three-state chain - so the figure printed is what one step of a filter costs here.
 //
-// Two rows are measured, and the second is the floor the first pays on top of. The arithmetic row
-// steps the same chain with nothing but add and the log-sum-exp, its logs precomputed as a file of
-// CPT cells holds them; what the search, the fold and the proof records add is the difference.
-// Both rows stand the same chain up from the same alphas, and the last slice's log alpha is
-// printed for both, because a fast chain that answers the wrong number is not a measurement.
+// Three rows are measured, and the second is the floor the first pays on top of. The arithmetic
+// row steps the same chain with nothing but add and the log-sum-exp, its logs precomputed as a
+// file of CPT cells holds them; what the search, the fold and the proof records add is the
+// difference. The third is the search with its CPT's cells named by destination instead of joined
+// through an edge - one fact a predecessor where the first asks three - which is the fold body
+// TODO.md item 10 records. All three stand the same chain up from the same alphas, and the last
+// slice's log alpha is printed for each, because a fast chain that answers the wrong number is
+// not a measurement.
 //
 // The facts for one slice are built inside the timed loop, since a filter builds them too. One
 // untimed warm-up runs first and then `benchRuns` timed runs, and the median is quoted - this
@@ -99,6 +102,21 @@ if step isa error then
 	exit 1
 end if
 
+// The same step with the CPT's cells named by destination: a state's cells take a predicate of
+// their own, one fact a state says which, and the body asks for that name rather than for an edge.
+namedStep = triples.parseRule("has-log-alpha(?row, ?log) => and(at-slice(?row, ?t), " +
+	"equal(?previous-slice, subtract(?t, 1)), is-state(?row, ?to), " +
+	"is-state(?likelihood, ?to), has-log-likelihood(?likelihood, ?evidence), " +
+	"equal(?log-total, log-sum-exp(?term, and(at-slice(?previous, ?previous-slice), " +
+	"is-state(?previous, ?from), has-log-alpha(?previous, ?before), " +
+	"has-transition-name(?to, ?name), ?name(?from, ?transition), " +
+	"equal(?term, add(?before, ?transition))))), " +
+	"equal(?log, add(?evidence, ?log-total)))")
+if namedStep isa error then
+	print "error: " + namedStep
+	exit 1
+end if
+
 // The chain's own facts: the CPT as logs, and one likelihood per state.
 constants = []
 for from in range(0, stateCount - 1)
@@ -109,13 +127,28 @@ for from in range(0, stateCount - 1)
 		constants.push(spo(edge, "has-log-transition", logMatrix[from][to]))
 	end for
 end for
+likelihoods = []
 for to in range(0, stateCount - 1)
-	constants.push(spo("likelihood-" + to, "is-state", to))
-	constants.push(spo("likelihood-" + to, "has-log-likelihood", logEvidence))
+	likelihoods.push(spo("likelihood-" + to, "is-state", to))
+	likelihoods.push(spo("likelihood-" + to, "has-log-likelihood", logEvidence))
 end for
+constants = constants + likelihoods
 
-searchChain = function
-	"Steps the chain one query a slice: the slice's rows, the alphas before them, the fold between."
+// The same CPT as cells a state names, and one fact a state holding the name: what the fold body
+// asks for instead of an edge, so one fact answers a predecessor where the first asks three.
+namedConstants = []
+for from in range(0, stateCount - 1)
+	for to in range(0, stateCount - 1)
+		namedConstants.push(spo(from, "has-log-transition-to-" + to, logMatrix[from][to]))
+	end for
+end for
+for to in range(0, stateCount - 1)
+	namedConstants.push(spo(to, "has-transition-name", "has-log-transition-to-" + to))
+end for
+namedConstants = namedConstants + likelihoods
+
+chainThrough = function(step, constants)
+	"Steps the chain one query a slice with this step and these constants."
 	facts = []
 	for to in range(0, stateCount - 1)
 		facts.push(spo("row-0-state-" + to, "at-slice", 0))
@@ -145,6 +178,14 @@ searchChain = function
 		end for
 	end for
 	return {"micros": (time - t0) * 1000000 / steps, "answers": answered.len, "last": last}
+end function
+
+searchChain = function
+	return chainThrough(step, constants)
+end function
+
+namedChain = function
+	return chainThrough(namedStep, namedConstants)
 end function
 
 plainChain = function
@@ -196,11 +237,15 @@ print padRight("what one slice costs", 34) + padRight("answers", 9) + padRight("
 	padRight("median", 9) + "slowest"
 
 searched = measure(@searchChain, "the chain through the search")
+named = measure(@namedChain, "the search with named cells")
 arithmetic = measure(@plainChain, "the same arithmetic alone")
 
 print ""
 difference = abs(searched.last - arithmetic.last)
 print "the last slice, state 1: " + round(searched.last, 9) + " through the search, " +
-	round(arithmetic.last, 9) + " alone, " + difference + " apart"
+	round(named.last, 9) + " with named cells, " + round(arithmetic.last, 9) + " alone"
+print "the two searches " + abs(searched.last - named.last) + " apart, the search and the " +
+	"arithmetic " + difference + " apart"
 print "whole run: " + round(searched.micros * steps / 1000) + " ms through the search, " +
+	round(named.micros * steps / 1000) + " ms with named cells, " +
 	round(arithmetic.micros * steps / 1000) + " ms alone"
