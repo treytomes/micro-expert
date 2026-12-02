@@ -19,75 +19,11 @@ reviews it against both trees as they stand. Listed by value, with the questions
 answer. **The examples are how a line would read once the work lands — most of them do not parse
 today** — and the shape of each is the sibling's, since its semantics are the ones worth copying.
 
-* **A conclusion holds while its supports do.** Done in both directions on 2026-11-29
-  (`conclusionWindow` in `src/triples.ms`, called by the search's `proveGoals` and the network's
-  `conclusionOf`): intersect every support's window, take their hull when they never meet, and
-  keep a lone reading's text as written. What is left of the sibling's rule
-  (`expert/forward-chaining.lisp:455-536`) is `derived-intervals` and `merge-intervals` — union a
-  rule's firings and join windows that touch, so a run of hours is one claim instead of one per
-  hour. Its hull is a compromise — nothing proves the road was icy across the whole span — but it
-  is a span a reader can see and question, where a first-support stamp was a claim about the
-  wrong hour.
+Three of the six are finished - a conclusion's window, a condition's own moment, and `count` and
+`sum` - and their text is in [DONE.md](DONE.md). The four that are left follow.
 
-  ```prolog
-  // a condition can pin its hour now (@ ?when); the conclusion still takes the hull below
-  has-icy-road(?p, yes) => and(has-temperature-2m(?p, ?t), less-than(?t, 0),
-                               has-precipitation(?p, ?mm), greater-than(?mm, 0))
 
-  ? has-icy-road(berlin, yes) @ 2026-11-22 05:00   // the body read at 05:00, where nothing stands
-  ? has-icy-road(berlin, yes) @ ?when             // the window, [01:00, 06:00] here, end exclusive
-  ? has-freezing-hours(berlin, yes) @ ?when       // the whole run of cold hours, as one span
-  ```
 
-  A written hour is the hour the body reads, not a filter on the hull the unfiltered answer carries:
-  asking about one hour of a hull is a different question from asking what the hull was, and the
-  body has to have read that hour for it to answer.
-
-  The storage is why this is not a one-line fix: a fact is keyed by its whole line, `at` included
-  (`sameClaimAt`, `src/triples.ms:334-350`), so a computed window cannot go in the field the claim
-  is keyed by without one conclusion becoming several facts. [lisp-expert.md](lisp-expert.md) §4
-  prices the three shapes. Effort: medium for the computation and a side table, large if the file
-  format changes; `src/triples.ms`, `src/rete.ms` and `src/knowledge.ms`'s writer.
-
-* **A moment a rule body can name.** Done 2026-12-02: `@` on a condition, so
-  `is-dry-cold` above reads as written — `@ ?now` settles one hour for the conditions that name it,
-  and `not(... @ ?now)` scopes a negation to that hour. Both body readers take it, and `atAllowed`
-  is gone with the flag it threaded; `unifyAt` needed the alias fix the section below describes.
-  A question names one hour for the whole body
-  (`? damp(berlin, ?a) @ 2026-11-22 19:30`), and `matchingRules` reads each condition that names no
-  moment of its own at that hour (`askedHour`, `bodyAt`), so a body reasons over the hour asked
-  for rather than concluding a window its two hours span and being filtered afterwards. A condition
-  that names its own keeps it, a negation's body and a choice's alternatives are the same body, and
-  a question with no `@` still takes whichever hour answers. A fold's own body is read at that hour
-  too (`foldAt`, `pinnedFold`), since a count, a total or a max is over the body the rule stands
-  on, and its answer stands on the readings that body proved, so a body that is only a count
-  holds for the hours it counted and answers when the question names one.
-  A `?` line that is only a body names one after the body, where a goal would carry it
-  (`? and(...) @ 2026-11-22 18:30`, read by `parseBodyLine`), so every condition reads at that
-  hour and the day's other readings are not answers. A variable there names each reading's own,
-  as it does on a goal, and so names none.
-
-* **`count` and `sum`.** Value: high, and it is the most conventional thing on this list. There is
-  arithmetic over a value now (`add`, `subtract`, `multiply`, `divide`, `round` in a constraint
-  field), but nothing counts or totals what a body found, so a whole class of question the
-  weather vocabulary invites has no rule behind it. The sibling has `(count ?n <goal>)` and
-  `(sum ?total ?value <goal>)`, nested inside one another, in both directions, no matches giving
-  zero and the minimum confidence across the matches.
-
-  ```prolog
-  // six or more hours below freezing is a day the roads get salted
-  needs-salting(?p, yes) => and(count(?cold, and(has-temperature-2m(?p, ?t) @ ?w, less-than(?t, 0))),
-                                greater-than-or-equal(?cold, 6))
-
-  ? needs-salting(berlin, ?answer)
-  ? has-rain-total(berlin, ?mm)          // sum over the day's readings, not the day's highs
-  ```
-
-  Both take one sub-body, as the sibling's do — `count(?n, <goal>)`, `sum(?total, ?value, <goal>)`
-  — so a count over two conditions nests `and` inside it, which is the shape a condition that
-  carries a body already has in `not`.
-  Effort: medium; `src/triples.ms`'s condition reader and `proveGoals`, plus a group in
-  `src/rete.ms` where the outer binding forms one total per token.
 
 * **A certainty that can be inconclusive, and two derivations that combine.** Value: high for the
   first half, medium for the second. A `~ n%` reading currently propagates as the weakest link and
@@ -175,7 +111,7 @@ Raised 2026-12-01. What would have to exist here before `~/projects/doc-dbn`'s d
 networks could be **evaluated** in a knowledge base rather than only described by one. Measured the
 same day by writing `HiddenChainNetwork.Build`'s three-state chain out as a domain and asking it the
 forward step. The examples below are how a line would read, and the aggregating ones now parse
-(see *What landed*).
+(see *What landed* in [DONE.md](DONE.md)).
 
 What already holds, so it is not on the list: the CPT cell stores as a reified row on a `number`
 field (`has-probability(edge-0-to-1, 0.3)`); `/mermaid` draws the 2-TBN — the intra-slice edge and
@@ -204,54 +140,11 @@ because for an aggregate the third field is a body.
 
 ## The order the work goes in
 
-1. **A constraint whose last field is a body.** `isConstraint` gains `sum`, `count`, `max`; but
-   `constraintOf` must stop requiring two fields and read the tail with `parseBodyPart`, the reader
-   `not(...)` and `or(...)` already go through. `splitTopLevel`'s bracket counting already keeps a
-   nested body's commas apart, so the split is the smaller half.
-   Effort: medium; `src/triples.ms`'s `constraintOf` and `isConstraint`.
-
-2. **Settle it where the facts are.** `applyConstraint(constraint, binds)` is pure over bindings —
-   no facts, no rules, no depth — so an aggregate cannot live there. It belongs in `proveConditions`
-   beside the `Not` branch, which is the only condition that already reaches a sub-body, and it must
-   decrement depth the way that branch does or a rule joined to itself will not terminate.
-   Effort: medium; `src/triples.ms`'s `proveConditions`.
-
-3. **Renaming and the head check.** `standardizeApart` copies a rule per use through
-   `renameConstraint`; an aggregate holds a body and a variable of its own, so both have to be
-   renamed or two uses in one proof share `?total`. This has already bitten once: `renameTriple`
-   rebuilt a condition from its three fields, so a condition's `~` vanished on every use until it
-   was made to carry its annotations. `settles` must say the first field is one the
-   constraint settles, or `addRule`/`unboundVars` refuse a head the body has in fact bound — the
-   hole `years-since` and `equal` already fill.
-   Effort: small-medium; `renameConstraint`, `settles`, `varsIn`.
-
-4. **The missing-fact report. Settled 2026-12-02.** `bodyRequirements` mirrors `proveConditions`
-   for the "a solution would need one of these" panel; a fold with no value now reports its own
-   body's requirements, so the panel names the facts one level down. It also dropped the
-   "no proofs" stop, which was hiding what a sum that folded nothing left for the conditions
-   after it.
-   Effort: small-medium; `bodyRequirements` in `src/triples.ms`.
-
-5. **Log-space. Settled 2026-12-02, with `log-sum-exp`.** `add`/`multiply` on probabilities
-   underflow long before a document's worth of slices; doc-dbn keeps every forward, backward,
-   Viterbi and EM step in log-space with `LogSumExp` for exactly this. Either `log`/`exp` join the
-   call names, or the honest one — a `log-sum-exp` aggregate, since summing logs and
-   exponentiating is not the same total.
-   What landed is the honest one: `equal(?log, log-sum-exp(?each, <body>))` adds the logs, scaling
-   each to the largest, so a mass far below the smallest double still adds up. Both directions are
-   calls shaped like the arithmetic, their second field a base, the word `e` or a number: a file of
-   plain probabilities takes the log itself with `log(?p, e)`, and `exp(?lp, e)` brings a log back
-   to the probability it stands for, so a posterior is reported as one. Normalising in log space is
-   a `subtract`. A two-slice
-   chain built that way answers the filter's own numbers: alphas of 0.333, 0.312 and 0.168 with a
-   mass of 0.813, and posteriors of 0.4096, 0.3838 and 0.2066, which add to 1.
-   A 400-slice chain is where the fold earns its name: the plain filter's product underflows to
-   zero at slice 324, while the chain stepped through the KB answers log alphas of -920.17,
-   -919.58 and -919.83 at slice 400, a log mass of -918.73 that matches an independent log filter
-   to 1e-13, and posteriors of 0.2381, 0.4286 and 0.3333 that a normalised probability filter
-   agrees with to the last digit. The mass itself is below a double by then, so only its log
-   carries it, which is the point. Cost: 16.9s for the 400 slices asked one row at a
-   time, about 42ms a slice; item 10 measures a slice a query.
+1. **A constraint whose last field is a body. Settled 2026-12-02.** Done; in [DONE.md](DONE.md).
+2. **Settle it where the facts are. Settled 2026-12-02.** Done; in [DONE.md](DONE.md).
+3. **Renaming and the head check. Settled 2026-12-02.** Done; in [DONE.md](DONE.md).
+4. **The missing-fact report. Settled 2026-12-02.** Done; in [DONE.md](DONE.md).
+5. **Log-space. Settled 2026-12-02.** Done; in [DONE.md](DONE.md).
 
 6. **Slice indices.** A rule cannot mint a row id, so the unrolled chain needs one row per
    (slice, state) from the loader — or a single recursive rule, since `equal` evaluates calls and
@@ -264,11 +157,7 @@ because for an aggregate the third field is a body.
    that folds once per token arriving — is what is left.
    Effort: medium for the skip, medium-large for the group node.
 
-8. **Argmax, for decoding. Settled 2026-12-02, with `max`.** `max` keeps only the proofs that tie
-   at the top, so the winning proof's own bindings are settled beside the score and a traceback is
-   ordinary questions, one slice at a time. No fourth field, and nothing written down and matched
-   again: reading the winner back by score fails where `?each` is worked out per proof, since the
-   product is no fact's to match, and float equality would be deciding it.
+8. **Argmax, for decoding. Settled 2026-12-02, with `max`.** Done; in [DONE.md](DONE.md).
 
 9. **Certainty is not a distribution.** Now that a question can filter on `~` (below), what is left
    is semantic: `~ n%` is a credence, taken as the weakest link across a body, and sibling facts are
@@ -328,117 +217,8 @@ because for an aggregate the third field is a body.
     Parity therefore holds for what is answered and not for what it costs: about 150 times
     doc-dbn's step, compiled C# against an interpreter, and the log space adds none of it.
 
-## What adding sum, count and max would take
+The folds' design, and what landed, are in [DONE.md](DONE.md).
 
-**The shape.** An aggregate is a *value*, not a constraint: two fields, the second a body, and
-`equal` is what binds the total - the division `add(a, b)` already follows. Settled 2026-12-02.
-
-```prolog
-equal(?total, sum(?each, <body>))   // ?total is the sum of ?each over every proof of body
-equal(?n, count(<body>))            // ?n is how many proofs body has
-equal(?best, max(?each, <body>))    // ?best is the largest ?each any proof of body gives
-```
-
-All three are built, and `max`'s argmax is the fold's: it keeps the proofs that tie at the top, so
-the winner's bindings come with the score (item 8). The body is read by `parseBodyPart`, so an
-aggregate nests the way `not(...)` does and can hold `and(...)`, `or(...)` and another aggregate.
-
-**Where it settles.** Not in `applyConstraint`, which never sees a fact, and not in `evaluate`
-either, which is handed a term and bindings and no facts to range over. `proveConditions` calls the
-sub-body's `proveConditions` at the depth it was given — the `Not` branch is the template, since
-`proveGoals` has already taken one off for a rule's body — then folds the bindings it gets back: the
-sum of the substituted `?each` over every proof, and the count of proofs.
-The fold is arithmetic on `constraintValue`, so a call in `?each` is worked out per proof, which is
-how `equal(?term, multiply(?before, ?transition))` in the sum's body puts a number in reach of the
-sum.
-
-**What the proof tree shows.** `not(...)` adds no step, because an absence has no derivation.
-A sum has one — the aggregate — but its sub-body's proofs are the reasons it holds, and a tree that
-printed all of them would print every path through the chain. The choice is a single step naming
-the total and how many proofs it folded, with the sub-body reachable behind it, or the whole fold
-drawn out. Prefer the first: the tree is read by a person, and the aggregate is the derivation.
-
-**No matches.** `sum` over nothing is 0 and `count` over nothing is 0 — both are answers, since a
-body with no proof is a body that contributed nothing. `max` over nothing is not an answer at all,
-and the branch should end rather than bind 0, which is the same rule a comparison follows when a
-side is not a number.
-
-**Two smaller places.** `Rule.text` prints `condition.text`, so a new class with one is all that
-needs there; and a constraint line with a value in every field is answered true or false today,
-where a fully-ground `sum(3, ...)` is not a truth and should be refused with a reason.
-
-**What it does not buy.** Parameters still have to come from outside. Baum–Welch re-estimates a CPT
-until it stops moving, which is a loop over the whole sequence writing facts back; the search is
-monotone and has no loop, so learning stays a host-language job around `/load-facts` — as it is in
-doc-dbn, which trains once and saves a binary. Parity here means *running* a given DBN, not fitting
-one.
-
-## What landed: sum, max, count and log-sum-exp, as values
-
-Done 2026-12-02. `equal(?total, sum(?each, <body>))`, `equal(?best, max(?each, <body>))` and
-`equal(?n, count(<body>))` — values beside `add(a, b)`, never constraints, so every call still
-reads `name(a, b)`.
-
-* `src/triples.ms`: `Sum` and `Max` (`each`, `body`) and `Count` (`body`), `isFold`, `readFold`
-  (one reader for the shape a sum and a max share) and `equalSide` (the body read by
-  `parseBodyPart`, so a fold nests), `foldOf`/`foldWays`/`foldTotal`, and one branch each in `proveConditions`
-  and `bodyRequirements`. What `foldOf` finds is a fold either way, so `proveConditions`, the rete's
-  skip and the reader never list the classes again. One proof's contribution is a line in
-  `foldTotal` rather than a helper of its own.
-* Both sides of an `equal` may fold, and then the totals are compared with each other:
-  `equal(count(and(has-temperature-2m(?p, ?t), less-than(?t, 10))), count(and(has-temperature-2m(?p, ?w))))`
-  holds where the two agree. `foldWays` returns the ways either shape holds (a total met by a
-  value, or two totals meeting), and `mergeBinds` keeps only the bindings both ways agree on. `foldAt` pins every fold the `equal` holds rather than the first
-  one it finds, so both bodies read at the hour a question names.
-* Argmax is the fold's, not a fourth field: `foldTotal` keeps the proofs that tie at the top and
-  returns their bindings, so `proveConditions` goes on under each winner's bindings and the term
-  that gave the best value is settled beside it. Read back afterwards it would not work where
-  `?each` is a product, which is the case decoding cares about; a free variable in the body makes
-  the max the best of every subject, and names the one it came from.
-* A fold may not nest inside `add`/`multiply`/`divide`: `evaluate` has no facts to fold, so
-  `equalSide` refuses it where it is written, and `README.md` says so.
-* `src/rete.ms`: a body folding is left out of the chain with its own reason (`foldReason`).
-  `bodyWays` returns the reason string rather than null, and `forwardLeftOut` now says the reason
-  the chain recorded instead of hard-coding `not(...)`.
-* `src/session.ms`: a line that is a fold alone is refused, since only an `equal` gives a value
-  somewhere to go.
-* The missing-fact report reads a fold: `bodyRequirements` reports its body's own requirements
-  when the fold has no value (a max over nothing), and a sum that folded nothing carries on into
-  the conditions after it. `foldTotal` no longer returns a proof count, since nothing read one.
-* Checks: `test/proofs.ms` (the fold, the count, the grouping, a written total checked, a value
-  worked out per proof, a body of non-numbers, one non-number among them, a fold's body holding
-  `or(...)` and a fold standing as one alternative of it; a max with the term that won it, a tie
-  naming both, a value worked out per proof, no proof and a non-number; the report naming a max's
-  body facts and carrying on past a sum of nothing; a log-sum-exp adding terms whose probabilities
-  have already underflowed, the sum of logs beside it, no proof at all, the group by slice and the
-  hour keeping it in log space; a log and its base, exp and the way back, a power that will not fit
-  a double), `test/knowledge.ms` (the file lines, every
-  `and(...)` round trip, the refusals, a max alone in a body, a log-sum-exp read back and refused
-  inside a call and a log's base read back), `test/rete.ms` (all three skips),
-  `test/session.ms` (a rules file end to end for sum, count and max, one folding both sides of an
-  `equal` at the hour a question names, the closure skip, the refused
-  typed lines, the fold report at the prompt, a grouped sum asked with its subject free, a
-  log-sum-exp mass read from a rule file, a file of plain probabilities answering one, a posterior
-  reported as a probability again, and a log or an exp answered where it is typed). 1868
-  passing.
-* The group node, for a sum and a count. The names the answer already holds ride down to the body
-  (`namesOf`, a `shared` argument on `proveConditions`), and a fold groups its proofs by those the
-  sub-body settles itself, leaving out the names `?each` reads since those are the value being
-  added: `slice-weight(?s, ?total)` over a free `?s` is 12 and 100, not one total of 112. A group
-  settles only the names it is grouped by, through the variables the question asked with, so a
-  reading's own `?temp` is not the answer's to carry and an answer names its subject: `?s` free at
-  the prompt answers `slice-weight(slice-1, 0.75)` and `slice-weight(slice-2, 0.125)`. A max is left
-  out on purpose: it picks one winner over every proof and names the subject that won, which is the
-  argmax item 8 settled, and `test/proofs.ms` still holds it to that. A grouped sum and a
-  grouped count are both held to one answer per subject there, so the count cannot drift out of
-  the group the sum keeps.
-* Log space is the fourth fold. `equal(?log, log-sum-exp(?each, <body>))` adds values that are
-  already logs, one term at a time and each scaled to the larger (`logSumAdd`), so a slice's mass
-  is exact where the probabilities would have underflowed to nothing. A group starts with no term
-  rather than zero, and over nothing the branch ends, since zero has no log to report. A sum of the
-  same logs is a different number, which is why the fold is not one. The class survives a fresh copy
-  of a rule and an hour (`renameTerm`, `pinnedFold`), where a fold rebuilt field by field would
-  have quietly become a sum again — the hole the annotation fix closed once already.
 
 ## The forward step, if sum and max existed
 
@@ -549,125 +329,9 @@ whichever way this goes.
 
 # A confidence a question can name
 
-Raised and done 2026-12-01. `@` could be bound by a question and `~` could not be named at all,
-though the two annotations are otherwise peers; a bindable certainty is the syntax half of task 9
-below. The same three forms, against the shipped family:
+Done 2026-12-01, and a body naming a moment on 2026-12-02; the work and what it changed are in
+[DONE.md](DONE.md).
 
-```prolog
-won-prize(bill, sprint) @ 2019-04-05 ~ 80%
-
-won-prize(bill, ?what) @ ?when        // binds 2019-04-05, and carries the ~ 80% along
-won-prize(bill, ?what) ~ ?c           // was: a confidence is a number and the sign '%'
-won-prize(bill, ?what) ~ [50%, 90%]   // was: refused, a question takes only an '@'
-won-prize(bill, ?what) ~ [?lo, ?hi]   // names the window its answers span
-```
-
-## What `@` had, and what changed
-
-`unifyAt` (`src/triples.ms`) is where a question's '@' meets a reading, from both sides: `unify` for
-a stored fact, `proveGoals` for a rule's conclusion. It gives a free variable the fact's moment,
-works out a call (`add-hours(has-time(session, ?now), 9)`), tests a written moment for equality, and
-tests containment when the question names an instant and the fact holds over a span. A written hour
-is also the hour the body reads (`askedHour`, `bodyAt`, through `matchingRules`), so that match is
-the last check on an answer rather than the only one. `AtSpan` is the term
-that makes the last of those possible: `readSpanTerms` builds one whenever either end of `[...]` is a
-variable or a call, and `spanWindow`/`unifySpan` evaluate and compare it.
-
-The bracket form was the asymmetry, and it was pinned rather than accidental: a span whose ends are
-*written* moments stays text (`readSpanTerms`: "kept as the text they were read as"), and `unifyAt`
-only contain-tested when the *question* named an instant — so `@ [a, b]` matched only a fact whose
-span was textually identical, which `test/proofs.ms` pins as "a moment asked for exactly picks that
-reading". Its variable-ended twin, `@ [?lo, ?hi]`, contain-tested. One syntax, two meanings.
-
-Now a written span builds the same window where it is compared (`spanBounds` →
-`TimeSpan.between` → `readingHolds`), so both forms answer a reading that stands inside them, and
-`@ 2019-04-10` against a fact holding `[2019-04-01, 2019-04-30]` still answers. A span contains
-itself, so the exact-match check still passes; "and a written window picks the readings inside it"
-pins the other direction.
-
-A window's free end is the reading's own — `unifySpan` binds it before it works the window out, the
-way `unifyConfidence` binds a certainty window's free end to the reading's certainty — so
-`@ [?from, ?to]` names the window a reading covers, and an end written or settled beside a free one
-is still a bound the reading has to stand inside. That is the same division `~` follows.
-
-## What `~` had, and what it does now
-
-It had nothing: `readConfidence` took `<number>%` alone, so `~ ?c` was a parse error, and
-`questionAnnotations` refused any non-100 confidence on a line holding a variable. `unify` compared
-no confidence at all, so removing either wall alone would have ignored the value silently.
-
-Now, beside `AtSpan`'s shape:
-
-* `readConfidence` reads a percentage, a variable, or `[low, high]` as a `ConfidenceSpan` whose ends
-  are each a percentage or a variable. A variable is written without `%`, so one confidence has one
-  spelling.
-* `unifyConfidence`, called from `unify` after `unifyAt`: `~ ?c` binds the reading's certainty (one
-  answer per distinct reading), a written percentage asks for that reading, and a range filters by
-  whichever of its ends are written — its ends read either way round.
-* `nameConfidenceWindow` is gone, and the ends are named where they are read: a free end is the
-  certainty of the reading it stands on, bound by `unifyConfidence` itself, so one rule serves the
-  search, the rete joins and the rules. A question's window is then a fact about the whole answer,
-  said once beneath the answers (`the window it asked for: ?lo = 40%, ?hi = 100%`), and each answer
-  keeps the certainty its own reading holds — a window on every line would hide them, and two
-  readings of one claim at different certainties would then be one line.
-* **A condition may name a certainty.** Both body readers take it — `parseCondition` in
-  `src/triples.ms` for a rule typed at the prompt, the one in `src/knowledge.ms` for a file — so
-  `has-score(?x, ?s) ~ [?lo, ?hi]` followed by `less-than-or-equal(?lo, 60)` is a rule about how sure
-  it was. A moment is named there too, which the section below describes. `test/session.ms` runs the
-  rule both ways end to end - typed at the prompt, and loaded from a rules file with `/load-rules`,
-  which is the only way the file's `parseCondition` is reached - and answers from the closure and
-  the search. Three things had to follow it:
-  `splitOutside` counts `[...]` so a window's comma is not a condition separator, and `renameTriple`
-  carries the certainty it renames — it rebuilt each condition from its three fields, which
-  dropped the `~` every time a rule was standardised apart and left the constraint beside it
-  comparing a variable nothing had bound.
-* An answer's window is the question's, not the answer's. `substitute` works the window out under
-  the bindings, and `answerTriple` used to hand it back on a reading that had nothing else to say
-  about itself — `has-age(ann, 30) ~ [100%, 100%]` for a sure reading. It now states the reading's
-  certainty instead, so a sure answer stays the bare fact it is, while the window the question
-  asked for is still named once beneath the answers.
-* `confidenceStated` is the trap that had to be solved first: a fact's confidence defaults to 100, so
-  `~ 100%` could not be told from silence, and a question that says nothing about certainty must go
-  on matching an 80% reading. The parsed line now records whether `~` appeared; without it every
-  unannotated question would have meant "exactly 100%" and the family's answers would vanish.
-* `#` stays a stored fact's own — a question carrying one is still refused, and `/why` takes `~` but
-  not `#`. A stored fact's certainty is a number, and that is now held where facts are read as well
-  as where they are typed: `addFact` refuses a line whose `~` holds a variable, and
-  `knowledge.parseFacts` refuses a facts file holding one (or a window), naming the line. A window
-  is never a fact even with no variable in it, so `namesWindow` sends a written range to the
-  question branch rather than to the refusal a stored certainty gets.
-* The helpers a first pass grew are gone, each having had one caller: a window's ends are worked
-  out where they are compared (`unifyConfidence`), a written moment window is read there too
-  (`unifyAt`), and `renameTerm` renames a certainty rather than a second walker doing it. A range
-  renders through `confidenceText`, so it needs no `ConfidenceSpan.text`, and whether `~` appeared
-  is the flag that already counts it rather than one beside it.
-
-A fact's `~` stays a point. An interval credence is a different semantic from the weakest-link
-credence `~` already is, and parity's certainty question (task 9 below) is about one reading against
-its siblings, not about a stored range.
-
-## A body names a moment too
-
-Done 2026-12-02. `parseCondition` refused `@` in both readers, so a rule could say how sure a
-reading was and not when it was — the half of `@` the certainty work left behind. Both readers
-take it now, and `atAllowed` is gone along with the distinction it drew: a condition names its
-moment exactly as a question does, `@ ?when` binding the hour the reading holds for, a written
-moment or span keeping only the readings that cover it, and a call working one out. The head stays
-bare, since it says what follows rather than when or how surely.
-
-Two things had to follow it. `renameTriple` renames the moment a condition names, as it already
-renamed the certainty, since one use of a rule must share neither with another; and `renameTerm`
-gained the `AtSpan` its ends are renamed through. `unifyAt` had been binding the pattern's own name
-rather than the variable a renaming leaves it standing for: `unify(fresh.head, goal)` binds the
-head's `?when_1` to the question's `?when`, so a body bound `when_1` and the answer still printed
-`?when`. It binds the name the alias settles on now, as `unifyTerms` does — and `unifyConfidence`
-with it, since the same slip would have shown in any rule comparing a certainty.
-
-Checks: `test/proofs.ms` (a rule binds the hour of the reading it stood on, a written moment keeps
-one reading, a head still refuses an annotation), `test/knowledge.ms` (the file's body reader takes
-`@`, and still refuses `#`), `test/display.ms` (a condition's moment reads back), `test/session.ms`
-(a rule naming an hour, typed at the prompt and loaded from a rules file, in the closure and the
-search).
 
 ## What remains
 * **`--min-confidence` is a global floor that hides nothing.** Now that a question can name its own
