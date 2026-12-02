@@ -152,7 +152,21 @@ because for an aggregate the third field is a body.
 7. **The forward chain.** `bodyWays` returns a reason for a body holding `Not` or a fold, and
    `net.skipped` says which rules that leaves out. The group node — one with its own subnetwork
    that folds once per token arriving — is what is left.
-   Effort: medium for the skip, medium-large for the group node.
+
+   Started 2026-12-02. Its shape is decided by one property of the chain: a conclusion leaves only
+   when a support leaves. `Rete.retract` says so and holds to it — a derived fact handed to it
+   answers 0 and stays in working memory — because a rule's conclusion is not the caller's to take
+   back. A group node cannot work that way: a sum, a count, a log-sum-exp and even a max change
+   value when a fact arrives, so the claim the old value concluded is one nothing supports any
+   more, and the node has to withdraw it and fire the new one. The first step is therefore a way to
+   withdraw a conclusion the chain drew, walking the same `gone`/`takenBack` path `retract` walks
+   but seeded from the derived claim rather than from what the caller holds.
+
+   Then the node: its left memory is the token, its body compiles as a subnetwork of its own — one
+   proof per token reaching that subnetwork's terminal — and it folds per group key, the group the
+   search names (`namesOf`), so a total groups the same way in both directions: firing once per
+   group, and replacing its conclusion when the value moves.
+   Effort: small for the withdrawal, medium for the node; `src/rete.ms`.
 
 8. **Argmax, for decoding. Settled 2026-12-02, with `max`.** Done; in [DONE.md](DONE.md).
 
