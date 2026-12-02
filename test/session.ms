@@ -1808,6 +1808,28 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 		printed(totalled.answers.lines, "  slice-heaviest(slice-2, 0.125)"))
 	h.check("and a max with nothing to take asks for the fact its body is waiting on",
 		printed(totalled.answers.lines, "      has-weight(slice-9, ?w)"))
+
+	// A fold is the body that used to conclude nothing about when, so its rule went unheard by a
+	// question naming an hour: the fold's proof carries the readings it counted now, and the answer
+	// shows the hour it holds for rather than being dropped by the filter.
+	hourFoldPath = scratch("hour-fold.kb")
+	writeFile(hourFoldPath, [
+		"cold-count(?p, ?n) => equal(?n, count(and(has-temperature-2m(?p, ?t), less-than(?t, 10))))"])
+	hourFoldFacts = [
+		t.SpoTriple.make("berlin", "has-temperature-2m", 5, "[2026-11-22 17:00, 2026-11-22 18:00]"),
+		t.SpoTriple.make("berlin", "has-temperature-2m", 6, "[2026-11-22 18:00, 2026-11-22 19:00]"),
+		t.SpoTriple.make("berlin", "has-temperature-2m", 20, "[2026-11-22 19:00, 2026-11-22 20:00]")]
+	foldedHour = startSession(hourFoldFacts + [], [],
+		["/load-rules " + quoted(hourFoldPath), "cold-count(berlin, ?n) @ 2026-11-22 18:30",
+			"cold-count(berlin, ?n)"], null, 3, null)
+	file.delete(hourFoldPath)
+	h.check("a fold-only rule file answers a question that names an hour",
+		foldedHour.session.rules.len == 1 and
+			printed(foldedHour.answers.lines,
+				"  cold-count(berlin, 1) @ [2026-11-22 18:00, 2026-11-22 19:00]"))
+	h.check("while the same question without an hour counts the whole day",
+		printed(foldedHour.answers.lines,
+			"  cold-count(berlin, 2) @ [2026-11-22 17:00:00, 2026-11-22 19:00:00]"))
 	h.check("and the chain names the rules it cannot run",
 		totalled.session.network.skipped.len == 3 and
 			totalled.session.network.skipped[0].reason.indexOf("count(") != null)

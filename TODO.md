@@ -343,7 +343,7 @@ reads `name(a, b)`.
   body facts and carrying on past a sum of nothing), `test/knowledge.ms` (the file lines, every
   `and(...)` round trip, the refusals, a max alone in a body), `test/rete.ms` (all three skips),
   `test/session.ms` (a rules file end to end for sum, count and max, the closure skip, the refused
-  typed lines, the fold report at the prompt). 1838 passing.
+  typed lines, the fold report at the prompt). 1841 passing.
 * Not done: the group node (item 7). A fold groups by what the body had already
   bound: a free subject folds every subject's, which is what `README.md` says.
 
@@ -584,7 +584,7 @@ search).
   clean lines.
 
 Done in `src/triples.ms`, `src/session.ms` and `src/knowledge.ms`, with checks in `test/display.ms`,
-`test/proofs.ms` and `test/session.ms` — 1838 passing, and one failure about `shellArgs` and path
+`test/proofs.ms` and `test/session.ms` — 1841 passing, and one failure about `shellArgs` and path
 resolution that fails at `HEAD` too, so it is this machine rather than this work.
 
 # Annotations as one algebra (semirings)

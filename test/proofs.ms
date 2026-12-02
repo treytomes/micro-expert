@@ -800,4 +800,15 @@ run = function(t, rules, h)
 	h.check("and answers the hour the question names rather than being dropped by it",
 		countedAtHour.len == 1 and countedAtHour[0].binds["n"] == 1 and
 			countedAtHour[0].at == "[2026-11-22 18:00, 2026-11-22 19:00]")
+	// Those readings are the proofs the answer stands on, so it is only as sure as the least sure of
+	// them - the weakest link a rule's own body already answers by.
+	tinted = [
+		t.SpoTriple.make("berlin", "has-temperature-2m", 5, "[2026-11-22 17:00, 2026-11-22 18:00]", 90),
+		t.SpoTriple.make("berlin", "has-temperature-2m", 6, "[2026-11-22 18:00, 2026-11-22 19:00]", 40)]
+	tintedCount = t.proveGoals(t.SpoTriple.parse("cold-count(berlin, ?n)"), tinted,
+		[rule(onlyFold.head, onlyFold.body)], 2)
+	h.check("a fold's answer is as sure as the least sure reading it counted",
+		tintedCount.len == 1 and tintedCount[0].binds["n"] == 2 and
+			tintedCount[0].at == "[2026-11-22 17:00:00, 2026-11-22 19:00:00]" and
+			tintedCount[0].confidence == 40)
 end function
