@@ -827,7 +827,8 @@ run = function(t, rules, h)
 	h.check("and the two totals are compared, so two cold readings are not three",
 		pairedDay.len == 0)
 	// A sum groups by the names the answer already holds, so a subject the rule leaves free gets a
-	// total each rather than one total over every subject's readings.
+	// total each rather than one total over every subject's readings. A count is the same fold
+	// without a value, so it groups by those names the same way.
 	weights = [
 		t.SpoTriple.make("slice-1", "has-weight", 5, null),
 		t.SpoTriple.make("slice-1", "has-weight", 7, null),
@@ -845,4 +846,12 @@ run = function(t, rules, h)
 	h.check("a fold groups by the subject the rule leaves free, one total each",
 		grouped.join("|") == "slice-weight(slice-1, 12)|slice-weight(slice-2, 100)" and
 			namedSlice.len == 1 and namedSlice[0].binds["total"] == 12)
+	groupedCountGoal = t.SpoTriple.parse("slice-size(?s, ?n)")
+	groupedCounts = []
+	for answer in t.proveGoals(groupedCountGoal, weights, [tallyRule], 2)
+		groupedCounts.push(answerText(groupedCountGoal, answer))
+	end for
+	groupedCounts.sort
+	h.check("and a count groups by the same name, one tally per subject",
+		groupedCounts.join("|") == "slice-size(slice-1, 2)|slice-size(slice-2, 1)")
 end function

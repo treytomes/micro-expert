@@ -352,7 +352,7 @@ reads `name(a, b)`.
   `and(...)` round trip, the refusals, a max alone in a body), `test/rete.ms` (all three skips),
   `test/session.ms` (a rules file end to end for sum, count and max, one folding both sides of an
   `equal` at the hour a question names, the closure skip, the refused
-  typed lines, the fold report at the prompt, and a grouped sum asked with its subject free). 1849
+  typed lines, the fold report at the prompt, and a grouped sum asked with its subject free). 1850
   passing.
 * The group node, for a sum and a count. The names the answer already holds ride down to the body
   (`namesOf`, a `shared` argument on `proveConditions`), and a fold groups its proofs by those the
@@ -362,7 +362,9 @@ reads `name(a, b)`.
   reading's own `?temp` is not the answer's to carry and an answer names its subject: `?s` free at
   the prompt answers `slice-weight(slice-1, 0.75)` and `slice-weight(slice-2, 0.125)`. A max is left
   out on purpose: it picks one winner over every proof and names the subject that won, which is the
-  argmax item 8 settled, and `test/proofs.ms` still holds it to that.
+  argmax item 8 settled, and `test/proofs.ms` still holds it to that. A grouped sum and a
+  grouped count are both held to one answer per subject there, so the count cannot drift out of
+  the group the sum keeps.
 
 ## The forward step, if sum and max existed
 
@@ -601,7 +603,7 @@ search).
   clean lines.
 
 Done in `src/triples.ms`, `src/session.ms` and `src/knowledge.ms`, with checks in `test/display.ms`,
-`test/proofs.ms` and `test/session.ms` — 1849 passing, and one failure about `shellArgs` and path
+`test/proofs.ms` and `test/session.ms` — 1850 passing, and one failure about `shellArgs` and path
 resolution that fails at `HEAD` too, so it is this machine rather than this work.
 
 # Annotations as one algebra (semirings)
