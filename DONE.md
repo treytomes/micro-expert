@@ -305,7 +305,16 @@ reads `name(a, b)`.
   of the growth is the chain's own memories: every fact arriving is offered to every token
   waiting, and a chain's tokens grow with its slices, so a slice costs more as the chain lengthens.
   That is the network's shape rather than the fold node's firing, and cutting it would mean not
-  keeping tokens whose slice is past.
+  keeping tokens whose slice is past. Measured 2026-12-02 by a throwaway probe that drops every
+  token whose `previous-slice` is before the slice just added, which the chain's own knowledge says
+  can never meet a fact again: a slice's cost falls to **0.69 times the search's own at 20 slices,
+  0.53 at 40 and 0.49 at 80**, the tokens waiting at the joins fall from 8,302 to 124 at 40 slices
+  and from 26,182 to 244 at 80, and a slice makes 4,317 joins instead of 2,481 at 40. The climb
+  does not go away with them, though - a slice still makes 2,481 joins at 40 and 4,272 at 80 -
+  because a token arriving walks the alpha memory of every fact of its shape, and those are the
+  chain's facts, one set a slice. Cutting the tokens is the engine's own business only if the
+  caller says which slices are closed, which is knowledge the chain has and the network does not;
+  the rest is an index on the alpha memory, and TODO.md item 12 carries both.
 
 # A confidence a question can name
 

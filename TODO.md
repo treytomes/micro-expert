@@ -217,6 +217,21 @@ because for an aggregate the third field is a body.
     fires once a pass instead of once a reading, and `bench/logchain.ms` carries the row that says
     what that was worth.
 
+12. **A chain's memories grow with its slices. Measured 2026-12-02, not started.** A slice of the
+    log chain costs more the longer the chain is - 36,273 microseconds at 20 slices, 57,795 at 40,
+    118,768 at 80 - where the search's own stay flat at 31,752, 36,005 and 31,766. Dropping the
+    tokens whose slice is past, which the chain knows can never meet a fact again, takes a slice to
+    0.69, 0.53 and 0.49 of the search's figure at those sizes, and the tokens waiting at the joins
+    from 8,302 to 124 at 40 slices; the climb survives it because a token arriving walks its
+    condition's alpha memory, and that holds every fact of that shape the chain ever added. Two
+    things are worth doing and they are not the same: letting a caller close a slice so the tokens
+    behind it go, which is knowledge the chain has and the network does not, and indexing an alpha
+    memory by the fields a token has already bound so a token walks the facts that can join it
+    rather than all of them. The second is what would flatten the climb; the first is a decision
+    about what a network may forget on its own. Figures and what was measured are in [DONE.md](DONE.md).
+    Effort: the index is a real change to `arriveAt` and `rightActivate`; the closing is a small
+    one to `src/rete.ms` and a question about its shape.
+
 The folds' design, and what landed, are in [DONE.md](DONE.md).
 
 
