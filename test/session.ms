@@ -1664,6 +1664,31 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 		holds(refusedRules.answers.lines, "concluded by a rule"))
 	h.check("and the session keeps the rules it had", refusedRules.session.rules.len == 0)
 
+	// ── A condition whose predicate a fact names ─────────────────────────────
+	// The pattern docs/wiki/kb-grammar.md documents, both ways in: a rule line typed at the
+	// prompt and the same line read from a rules file. Each has its own reader, so each has to
+	// answer the question the grammar page says the shape answers.
+	namedFacts = [spo(1, "has-transition-name", "has-log-transition-to-1"),
+		spo(0, "has-log-transition-to-1", 13),
+		spo(1, "has-log-transition-to-1", 21)]
+	namedLine = "has-log-transition-from(?from, ?log) => has-transition-name(1, ?name), " +
+		"?name(?from, ?log)"
+	typedName = startSession(namedFacts + [], [],
+		[namedLine, "has-log-transition-from(?from, ?log)"])
+	h.check("a rule typed at the prompt may name its condition's predicate",
+		printed(typedName.answers.lines, "  has-log-transition-from(0, 13)") and
+			printed(typedName.answers.lines, "  has-log-transition-from(1, 21)"))
+	namedPath = scratch("named-rules.kb")
+	writeFile(namedPath, [namedLine])
+	fileNamed = startSession(namedFacts + [], [], ["/load-rules " + quoted(namedPath),
+		"has-log-transition-from(?from, ?log)"])
+	file.delete(namedPath)
+	h.check("a rules file may name a condition's predicate too",
+		printed(fileNamed.answers.lines, "  has-log-transition-from(0, 13)") and
+			printed(fileNamed.answers.lines, "  has-log-transition-from(1, 21)"))
+	h.check("and the file's rule is the line it held",
+		fileNamed.session.rules.len == 1 and fileNamed.session.rules[0].text == namedLine)
+
 	// ── What follows after a file replaces what the session holds ────────────
 	// A file loaded over the facts or the rules is the change the network cannot carry as an
 	// addition: the lines it was given are not there any more, so /forward is rebuilt from what

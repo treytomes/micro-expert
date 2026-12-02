@@ -93,6 +93,37 @@ run = function(t, rules, h)
 		answerText(anyPred, predAnswers[0]) == "has-gender(oliver, male)" and
 			answerText(anyPred, predAnswers[1]) == "lives-in(oliver, dublin)")
 
+	// ── A condition whose predicate a fact names ────────────────────────────
+	// The pattern docs/wiki/kb-grammar.md documents: a state's cells take a predicate of their
+	// own, one fact says which, and the body asks for that name - ?name(?from, ?transition) -
+	// rather than joining an edge through is-to and is-from. The predicate index has to keep
+	// answering a goal whose predicate a fact has settled, or the shape costs a scan of every
+	// fact in the query; and the name has to be required, so a body still fails without it.
+	namedCells = [spo(1, "has-transition-name", "has-log-transition-to-1"),
+		spo(0, "has-log-transition-to-1", 13),
+		spo(1, "has-log-transition-to-1", 21)]
+	namedLine = "has-log-transition-from(?from, ?log) => has-transition-name(1, ?name), " +
+		"?name(?from, ?log)"
+	namedPieces = t.parseRule(namedLine)
+	h.check("a condition's predicate may be a variable", not (namedPieces isa error))
+	h.check("and the rule line reads back as it was written",
+		not (namedPieces isa error) and
+			rules.Rule.make(namedPieces.head, namedPieces.body).text == namedLine)
+	namedRule = rule(namedPieces.head, namedPieces.body)
+	namedGoal = spo(v("from"), "has-log-transition-from", v("log"))
+	namedAnswers = t.proveGoals(namedGoal, namedCells, [namedRule], 1)
+	h.check("the name a fact holds answers the condition with that predicate",
+		namedAnswers.len == 2 and namedAnswers[0].binds["log"] == 13 and
+			namedAnswers[1].binds["log"] == 21)
+	h.check("and the answer says which predecessor it came from",
+		answerText(namedGoal, namedAnswers[0]) == "has-log-transition-from(0, 13)" and
+			answerText(namedGoal, namedAnswers[1]) == "has-log-transition-from(1, 21)")
+	namedTree = t.proofLines(namedAnswers[0], "")
+	h.check("the cell it read is the one that name holds",
+		namedTree.len == 3 and namedTree[2] == "  has-log-transition-to-1(0, 13)  => fact")
+	unnamed = t.proveGoals(namedGoal, namedCells[1:], [namedRule], 1)
+	h.check("a body whose name no fact binds answers nothing", unnamed.len == 0)
+
 	// ── A conclusion keeps the readings' annotation ─────────────────────────
 	// A reading says when it holds and how sure it is; a rule concluding from it is
 	// concluding about that same reading, so the conclusion carries its span and confidence
