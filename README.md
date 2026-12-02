@@ -735,11 +735,12 @@ a time has no node that folds them; the search answers it.
 A fourth fold keeps a total in log space: `log-sum-exp(?log, <body>)` adds values that are already
 logs, scaling each to the largest before it is added, so a mass far below the smallest double still
 adds up. A probability per slice multiplies down to nothing in a few hundred slices, which is why
-doc-dbn keeps its own steps in log space, so a chain over a document holds its weights as logs - the
-facts carry them, as its engine logs its CPT cells - and takes a slice's mass this way where the
-probabilities themselves would have underflowed. The total is *not* the sum of the logs, since a log
-of a sum is not the sum of logs; a max over logs is still `max`, and normalising in log space is a
-`subtract`. Over nothing there is no mass to take a log of, so the branch ends.
+doc-dbn keeps its own steps in log space, so a chain over a document holds its weights as logs and
+takes a slice's mass this way where the probabilities themselves would have underflowed. A file
+built from CPT cells needs no loader for that: `log(?p, e)` is a call like the arithmetic, so the
+fold's body logs each stored probability before adding it. The total is *not* the sum of the logs,
+since a log of a sum is not the sum of logs; a max over logs is still `max`, and normalising in log
+space is a `subtract`. Over nothing there is no mass to take a log of, so the branch ends.
 
 A max also names the proof it won with, which is what reading a sequence back needs: it keeps only
 the proofs that tie at the top, so the winner's own variables are settled beside the value, and

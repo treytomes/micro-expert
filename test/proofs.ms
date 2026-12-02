@@ -525,6 +525,15 @@ run = function(t, rules, h)
 			arithmetic("round", 10.400000000000006, 6) == 10.4)
 	h.check("while a value that is not a number has nothing to round",
 		arithmetic("round", "berlin", 2) == null)
+	// A log is the other direction of the arithmetic and the way into log space: the base is the
+	// second field, a number or the word e, so a file of probabilities needs no loader to convert it.
+	h.check("a log takes a value and a base, so a stored probability reaches log space",
+		round(arithmetic("log", 100, 10), 6) == 2 and
+			round(arithmetic("log", 0.3, "e"), 6) == -1.203973 and
+			arithmetic("log", 1, "e") == 0)
+	h.check("while a log of nothing, or in a base of one, has no value",
+		arithmetic("log", 0, "e") == null and arithmetic("log", -1, 10) == null and
+			arithmetic("log", 0.5, 1) == null and arithmetic("log", 0.5, "wet") == null)
 	// ── A body folded into a value ───────────────────────────────────────
 	// sum(?each, <body>) is a value the way add(a, b) is, so 'equal' is what binds it: the fold is
 	// worked out over every proof of its body, where the facts are.
@@ -597,6 +606,17 @@ run = function(t, rules, h)
 		t.proveGoals(t.SpoTriple.parse("slice-log-mass(1, ?log)"), [
 			t.SpoTriple.make("edge-0-to-1", "is-to-slice", 1),
 			t.SpoTriple.make("edge-0-to-1", "has-log-weight", "wet")], [logMass], 3).len == 0)
+	// A file holds probabilities rather than logs, so the conversion stands inside the fold's body:
+	// each proof logs its own value and the group adds them, which is how a stored CPT is read.
+	probabilityChain = [
+		t.SpoTriple.make("edge-0", "has-probability", 0.5),
+		t.SpoTriple.make("edge-1", "has-probability", 0.25)]
+	fromProbability = t.parseRule("probability-mass(?s, ?log) => equal(?log, " +
+		"log-sum-exp(?each, and(has-probability(?edge, ?p), equal(?each, log(?p, e)))))")
+	probabilityMass = t.proveGoals(t.SpoTriple.parse("probability-mass(slice-1, ?log)"),
+		probabilityChain, [fromProbability], 3)
+	h.check("and a body of plain probabilities reaches a mass through a log",
+		probabilityMass.len == 1 and round(probabilityMass[0].binds["log"], 6) == -0.287682)
 	// A question names the hour, and the fold's body is read at it: the class has to survive that
 	// too, since a fold rebuilt field by field from its body would be a sum again and answer
 	// -1600 rather than the mass of the two paths.

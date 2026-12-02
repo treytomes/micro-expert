@@ -1842,6 +1842,26 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 	end for
 	h.check("a log-sum-exp from a rule file answers the mass at the prompt",
 		loggedLines.join("|") == "  slice-log-mass(1, -799.306853)")
+	// A rule file of CPT cells needs no loader for that either: the conversion is a call, so the
+	// file logs its own probabilities and the fold adds them to a mass.
+	probabilityPath = scratch("probability-fold.kb")
+	writeFile(probabilityPath, [
+		"slice-log-mass(?s, ?log) => equal(?log, log-sum-exp(?each, " +
+			"and(is-to-slice(?edge, ?s), has-probability(?edge, ?p), " +
+			"equal(?each, log(?p, e)))))"])
+	probability = startSession([
+		t.SpoTriple.make("edge-0-to-1", "is-to-slice", 1),
+		t.SpoTriple.make("edge-0-to-1", "has-probability", 0.5),
+		t.SpoTriple.make("edge-1-to-1", "is-to-slice", 1),
+		t.SpoTriple.make("edge-1-to-1", "has-probability", 0.25)],
+		[], ["/load-rules " + quoted(probabilityPath), "slice-log-mass(1, ?log)"], null, 0, null)
+	file.delete(probabilityPath)
+	probabilityLines = []
+	for line in probability.answers.lines
+		if line.indexOf("  slice-log-mass(") == 0 then probabilityLines.push(line)
+	end for
+	h.check("a rule file of plain probabilities answers its mass at the prompt",
+		probabilityLines.join("|") == "  slice-log-mass(1, -0.287682)")
 
 	// A fold is the body that used to conclude nothing about when, so its rule went unheard by a
 	// question naming an hour: the fold's proof carries the readings it counted now, and the answer

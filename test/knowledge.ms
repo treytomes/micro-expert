@@ -152,6 +152,11 @@ run = function(t, knowledge, h)
 	if commaCount != null then
 		h.check("and says to write and(...)", commaCount.message.indexOf("and(") != null)
 	end if
+	loggedValue = parseOneRule("log-probability(?p, ?lp) => equal(?lp, log(?p, e))")
+	h.check("a log parses and reads back with its base", not (loggedValue isa error) and
+		bodyText(loggedValue[0]) == "equal(?lp, log(?p, e))")
+	h.check("while a log with one field is refused as a call of the wrong shape",
+		failure("a(?x, ?y) => equal(?y, log(?x))") != null)
 	logged = parseOneRule("slice-log-mass(?s, ?log) => " +
 		"equal(?log, log-sum-exp(?log-w, has-log-weight(?s, ?log-w)))")
 	h.check("a log-sum-exp parses and reads back", not (logged isa error) and

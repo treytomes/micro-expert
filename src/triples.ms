@@ -231,13 +231,13 @@ confidenceText = function(term)
 end function
 
 // A call is a value, never a fact: has-time reads the clock into a field, add-hours moves a
-// moment by hours, and the four arithmetic names work out a number - which is what a conversion
-// between units is written with, in the constraint field that compared it.
+// moment by hours, and the arithmetic names - the four, with round and log - work out a number,
+// which is what a conversion between units is written with, in the constraint field that compared it.
 callNames = {"has-time": 1, "add-hours": 1, "add": 1, "subtract": 1, "multiply": 1, "divide": 1,
-	"round": 1}
+	"round": 1, "log": 1}
 
 callFields = {"has-time": 2, "add-hours": 2, "add": 2, "subtract": 2, "multiply": 2, "divide": 2,
-	"round": 2}
+	"round": 2, "log": 2}
 
 arithmeticNames = {"add": 1, "subtract": 1, "multiply": 1, "divide": 1}
 
@@ -264,7 +264,7 @@ end function
 // numbers they are given, so a line that is only one of them is a value with an answer rather than
 // a fact to store. has-time reads the clock, and add-hours moves a moment it is handed, so a line
 // naming either still needs a question to carry it in '@'.
-valueNames = {"add": 1, "subtract": 1, "multiply": 1, "divide": 1, "round": 1}
+valueNames = {"add": 1, "subtract": 1, "multiply": 1, "divide": 1, "round": 1, "log": 1}
 
 clocklessCall = function(term)
 	"Says whether a term works itself out without reading the clock: a number worked out from numbers does, and anything reading or moving a moment does not."
@@ -1574,6 +1574,21 @@ evaluate = function(term, binds)
 		places = evaluate(term.args[1], value.binds)
 		if places == null or not (places.value isa number) then return null
 		return {"binds": places.binds, "value": round(value.value, places.value)}
+	end if
+	if term.name == "log" then
+		// log(value, base) is the log of a value in that base, which is how a file of probabilities
+		// reaches log space: the base is a number, or the word e for the natural one the log-space
+		// fold adds in. A value of zero or below has no log and a base of one has none either, so
+		// the call settles nothing rather than carrying an infinity.
+		if term.args.len != 2 then return null
+		held = evaluate(term.args[0], binds)
+		if held == null or not (held.value isa number) or held.value <= 0 then return null
+		base = evaluate(term.args[1], held.binds)
+		if base == null then return null
+		single = base.value
+		if single == "e" then single = eulerNumber
+		if not (single isa number) or single <= 0 or single == 1 then return null
+		return {"binds": base.binds, "value": log(held.value, single)}
 	end if
 	return null
 end function

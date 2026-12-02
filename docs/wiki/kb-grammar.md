@@ -250,7 +250,10 @@ answers it with a reply read for the zone alone. Reading a clock takes two offse
 the machine's own - so a question missing both asks for both, and one that does not even know where
 the machine is asks that first: the lookup that says where it is says how far its clock stands. `add-hours` moves a moment; `add`,
 `subtract`, `multiply` and `divide` work out a number from two numbers, nested as deep as a
-conversion needs, and `round(value, places)` cuts a number to that many decimal places; `equal(?f, add(divide(multiply(?c, 9), 5), 32))` in a constraint field is Celsius
+conversion needs, `round(value, places)` cuts a number to that many decimal places, and
+`log(value, base)` is the log of a value in that base - the word `e` for the natural one - which is
+how a file of probabilities reaches the log space `log-sum-exp` adds in;
+`equal(?f, add(divide(multiply(?c, 9), 5), 32))` in a constraint field is Celsius
 in Fahrenheit, which is the only place a number is compared, since '@' holds a moment, and
 `data/rules.kb` carries that pair as `has-fahrenheit-value` and `has-celsius-value`: each reads the
 other's predicate and works the value out, so the reading in one unit answers the other and the
