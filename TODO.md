@@ -147,7 +147,6 @@ because for an aggregate the third field is a body.
 3. **Renaming and the head check. Settled 2026-12-02.** Done; in [DONE.md](DONE.md).
 4. **The missing-fact report. Settled 2026-12-02.** Done; in [DONE.md](DONE.md).
 5. **Log-space. Settled 2026-12-02.** Done; in [DONE.md](DONE.md).
-
 6. **Slice indices. Settled 2026-12-02.** Done; in [DONE.md](DONE.md).
 
 7. **The forward chain.** `bodyWays` returns a reason for a body holding `Not` or a fold, and

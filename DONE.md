@@ -386,7 +386,7 @@ Both shapes were measured with a throwaway probe over the same three-state chain
 
 | Shape | Depth needed | Cost |
 |---|---|---|
-| one query a slice, rows from the loader | 4, for 5, 20 or 60 slices | 60 slices in about 2.5 s |
+| one query a slice, rows from the loader | 4, for 5, 20 or 60 slices | 60 slices in 1.8 s |
 | one query for the whole chain | one level a slice: 4 for 5 slices, 7 for 8 | 8 slices in 11 s at depth 7 |
 
 The second is the shape that makes `--depth` a horizon, and it is the wrong trade: depth 4 answers 60
@@ -394,6 +394,7 @@ slices when the step is one slice a query, where deriving the chain whole costs 
 grows far faster than the length does. So the loader keeps writing the rows, one rule answers every
 slice, and the default depth of 8 is not a limit on a document's length.
 
-The alphas the stepped shape answers match the filter's own arithmetic to 1e-13 at 5, 20 and 60
-slices; the whole-chain shape answers the same number at depth 4 for five slices, which is what
-prices it.
+The 1.8 s is the whole run `bench/logchain.ms 60` prints for its search row, timed the same way as
+the rest of that bench; the depth a level a slice and the 11 s are the probe's own timings. The
+alphas the stepped shape answers match the filter's own arithmetic to 1e-13 at 5, 20 and 60 slices;
+the whole-chain shape answers the same number at depth 4 for five slices, which is what prices it.
