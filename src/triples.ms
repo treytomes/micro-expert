@@ -1090,7 +1090,7 @@ answerTriple = function(goal, binds, at=null, confidence=100, source=null, fetch
 end function
 
 spanWindow = function(span, binds)
-	"The ends of a question's window worked out under the bindings, as {binds, from, to}, or null while an end is still free: an end may be a moment, a variable, or a call that works one out."
+	"The ends of a question's window worked out under the bindings, as {binds, from, to}, or null when an end has no value yet: unifySpan names a free end from the reading before it calls, so an end here is a moment, a variable already settled, or a call that works one out."
 	started = evaluate(span.start, binds)
 	if started == null then return null
 	finished = evaluate(span.finish, started.binds)

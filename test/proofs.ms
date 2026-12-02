@@ -684,4 +684,32 @@ run = function(t, rules, h)
 	h.check("while the same body without one is about every hour, and rules both out",
 		t.proveGoals(t.SpoTriple.parse("is-cold-and-open(berlin, ?t)"), weather,
 			[rule(everyHour.head, everyHour.body)], 2).len == 0)
+
+	// ── A body's window binds its ends through proving ──────────────────────
+	// The ends '@ [?from, ?to]' names are bindings the conditions after it read, the way a single
+	// '?when' is: one can ask at that hour, and a constraint can compare it.
+	windowWeather = [
+		t.SpoTriple.make("berlin", "has-temperature-2m", 8, "[2026-11-22 17:00, 2026-11-22 18:00]"),
+		t.SpoTriple.make("berlin", "has-temperature-2m", 9, "[2026-11-22 18:00, 2026-11-22 19:00]"),
+		t.SpoTriple.make("berlin", "has-precipitation-2m", 0.4, "[2026-11-22 17:00, 2026-11-22 18:00]"),
+		t.SpoTriple.make("berlin", "has-precipitation-2m", 0.2, "[2026-11-22 18:00, 2026-11-22 19:00]")]
+	wetAtHour = t.parseRule("rained-when-cold(?p, ?mm) => " +
+		"and(has-temperature-2m(?p, ?t) @ [?from, ?to], has-precipitation-2m(?p, ?mm) @ ?from)")
+	atHour = t.proveGoals(t.SpoTriple.parse("rained-when-cold(berlin, ?mm)"), windowWeather,
+		[rule(wetAtHour.head, wetAtHour.body)], 2)
+	// One answer per hour, each the rain at that hour: asked every hour it would be four.
+	found = []
+	for answer in atHour
+		found.push(str(answer.binds["mm"]))
+	end for
+	found.sort
+	h.check("a body's window binds the hour a later condition asks at",
+		found.join("|") == "0.2|0.4")
+	duskOnly = t.parseRule("dusk-rain(?p, ?mm) => " +
+		"and(has-temperature-2m(?p, ?t) @ [?from, ?to], equal(?to, 2026-11-22 18:00:00), " +
+		"has-precipitation-2m(?p, ?mm) @ ?from)")
+	dusk = t.proveGoals(t.SpoTriple.parse("dusk-rain(berlin, ?mm)"), windowWeather,
+		[rule(duskOnly.head, duskOnly.body)], 2)
+	h.check("and a constraint compares the end it named",
+		dusk.len == 1 and dusk[0].binds["mm"] == 0.4)
 end function
