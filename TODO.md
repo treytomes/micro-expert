@@ -332,17 +332,12 @@ whichever way this goes.
 Done 2026-12-01, and a body naming a moment on 2026-12-02; the work and what it changed are in
 [DONE.md](DONE.md).
 
-
 ## What remains
 * **`--min-confidence` is a global floor that hides nothing.** Now that a question can name its own
   certainty, decide whether the flag becomes the default window rather than the only control.
 * **Probing caution.** `? ` typed at the start of a line is the prompt echo, not syntax: it makes the
   predicate a variable and answers every fact. That cost a wrong reading of `@` once; probe with
   clean lines.
-
-Done in `src/triples.ms`, `src/session.ms` and `src/knowledge.ms`, with checks in `test/display.ms`,
-`test/proofs.ms` and `test/session.ms` — 1868 passing, and one failure about `shellArgs` and path
-resolution that fails at `HEAD` too, so it is this machine rather than this work.
 
 # Annotations as one algebra (semirings)
 

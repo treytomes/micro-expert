@@ -369,3 +369,7 @@ one reading, a head still refuses an annotation), `test/knowledge.ms` (the file'
 `@`, and still refuses `#`), `test/display.ms` (a condition's moment reads back), `test/session.ms`
 (a rule naming an hour, typed at the prompt and loaded from a rules file, in the closure and the
 search).
+
+Done in `src/triples.ms`, `src/session.ms` and `src/knowledge.ms`, with checks in `test/display.ms`,
+`test/proofs.ms` and `test/session.ms` — 1868 passing, and one failure about `shellArgs` and path
+resolution that fails at `HEAD` too, so it is this machine rather than this work.
