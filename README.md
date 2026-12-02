@@ -743,10 +743,12 @@ since a log of a sum is not the sum of logs; a max over logs is still `max`, nor
 space is a `subtract`, and `exp(?log, e)` is the way back out, so a posterior kept as a log is
 reported as the probability it stands for. Over nothing there is no mass to take a log of, so the
 branch ends. What a slice costs is measured: `bench/logchain.ms` steps a three-state chain one
-query a slice at about 48 ms, where the same arithmetic written out takes 15 microseconds - so the
-fold is not the bill, the search's proof records are - and doc-dbn takes a few hundred
-microseconds a slice in C#. The answers are at parity and the step is about 150 times behind it,
-which is compiled C# against an interpreter: none of that gap is the log space.
+query a slice at about 48 ms, where the same arithmetic written out takes 15 microseconds. What
+the 48 ms is made of is measured too: 75 proof records a slice at about 98 microseconds each
+are nearly a fifth of it, the fold's own body - three predecessor branches proved once per
+row - about half, and its arithmetic one part in three thousand. doc-dbn takes a few
+hundred microseconds a slice in C#, so the answers are at parity and the step is about 150 times
+behind it, which is compiled C# against an interpreter: none of that gap is the log space.
 
 A max also names the proof it won with, which is what reading a sequence back needs: it keeps only
 the proofs that tie at the top, so the winner's own variables are settled beside the value, and

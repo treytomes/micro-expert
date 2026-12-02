@@ -280,17 +280,21 @@ because for an aggregate the third field is a body.
 10. **Measured 2026-12-02, by `bench/logchain.ms`.** doc-dbn's forward filter and Viterbi over a
     K-state chain take a few hundred microseconds a slice in C#. Here a slice is one query - the
     slice's rows joined to the alphas before them, the log-sum-exp between - and a three-state
-    chain costs **about 48 ms a slice**: the medians over 200 and 400 slices ran 45 to 50 ms,
-    five runs each after a warm-up, the fastest 44 and the slowest 70, and a 400-slice run takes
+    chain costs **about 48 ms a slice**: the medians over 200 and 400 slices ran 41 to 57 ms,
+    five runs each after a warm-up, the fastest 44 and the slowest 77, and a 400-slice run takes
     about 20 s. The figure is flat as the chain grows, because a slice's body reads exactly one
     slice back, and the last slice's log alpha matches the same filter written out in
     probabilities and logs to 1e-13, so what is measured is a step and not a wrong answer.
-    The fold is not the bill. The same arithmetic written out - three adds and a log-sum-exp per
-    state, its logs precomputed as a file of CPT cells holds them - takes 15 microseconds a
-    slice, so the 48 ms is the search proving three rows over 51 facts, about 16 ms a row, the
-    order `bench/rete.ms` reports per question. Parity therefore holds for what is answered and
-    not for what it costs: about 150 times doc-dbn's step, compiled C# against an interpreter,
-    and the log space adds none of it.
+    Where a row goes, measured with the same step and a throwaway probe: the search proves the
+    slice over 48 facts and builds 75 proof records for it - an answer each, with its goal, its
+    bindings and its key - at about 98 microseconds a record, so the records are 2.4 ms of a
+    14 ms row. The fold is about half of it: the step with the fold runs 21.7 ms a slice more
+    than the same step written with one predecessor's add, 7.2 ms a row, of which its twelve
+    extra records a row are 1.2 ms; the rest is the three predecessor branches, which the fold's
+    own body takes 5.7 ms a row to prove. So the arithmetic is not the bill - 15 microseconds a
+    slice, one part in three thousand - but proving the fold's body is, at about half the row.
+    Parity therefore holds for what is answered and not for what it costs: about 150 times
+    doc-dbn's step, compiled C# against an interpreter, and the log space adds none of it.
 
 ## What adding sum, count and max would take
 
