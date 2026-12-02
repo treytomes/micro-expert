@@ -309,6 +309,17 @@ because for an aggregate the third field is a body.
     microseconds, goal evaluations from 154 to 166, and the chain from 33.9 ms a slice to 44.5,
     both answering the same alphas. The saving is real and cannot be collected until the cell
     can be named from `(?from, ?to)`.
+    It can be named, and that collects it. A state's cells take a predicate of their own -
+    `has-log-transition-to-1` - and one fact a state says which, `has-transition-name(1,
+    has-log-transition-to-1)`, so the fold body reads `?name(?from, ?transition)` with `?name`
+    bound and one rule answers the whole slice. A variable predicate costs nothing here, because
+    `candidateFacts` and `predicatesMeet` deref it before looking, so the index still answers the
+    goal. Measured the same way, interleaved over 12 pairs at 200 slices: the fold's body 4.6 ms
+    a row to 2.2, and a slice 40.5 ms to 33.0 - least 34.6 against 30.8, most 57.8 against
+    48.1 - with a query's facts down from 48 to 33 and the alphas the same to the last digit.
+    What it costs is the naming: the CPT's predicates become one per destination state, which a
+    schema that declares its predicates has to declare, or the cells read as a predicate it does
+    not know and so take any number of values at one moment.
     Parity therefore holds for what is answered and not for what it costs: about 150 times
     doc-dbn's step, compiled C# against an interpreter, and the log space adds none of it.
 
