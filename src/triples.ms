@@ -207,6 +207,33 @@ AtSpan.text = function
 	return "[" + termText(self.start) + ", " + termText(self.finish) + "]"
 end function
 
+// A certainty can be a range the same way a moment can: '~ [53%, 81%]' asks for the readings
+// whose confidence stands inside it. Its ends are terms, so one end can be a variable the
+// question has already settled, and the range is worked out when the question is asked rather
+// than when it is read.
+ConfidenceSpan = {}
+
+ConfidenceSpan.make = function(low, high)
+	"Builds a range of certainties from the two terms it lies between."
+	s = new ConfidenceSpan
+	s.low = low
+	s.high = high
+	return s
+end function
+
+ConfidenceSpan.text = function
+	"Writes the range the way it was read: [?lo, ?hi] or [53%, 81%]."
+	return "[" + confidenceText(self.low) + ", " + confidenceText(self.high) + "]"
+end function
+
+confidenceText = function(term)
+	"One confidence as it is written: a number with its sign, a variable as it stands."
+	if term isa number then return str(term) + "%"
+	if term isa Var then return term.text
+	if term isa ConfidenceSpan then return term.text
+	return str(term) + "%"
+end function
+
 // A call is a value, never a fact: has-time reads the clock into a field, add-hours moves a
 // moment by hours, and the four arithmetic names work out a number - which is what a conversion
 // between units is written with, in the constraint field that compared it.
@@ -266,10 +293,11 @@ clocklessCallOf = function(line)
 end function
 
 termText = function(term)
+	"Renders one term: a call, a fold, a moment's span or a certainty's range as it is written, a Var as '?x', a value in quotes when it needs them, and anything else as it is."
 	if term isa Call then return term.text
 	if isFold(term) then return term.text
 	if term isa AtSpan then return term.text
-	"Renders one term: a call, a fold, a moment's span as it is written, a Var as '?x', a value in quotes when it needs them, and anything else as it is."
+	if term isa ConfidenceSpan then return term.text
 	if term isa Var then return term.text
 	if needsQuotes(term) then return quoteChar + term + quoteChar
 	return term
@@ -295,6 +323,10 @@ SpoTriple.make = function(subject, predicate, object, at=null, confidence=100, s
 	// nothing else sets these, and a typed fact leaves them null.
 	t.source = source
 	t.fetched = fetched
+	// Whether the line said so, which only a question needs: '~ 100%' asks for that certainty,
+	// where saying nothing about certainty asks about the claim. A fact built in code carries the
+	// confidence it was given, so the number itself is what says it was set.
+	t.confidenceStated = (confidence isa number and confidence != 100)
 	return t
 end function
 
@@ -324,6 +356,7 @@ SpoTriple.parse = function(line)
 	if read isa error then return read
 	triple.at = read.at
 	triple.confidence = read.confidence
+	triple.confidenceStated = read.confidenceStated
 	triple.source = read.source
 	triple.fetched = read.fetched
 	return triple
@@ -515,6 +548,7 @@ readAnnotations = function(text)
 	seenAt = false
 	seenConfidence = false
 	seenSource = false
+	confidenceStated = false
 	rest = trimSpace(text)
 	while rest != ""
 		sign = rest[:1]
@@ -534,6 +568,7 @@ readAnnotations = function(text)
 			percent = readConfidence(rest[1:])
 			if percent isa error then return percent
 			confidence = percent.value
+			confidenceStated = true
 			rest = percent.rest
 		else
 			if seenSource then return err("a fact takes one '#': " + trimSpace(text))
@@ -546,7 +581,8 @@ readAnnotations = function(text)
 		end if
 		rest = trimSpace(rest)
 	end while
-	return {"at": at, "confidence": confidence, "source": source, "fetched": fetched}
+	return {"at": at, "confidence": confidence, "confidenceStated": confidenceStated,
+		"source": source, "fetched": fetched}
 end function
 
 readSource = function(text)
@@ -680,25 +716,79 @@ readMoment = function(text)
 end function
 
 readConfidence = function(text)
-	"Reads '<number>%' from the front of text, as {value, rest}, or says what is wrong with it."
+	"Reads a confidence from the front of text - '<number>%', a variable, or a range of them - as {value, rest}, or says what is wrong with it."
 	text = trimSpace(text)
+	if text == "" then return err("'~' needs a confidence: a number and the sign '%', as in '~ 80%'")
+	// A range stands where one confidence stands, the way a moment's span does, so a question can
+	// ask about a window of certainty rather than about one reading's.
+	if text[:1] == "[" then
+		closeAt = text.indexOf("]")
+		if closeAt == null then return err("'~' needs a range in brackets, as in '[53%, 81%]': " + text)
+		written = trimSpace(text[:closeAt + 1])
+		pieces = splitOutside(written[1:written.len - 1], ",")
+		if pieces.len != 2 then
+			return err("a confidence range is [low, high], two values with a comma between: " + written)
+		end if
+		low = confidenceEnd(trimSpace(pieces[0]), written)
+		if low isa error then return low
+		high = confidenceEnd(trimSpace(pieces[1]), written)
+		if high isa error then return high
+		return {"value": ConfidenceSpan.make(low, high), "rest": text[closeAt + 1:]}
+	end if
+	// A variable ends at the first space or at the next annotation's sign, the way a moment's
+	// does, so '~ ?c @ 2019-04-05' is still two annotations.
+	if text[:1] == "?" then
+		last = text.len
+		for at in range(0, text.len - 1)
+			c = text[at]
+			if c == " " or c == "@" or c == "~" or c == "#" then
+				last = at
+				break
+			end if
+		end for
+		written = trimSpace(text[:last])
+		if written.len < 2 then return err("'~' needs a variable to hold a confidence: " + text)
+		if written[-1] == "%" then
+			return err("a confidence variable is written without '%': " + written)
+		end if
+		return {"value": Var.make(written), "rest": text[last:]}
+	end if
 	stop = 0
 	while stop < text.len and not isSpace(text[stop]) and text[stop] != "@" and text[stop] != "~" and text[stop] != "#"
 		stop = stop + 1
 	end while
 	written = text[:stop]
+	number = confidenceNumber(written)
+	if number isa error then return err(number.message + ": " + text)
+	return {"value": number, "rest": text[stop:]}
+end function
+
+confidenceEnd = function(written, whole)
+	"One end of a confidence range: a variable, or a number with its sign."
+	if written == "" then return err("a confidence range needs two values: " + whole)
+	if written[:1] == "?" then
+		if written[-1] == "%" then
+			return err("a confidence variable is written without '%': " + written)
+		end if
+		return Var.make(written)
+	end if
+	return confidenceNumber(written)
+end function
+
+confidenceNumber = function(written)
+	"A percentage written as a number and its sign, as the number, or the error that says it is not one."
 	if written.len < 2 or written[-1] != "%" then
-		return err("a confidence is a number and the sign '%', as in '~ 80%': " + text)
+		return err("a confidence is a number and the sign '%', as in '80%'")
 	end if
 	spelled = written[:-1]
 	if not spelledNumber(spelled) then
-		return err("a confidence is a number and the sign '%', as in '~ 80%': " + text)
+		return err("a confidence is a number and the sign '%', as in '80%'")
 	end if
 	value = val(spelled)
 	if value < 0 or value > 100 then
-		return err("a confidence runs from 0% to 100%: " + text)
+		return err("a confidence runs from 0% to 100%")
 	end if
-	return {"value": value, "rest": text[stop:]}
+	return value
 end function
 
 spelledNumber = function(text)
@@ -738,7 +828,12 @@ SpoTriple.text = function
 	else if self.at != null then
 		line = line + " @ " + termText(self.at)
 	end if
-	if self.confidence != 100 then line = line + " ~ " + str(self.confidence) + "%"
+	if self.confidence isa number then
+		if self.confidence != 100 then line = line + " ~ " + str(self.confidence) + "%"
+	else if self.confidence != null then
+		// A question's can still be a variable or a range, which are written as they stand.
+		line = line + " ~ " + confidenceText(self.confidence)
+	end if
 	if self.source != null then
 		line = line + " # " + self.source
 		if self.fetched != null then line = line + " " + self.fetched
@@ -768,7 +863,9 @@ SpoTriple.sentence = function
 			said = said + " at " + when
 		end if
 	end if
-	if self.confidence != 100 then said = said + ", " + str(self.confidence) + "% confident"
+	if self.confidence isa number and self.confidence != 100 then
+		said = said + ", " + str(self.confidence) + "% confident"
+	end if
 	if self.source != null then said = said + ", according to " + self.source
 	return said
 end function
@@ -836,7 +933,7 @@ unify = function(pattern, fact, binds=null)
 		if matched == null then return null
 		atMatched = unifyAt(pattern, fact, matched)
 		if atMatched == null then return null
-		return atMatched
+		return unifyConfidence(pattern, fact, atMatched)
 	end if
 	matches = unifyTerms(pattern, fact, working)
 	if matches == null then return null
@@ -893,10 +990,18 @@ unifyAt = function(pattern, fact, binds)
 		asked = evaluated.value
 	end if
 	if not (asked isa string) then return null
+	// A written window is a window: it asks for the readings inside it, exactly as the same
+	// span asks when its ends are variables rather than text.
+	if asked[:1] == "[" then
+		window = writtenWindow(asked)
+		if window == null then return null
+		if readingHolds(window, fact.at) then return binds
+		return null
+	end if
 	if asked == fact.at then return binds
 	// A question about an instant is asking for the reading that covers it: three hours from
 	// now lands on the hour whose span holds it, not on a line that says the same thing.
-	if asked[:1] != "[" and fact.at[:1] == "[" then
+	if fact.at[:1] == "[" then
 		moment = temporal.DateTime.receive(asked)
 		if moment isa error then return null
 		span = temporal.TimeSpan.receive(fact.at)
@@ -944,11 +1049,13 @@ substitute = function(term, binds)
 	"Applies bindings: a new triple with resolved fields and the annotations it carries, or the resolved term."
 	if binds == null then return term
 	if term isa SpoTriple then
-		// The moment can be a variable in a question - '@ ?when' - so it is resolved here with
-		// the fields; a fact's moment is text, and deref leaves it as it is.
-		return SpoTriple.make(deref(term.subject, binds), deref(term.predicate, binds),
-			deref(term.object, binds), substitute(term.at, binds), term.confidence, term.source,
-			term.fetched)
+		// The moment and the certainty can be variables in a question - '@ ?when', '~ ?c' - so
+		// both are resolved with the fields; a fact's are values, and deref leaves them as they are.
+		settled = SpoTriple.make(deref(term.subject, binds), deref(term.predicate, binds),
+			deref(term.object, binds), substitute(term.at, binds), substitute(term.confidence, binds),
+			term.source, term.fetched)
+		settled.confidenceStated = term.confidenceStated
+		return settled
 	end if
 	if term isa Call then
 		args = []
@@ -956,6 +1063,11 @@ substitute = function(term, binds)
 			args.push(substitute(arg, binds))
 		end for
 		return Call.make(term.name, args)
+	end if
+	if term isa ConfidenceSpan then
+		// A window's ends resolve with the fields too, so a question that named one is answered
+		// with the window worked out rather than with the names it asked by.
+		return ConfidenceSpan.make(substitute(term.low, binds), substitute(term.high, binds))
 	end if
 	if term isa AtSpan then
 		// A span's ends can be worked out with the bindings, which is what makes the window an
@@ -971,7 +1083,16 @@ answerTriple = function(goal, binds, at=null, confidence=100, source=null, fetch
 	"One answer's triple: the goal with its bindings applied, carrying every annotation of the fact it was proved from."
 	settled = substitute(goal, binds)
 	if not (settled isa SpoTriple) then return settled
-	if at == null and confidence == 100 and source == null then return settled
+	if at == null and confidence == 100 and source == null then
+		// The window says which readings the question wanted, not how sure an answer is: the
+		// answer states its own reading's certainty, and a sure one says so by saying nothing.
+		// Keeping the settled window would answer with '[100%, 100%]' where a bare fact belongs.
+		if settled.confidence isa ConfidenceSpan then
+			settled.confidence = confidence
+			settled.confidenceStated = false
+		end if
+		return settled
+	end if
 	return SpoTriple.make(settled.subject, settled.predicate, settled.object, at, confidence, source,
 		fetched)
 end function
@@ -991,22 +1112,96 @@ end function
 
 unifySpan = function(pattern, fact, binds)
 	"The bindings extended so a question's span holds a fact's moment, or null: the reading has to stand inside the window the question asked for, and a fact that holds over a span has to stand inside it whole."
-	window = spanWindow(pattern, binds)
-	if window == null then return null
-	asked = temporal.TimeSpan.between(temporal.DateTime.receive(window.from),
-		temporal.DateTime.receive(window.to))
-	if asked isa error then return null
-	if fact.at[:1] == "[" then
-		reading = temporal.TimeSpan.receive(fact.at)
-		if reading isa error then return null
-		if asked.contains(reading.start) == true and asked.contains(reading.finish) == true then
-			return window.binds
-		end if
+	spanned = spanWindow(pattern, binds)
+	if spanned == null then return null
+	window = temporal.TimeSpan.between(temporal.DateTime.receive(spanned.from),
+		temporal.DateTime.receive(spanned.to))
+	if window isa error then return null
+	if readingHolds(window, fact.at) then return spanned.binds
+	return null
+end function
+
+writtenWindow = function(asked)
+	"The window a written span asks for, as the TimeSpan between its ends, or null when it is not one."
+	bounds = spanBounds(asked)
+	if bounds == null then return null
+	window = temporal.TimeSpan.between(bounds.from, bounds.to)
+	if window isa error then return null
+	return window
+end function
+
+readingHolds = function(window, at)
+	"Says whether a reading's moment stands inside a window: an instant inside it, or a span inside it whole."
+	if not (at isa string) then return false
+	if at[:1] == "[" then
+		reading = temporal.TimeSpan.receive(at)
+		if reading isa error then return false
+		return window.contains(reading.start) == true and window.contains(reading.finish) == true
+	end if
+	when = temporal.DateTime.receive(at)
+	if when isa error then return false
+	return window.contains(when) == true
+end function
+
+// ── The certainty a question asks about ─────────────────────────────────────
+// A question names the confidence it wants the way it names the moment: '~ ?c' binds the
+// reading's certainty, and '~ [53%, 81%]' keeps the readings whose certainty stands inside that
+// window. Saying nothing about certainty is not asking for 100% - it asks about the claim, and
+// takes a reading at any certainty - which is why a line has to say whether it said anything
+// (confidenceStated) rather than leaving the 100 to speak for it.
+
+confidenceValue = function(term, binds)
+	"One end of a confidence window as a number, or null while it is still free."
+	if term isa number then return term
+	if not (term isa Var) then return null
+	settled = deref(term, binds)
+	if settled isa number then return settled
+	return null
+end function
+
+confidenceBounds = function(span, binds)
+	"The ends of a confidence window that are settled, low first; an end still free is null."
+	low = confidenceValue(span.low, binds)
+	high = confidenceValue(span.high, binds)
+	if low != null and high != null and low > high then
+		swapped = low
+		low = high
+		high = swapped
+	end if
+	return {"low": low, "high": high}
+end function
+
+unifyConfidence = function(pattern, fact, binds)
+	"The bindings a question's confidence extends, or null when the reading's certainty does not meet it."
+	if pattern == null or not pattern.confidenceStated then return binds
+	asked = pattern.confidence
+	reading = fact.confidence
+	if not (reading isa number) then return null
+	if asked isa Var then
+		settled = deref(asked, binds)
+		if settled isa Var then return withBinding(binds, asked.name, reading)
+		if not (settled isa number) then return null
+		if settled == reading then return binds
 		return null
 	end if
-	when = temporal.DateTime.receive(fact.at)
-	if when isa error then return null
-	if asked.contains(when) == true then return window.binds
+	if asked isa ConfidenceSpan then
+		// A written end filters the readings, and a free one is the certainty of the reading it
+		// stands on. That is the binding a body can use - one reading is one step of a rule, and
+		// the rete joins by this same unify - and the window a question's answers span is said
+		// over all of them instead, where the session can see the whole answer.
+		bounds = confidenceBounds(asked, binds)
+		if bounds.low != null and reading < bounds.low then return null
+		if bounds.high != null and reading > bounds.high then return null
+		settled = binds
+		if bounds.low == null and asked.low isa Var then
+			settled = withBinding(settled, asked.low.name, reading)
+		end if
+		if bounds.high == null and asked.high isa Var then
+			settled = withBinding(settled, asked.high.name, reading)
+		end if
+		return settled
+	end if
+	if asked == reading then return binds
 	return null
 end function
 
@@ -1641,12 +1836,39 @@ renameTerm = function(term, suffix)
 end function
 
 renameTriple = function(triple, suffix)
-	"Copies a triple, renaming the variables in its fields."
+	"Copies a triple, renaming the variables in its fields and in the moment and certainty it names."
 	if triple isa SpoTriple then
-		return SpoTriple.make(renameTerm(triple.subject, suffix),
-			renameTerm(triple.predicate, suffix), renameTerm(triple.object, suffix))
+		renamed = SpoTriple.make(renameTerm(triple.subject, suffix),
+			renameTerm(triple.predicate, suffix), renameTerm(triple.object, suffix),
+			renameAnnotated(triple.at, suffix), renameAnnotated(triple.confidence, suffix),
+			triple.source, triple.fetched)
+		// A condition that names a certainty names it for this use: dropping it here would leave
+		// the copy asking for nothing, and the condition beside it comparing a variable no
+		// reading ever bound.
+		renamed.confidenceStated = triple.confidenceStated
+		return renamed
 	end if
 	return triple
+end function
+
+renameAnnotated = function(term, suffix)
+	"One annotation renamed: a call's arguments, a span's or a window's ends, or the term itself."
+	if term isa Call then
+		args = []
+		for arg in term.args
+			args.push(renameAnnotated(arg, suffix))
+		end for
+		return Call.make(term.name, args)
+	end if
+	if term isa ConfidenceSpan then
+		return ConfidenceSpan.make(renameAnnotated(term.low, suffix),
+			renameAnnotated(term.high, suffix))
+	end if
+	if term isa AtSpan then
+		return AtSpan.make(renameAnnotated(term.start, suffix),
+			renameAnnotated(term.finish, suffix))
+	end if
+	return renameTerm(term, suffix)
 end function
 
 renameConstraint = function(constraint, suffix)
@@ -2491,6 +2713,7 @@ unboundVars = function(triple)
 		if part isa Var then vars.push(part)
 	end for
 	vars = vars + varsIn(triple.at)
+	vars = vars + varsIn(triple.confidence)
 	return vars
 end function
 
@@ -2498,6 +2721,7 @@ varsIn = function(term)
 	"The variables a term holds, a call's arguments included: ?now inside add-hours(has-time(session, ?now), 9) is one the question still has to settle."
 	if term isa Var then return [term]
 	if term isa AtSpan then return varsOnce(varsIn(term.start) + varsIn(term.finish))
+	if term isa ConfidenceSpan then return varsOnce(varsIn(term.low) + varsIn(term.high))
 	if term isa Call then
 		found = []
 		for arg in term.args
@@ -2523,6 +2747,12 @@ end function
 hasUnknowns = function(triple)
 	"Says whether any field of a triple is still a variable."
 	return unboundVars(triple).len > 0
+end function
+
+namesWindow = function(triple)
+	"Says whether a line names a certainty window, which no stored fact holds: such a line is asked, whatever its fields say."
+	if triple == null then return false
+	return triple.confidenceStated and triple.confidence isa ConfidenceSpan
 end function
 
 // The report is built from pieces, so it can be painted without the engine knowing
@@ -2881,18 +3111,18 @@ parseCondition = function(text, line, atAllowed=0)
 	if text == "" then return err(badRule(line))
 	constraint = constraintOf(text)
 	if constraint != null then return constraint
-	// A rule's head and conditions are written bare, since the moment belongs to the fact it
-	// matches. A question written as a body - and(...) typed at the prompt - is asking, so it
-	// may name the moment; '~' and '#' stay a stored fact's own.
-	if atAllowed then
-		triple = SpoTriple.parse(text)
-		if triple isa error then return triple
-		if triple.confidence != 100 or triple.source != null then
-			return err("a question takes only an '@': " + text)
-		end if
-		return triple
+	// A condition may name the certainty it wants the way a question does - '~ 80%', '~ ?c', or a
+	// window to have named - since that is what a rule comparing certainty reads. A moment is not
+	// a body's to name: '@' belongs to the reading the condition matches, and only a question
+	// written as a body - and(...) typed at the prompt - is asking for one. '#' is a stored fact's
+	// own either way.
+	triple = SpoTriple.parse(text)
+	if triple isa error then return triple
+	if triple.source != null then return err("a condition takes no '#': " + text)
+	if triple.at != null and not atAllowed then
+		return err("a condition takes a '~', and not an '@': " + text)
 	end if
-	return SpoTriple.parseBare(text)
+	return triple
 end function
 
 // A fold is read where it may stand: on one side of an 'equal', which is the one name that binds a

@@ -242,7 +242,7 @@ retract = function(session, argument)
 		repl.say(session, "warning", "  " + triple.message)
 		return false
 	end if
-	if session.triples.hasUnknowns(triple) then
+	if session.triples.hasUnknowns(triple) or session.triples.namesWindow(triple) then
 		repl.say(session, "warning", "  /retract takes a fact, not a pattern: " + triple.text)
 		return false
 	end if
@@ -618,12 +618,12 @@ whyCommand = function(session, command, argument)
 		return false
 	end if
 	if refuseConstraint(session, triple) then return false
-	// The line asks rather than stores, so it carries what a question may and no more: a '~' or a
-	// '#' would be a claim the line does not make, and answering as though it had would explain
-	// the wrong thing.
+	// The line asks rather than stores, so it carries what a question may and no more: a '#'
+	// would be a claim the line does not make, and answering as though it had would explain the
+	// wrong thing. The moment and the certainty it names are part of what it asks.
 	if session.triples.indexOfAnnotation(line) != null and not questionAnnotations(triple) then
 		repl.say(session, "warning", "  refused: " + line +
-			": /why takes a question, and a question takes only an '@'")
+			": /why takes a question, and a question carries no '#'")
 		return false
 	end if
 	question = {"goal": triple}
@@ -1109,17 +1109,19 @@ handleLine = function(session, line)
 		return
 	end if
 	// A question and a constraint are both lines that read rather than store. A question may
-	// name the moment it wants - '@', a moment or a variable to hold one - since that is part of
-	// what it asks; '~' and '#' are a stored fact's own, and a constraint line takes none at
-	// all, so those are still refused rather than answered with the annotation dropped.
-	readsNotStores = session.triples.hasUnknowns(triple) or session.triples.isConstraint(triple.predicate)
+	// name what it wants - '@', a moment or a variable to hold one; '~', a certainty, a variable
+	// for one, or a window it asks to have named - since that is part of what it asks; '#' is a
+	// stored fact's own, and a constraint takes no annotation at all, so those are still refused
+	// rather than answered with the annotation dropped.
+	readsNotStores = session.triples.hasUnknowns(triple) or
+		session.triples.namesWindow(triple) or session.triples.isConstraint(triple.predicate)
 	if readsNotStores and session.triples.indexOfAnnotation(line) != null then
-		askedWhen = session.triples.hasUnknowns(triple) and
-			not session.triples.isConstraint(triple.predicate) and triple.at != null and
-			questionAnnotations(triple)
-		if not askedWhen then
+		asked = (session.triples.hasUnknowns(triple) or session.triples.namesWindow(triple)) and
+			not session.triples.isConstraint(triple.predicate) and
+			(triple.at != null or triple.confidenceStated) and questionAnnotations(triple)
+		if not asked then
 			repl.say(session, "warning", "  refused: " + session.triples.trimSpace(line) +
-				": a question takes only an '@', and a constraint takes none")
+				": a question takes an '@' and a '~', and a constraint takes none")
 			return
 		end if
 	end if
@@ -1131,7 +1133,7 @@ handleLine = function(session, line)
 		checkConstraint(session, triple)
 		return
 	end if
-	if session.triples.hasUnknowns(triple) then
+	if session.triples.hasUnknowns(triple) or session.triples.namesWindow(triple) then
 		// A question is held against the schema too, so a field already given as a value
 		// that could never be stored is refused before the search starts, rather than
 		// after the reader has filled in the question's own variable for nothing.
@@ -1143,10 +1145,11 @@ handleLine = function(session, line)
 end function
 
 questionAnnotations = function(triple)
-	"Says whether a line asking a question carries annotations a question may: its moment in '@', and nothing a stored fact says about itself."
-	// '~' and '#' are a stored fact's own, and a line that asks answers for no claim of its own, so
-	// one carrying either is refused rather than answered with the annotation dropped.
-	return triple.confidence == 100 and triple.source == null
+	"Says whether a line asking a question carries annotations a question may: its moment in '@' and the certainty it wants in '~', and nothing a stored fact says about itself."
+	// A question names the moment and the certainty it wants, since both are part of what it asks;
+	// '#' is a stored fact's own, and a line that asks answers for no claim of its own, so one
+	// carrying it is refused rather than answered with the annotation dropped.
+	return triple.source == null
 end function
 
 spanOfLine = function(session, line)
@@ -1203,6 +1206,13 @@ addFact = function(session, triple)
 	"Adds a fact to the session's knowledge base, and says which one; nothing is added twice, a unique(...) field's value is replaced rather than refused, and a variable keeps the one unit it already has."
 	if refuseConstraint(session, triple) then return false
 	if refuseClock(session, triple) then return false
+	// A stored fact's certainty is a number: a variable or a range is something a question asks
+	// with, so a line holding one is a question rather than a fact to keep.
+	if not (triple.confidence isa number) then
+		repl.say(session, "warning", "  refused: " + triple.text +
+			": a stored fact's certainty is a number from 0% to 100%")
+		return false
+	end if
 	if not fitsSchema(session, triple) then return false
 	// Nothing converts one unit into another, so a second unit for a variable the session already
 	// spells another way is refused rather than left for a rule to compare two scales.
@@ -1572,6 +1582,7 @@ showAnswers = function(session, question, proofs)
 	saidClaims = []
 	saidQuestions = []
 	saidTrue = 0
+	window = namedWindowLine(session, question, proofs)
 	for proof in proofs
 		// --verbose gives the steps before the answer they arrive at, so a run reads in the
 		// order the reasoning went, and the tree is said the same way the answer will be:
@@ -1624,6 +1635,33 @@ showAnswers = function(session, question, proofs)
 			end for
 		end for
 	end for
+	// A window is one fact about the whole answer, not one about each line, so it is said once
+	// beneath them: repeating it on every answer would hide the certainty each reading holds.
+	if window != null then repl.say(session, "note", "  " + window)
+end function
+
+namedWindowLine = function(session, question, proofs)
+	"The window a question named, with the ends it left free and the certainty its answers span, or null when it named none."
+	if question.goal == null or proofs.len == 0 then return null
+	asked = question.goal.confidence
+	if not (asked isa session.triples.ConfidenceSpan) then return null
+	low = null
+	high = null
+	for proof in proofs
+		if not (proof.confidence isa number) then continue
+		if low == null or proof.confidence < low then low = proof.confidence
+		if high == null or proof.confidence > high then high = proof.confidence
+	end for
+	if low == null then return null
+	said = []
+	if asked.low isa session.triples.Var then
+		said.push(asked.low.text + " = " + session.triples.confidenceText(low))
+	end if
+	if asked.high isa session.triples.Var then
+		said.push(asked.high.text + " = " + session.triples.confidenceText(high))
+	end if
+	if said.len == 0 then return null
+	return "the window it asked for: " + said.join(", ")
 end function
 
 belowFloor = function(session, confidence)

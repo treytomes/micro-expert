@@ -98,6 +98,11 @@ parseFacts = function(triples, lines)
 	for entry in entries(lines)
 		fact = parseFact(triples, entry.text)
 		if fact isa error then return err("line " + entry.line + ": " + fact.message)
+		// A stored fact's certainty is a number: a variable or a window is what a question asks
+		// with, and a file of facts is not a question.
+		if not (fact.confidence isa number) then
+			return err("line " + entry.line + ": a fact's certainty is a number, 0 to 100: " + entry.text)
+		end if
 		facts.push(fact)
 	end for
 	return facts
@@ -536,8 +541,16 @@ parseCondition = function(triples, text)
 	"Reads one condition: a fact, or a constraint call such as not-equal(?x, ?y), built by the caller's triples module."
 	constraint = triples.constraintOf(trimSpace(text))
 	if constraint != null then return constraint
-	// A condition is written bare: the annotation belongs to a stored fact, not to a rule.
-	return parseBareFact(triples, text)
+	// A condition names the certainty it wants the way a question does - '~ 80%', '~ ?c', or a
+	// window to have named - since that is what a rule comparing certainty reads. Its moment
+	// stays the reading's own: '@' is what a question asks with, and a body has nothing to ask
+	// it of.
+	condition = parseFact(triples, text)
+	if condition isa error then return condition
+	if condition.at != null then
+		return err("a condition takes a '~', and not an '@': " + trimSpace(text))
+	end if
+	return condition
 end function
 
 parseFact = function(triples, text)
@@ -552,6 +565,7 @@ parseFact = function(triples, text)
 	if read isa error then return read
 	fact.at = read.at
 	fact.confidence = read.confidence
+	fact.confidenceStated = read.confidenceStated
 	fact.source = read.source
 	fact.fetched = read.fetched
 	return fact
@@ -639,9 +653,10 @@ splitOutside = function(text, separator, brackets=true)
 		if c == quoteChar then
 			quoted = not quoted
 		else if not quoted then
-			if brackets and c == "(" then
+			// A window's own comma is its own: '[?lo, ?hi]' is one condition, not two.
+			if brackets and (c == "(" or c == "[") then
 				depth = depth + 1
-			else if brackets and c == ")" then
+			else if brackets and (c == ")" or c == "]") then
 				depth = depth - 1
 			else if c == separator and depth == 0 then
 				pieces.push(current)

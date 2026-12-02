@@ -305,23 +305,29 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 	h.check("retract takes back the hour its line names",
 		retractedHour.session.facts.len == family.len + 1 and
 			printed(retractedHour.answers.lines, "  retracted " + firstHour))
-	// A question may name the moment it wants, since that is part of what it asks, but '~'
-	// and '#' stay a stored fact's own: answering a question that carried one would drop what
-	// the line says about how sure it is or who answered it.
-	askedTimed = startSession(family + [], [], ["is-parent-of(?p, susan) ~ 80%"])
-	h.check("a typed question that carries a confidence is refused, and says why",
-		printed(askedTimed.answers.lines,
-			"  refused: is-parent-of(?p, susan) ~ 80%: a question takes only an '@', and a constraint takes none"))
-	h.check("and nothing is stored or searched from it",
-		askedTimed.session.facts.len == family.len and
-			not holds(askedTimed.answers.lines, "no solution found"))
+	// A question may name the moment it wants and the certainty it wants, since both are part of
+	// what it asks; '#' stays a stored fact's own, since who answered is not something it asks.
+	askedSure = startSession(family + [], [], ["is-parent-of(bill, ?p) ~ 100%"])
+	h.check("a typed question may name the certainty it wants",
+		printed(askedSure.answers.lines, "  is-parent-of(bill, tim)") and
+			not holds(askedSure.answers.lines, "refused:"))
+	askedCertain = startSession([t.SpoTriple.make("berlin", "has-precipitation", 4.1, null, 40)], [],
+		["has-precipitation(berlin, ?mm) ~ ?c"])
+	h.check("and asking for it as a variable answers with the reading's",
+		printed(askedCertain.answers.lines, "  has-precipitation(berlin, 4.1) ~ 40%"))
+	askedSourced = startSession(family + [], [],
+		["is-parent-of(bill, ?p) # open-meteo/forecast 2026-11-22"])
+	h.check("but a source is still a stored fact's own, and says so",
+		printed(askedSourced.answers.lines,
+			"  refused: is-parent-of(bill, ?p) # open-meteo/forecast 2026-11-22: " +
+				"a question takes an '@' and a '~', and a constraint takes none"))
 	// A constraint line is the other line that reads rather than stores: it is checked and
 	// said true or false, so an annotation on one is as meaningless as on a question, and a
 	// value in every field does not make the line a fact.
 	checkedTimed = startSession(family + [], [], ["not-equal(tim, susan) @ 2019-04-01"])
 	h.check("a typed constraint that carries an annotation is refused, and says why",
 		printed(checkedTimed.answers.lines,
-			"  refused: not-equal(tim, susan) @ 2019-04-01: a question takes only an '@', and a constraint takes none"))
+			"  refused: not-equal(tim, susan) @ 2019-04-01: a question takes an '@' and a '~', and a constraint takes none"))
 	h.check("and it is neither checked nor stored",
 		checkedTimed.session.facts.len == family.len and
 			not printed(checkedTimed.answers.lines, "  false") and
@@ -855,19 +861,18 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 	h.check("/why needs a question",
 		printed(startSession([], [], ["/why"]).answers.lines,
 			"  /why needs a question, as /why is-uncle-of(bill, ?who)"))
-	// The line asks rather than stores, so it carries what a question may and no more: a '~' or a
-	// '#' is a claim the line does not make, and it is refused here the way the prompt refuses it.
-	confident = startSession(ancestry, [grandRule], ["/why is-grandparent-of(bill, ?g) ~ 40%"])
-	h.check("/why refuses a line carrying a confidence",
-		printed(confident.answers.lines,
-			"  refused: is-grandparent-of(bill, ?g) ~ 40%: /why takes a question, and a question " +
-				"takes only an '@'"))
+	// The line asks rather than stores, so it carries what a question may and no more: a '#' is a
+	// claim the line does not make, and it is refused here the way the prompt refuses it, while
+	// the certainty a question names is part of what it asks.
+	sure = startSession(ancestry, [grandRule], ["/why is-grandparent-of(bill, ?g) ~ 100%"])
+	h.check("/why takes a line naming the certainty it wants",
+		not holds(sure.answers.lines, "refused:"))
 	sourced = startSession(ancestry, [grandRule],
 		["/why is-grandparent-of(bill, ?g) # open-meteo/forecast 2026-11-22"])
 	h.check("/why refuses a line carrying a source",
 		printed(sourced.answers.lines,
 			"  refused: is-grandparent-of(bill, ?g) # open-meteo/forecast 2026-11-22: /why takes a " +
-				"question, and a question takes only an '@'"))
+				"question, and a question carries no '#'"))
 	// The moment a question names is its own, so a '@' is taken rather than refused.
 	momentary = [t.SpoTriple.parse("is-parent-of(bill, tim) @ 2026-11-22 ~ 40%"),
 		t.SpoTriple.parse("is-parent-of(tim, anna) @ 2026-11-22 ~ 90%")]
@@ -1354,6 +1359,61 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 	h.check("an answer exactly at the floor is not below it",
 		not holds(atFloor.answers.lines, "below the"))
 
+	// ── A window a question names ─────────────────────────────────────────────
+	// The window is one fact about the whole answer, so it is said once beneath the answers;
+	// repeating it on every line would hide the certainty each reading holds itself.
+	windowed = startSession([t.SpoTriple.parse("has-age(zed, 90) ~ 90%"),
+		t.SpoTriple.parse("has-age(ann, 30) ~ 40%")], [], ["has-age(?p, ?n) ~ [?lo, ?hi]"],
+		null, 0, uniqueAge)
+	windowLines = windowed.answers.lines.join("\n")
+	h.check("a window question answers with each reading's own certainty",
+		printed(windowed.answers.lines, "  has-age(ann, 30) ~ 40%") and
+			printed(windowed.answers.lines, "  has-age(zed, 90) ~ 90%"))
+	h.check("and names the window once, beneath them",
+		printed(windowed.answers.lines, "  the window it asked for: ?lo = 40%, ?hi = 90%"))
+	h.check("and says it once, not once per answer",
+		windowLines.indexOf("the window it asked for") ==
+			windowLines.lastIndexOf("the window it asked for"))
+	// A window is not something a fact can hold, so even with no variable in it the line is a
+	// question - the one form of '~' that could otherwise be taken for a fact to store.
+	groundWindow = startSession([sure, guess], [], ["has-age(zed, 90) ~ [80%, 95%]"],
+		null, 0, uniqueAge)
+	h.check("a written window with no variable is asked, not refused as a fact",
+		printed(groundWindow.answers.lines, "  has-age(zed, 90) ~ 90%"))
+	// A window belongs to the question; an answer states the certainty of its own reading, and a
+	// reading that is sure says so by saying nothing.
+	bareWindow = startSession([t.SpoTriple.parse("has-age(ann, 30)")], [],
+		["has-age(?p, ?n) ~ [?lo, ?hi]"], null, 0, uniqueAge)
+	h.check("a sure answer to a window question stays a bare fact",
+		printed(bareWindow.answers.lines, "  has-age(ann, 30)") and
+			not holds(bareWindow.answers.lines, "~ ["))
+	h.check("and the window it asked for is still named",
+		printed(bareWindow.answers.lines, "  the window it asked for: ?lo = 100%, ?hi = 100%"))
+
+	// ── A rule that compares a certainty ──────────────────────────────────────
+	// A condition reads '~' the way a question does, and a free end is the certainty of the
+	// reading it stands on: one reading is one step of a rule, so the window a rule asks about is
+	// that reading's own, which is what a comparison after it can read.
+	bandFacts = [t.SpoTriple.parse("has-age(zed, 90) ~ 90%"),
+		t.SpoTriple.parse("has-age(ann, 30) ~ 40%")]
+	lowBand = rules.Rule.make(spo(v("p"), "in-low-band", "yes"), [
+		t.SpoTriple.parse("has-age(?p, ?n) ~ [?lo, ?hi]"),
+		t.constraintOf("less-than-or-equal(?lo, 50)")])
+	banded = startSession(bandFacts + [], [lowBand], ["in-low-band(?p, ?v)", "/forward in-low-band"],
+		null, 3, uniqueAge)
+	h.check("a rule compares the certainty of the reading it stood on",
+		printed(banded.answers.lines, "  in-low-band(ann, yes) ~ 40%"))
+	h.check("and a reading surer than its comparison does not answer",
+		not holds(banded.answers.lines, "in-low-band(zed"))
+	h.check("the closure concludes the same reading",
+		printed(banded.answers.lines, "    in-low-band(ann, yes) ~ 40%"))
+	midBand = rules.Rule.make(spo(v("p"), "in-mid-band", "yes"),
+		[t.SpoTriple.parse("has-age(?p, ?n) ~ [50%, 90%]")])
+	mid = startSession(bandFacts + [], [midBand], ["in-mid-band(?p, ?v)"], null, 3, uniqueAge)
+	h.check("a written window in a body keeps the readings inside it",
+		printed(mid.answers.lines, "  in-mid-band(zed, yes) ~ 90%") and
+			not holds(mid.answers.lines, "in-mid-band(ann"))
+
 	// A value given at the prompt is set the same way one typed at the prompt is: a unique(...)
 	// field's value is corrected rather than duplicated. Nobody has 30, so the question is open
 	// on who does, and the person named for it already has an age of their own - which the
@@ -1657,6 +1717,22 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 		printed(reruled.answers.lines, "    is-grandparent-of(walter, tim)") and
 			reruled.session.network.derivedOf("is-child-of").len == 0)
 
+	// A rules document has a body reader of its own, so a rule that names a certainty is loaded
+	// through the file door and answered from: read, loaded, derived by the closure, and searched.
+	bandPath = scratch("band-rules.kb")
+	writeFile(bandPath, [
+		"in-low-band(?p, yes) => has-age(?p, ?n) ~ [?lo, ?hi], less-than-or-equal(?lo, 50)"])
+	bandedFile = startSession([t.SpoTriple.parse("has-age(zed, 90) ~ 90%"),
+		t.SpoTriple.parse("has-age(ann, 30) ~ 40%")], [],
+		["/load-rules " + quoted(bandPath), "/forward in-low-band", "in-low-band(?p, ?v)",
+			"/forward in-low-band"], null, 3, uniqueAge)
+	file.delete(bandPath)
+	h.check("a rule file's body names a certainty", bandedFile.session.rules.len == 1)
+	h.check("and the rule it loads is the one that concludes, in the closure and the search",
+		printed(bandedFile.answers.lines, "    in-low-band(ann, yes) ~ 40%") and
+			printed(bandedFile.answers.lines, "  in-low-band(ann, yes) ~ 40%"))
+	h.check("and the surer reading the file's rule filters out does not answer",
+		not holds(bandedFile.answers.lines, "in-low-band(zed"))
 
 	// A fold is the number doc-dbn's forward step needs: a body alone answers one fact per match,
 	// and a rule sums or counts them into one. Both go through the same file door, and the chain

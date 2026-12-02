@@ -24,6 +24,26 @@ run = function(t, h)
 	h.check("and that line reads back as itself",
 		t.SpoTriple.parse(annotatedFact.text).text == annotatedFact.text)
 
+	// A question can name the certainty it wants: one reading's, or a window of them.
+	sureGoal = t.SpoTriple.parse("works-at(tim, ?w) ~ ?c")
+	h.check("a confidence may be a variable",
+		not (sureGoal isa error) and sureGoal.confidence isa t.Var and
+			sureGoal.text == "works-at(tim, ?w) ~ ?c")
+	sureWindow = t.SpoTriple.parse("works-at(tim, ?w) ~ [53%, 81%]")
+	h.check("a confidence may be a range",
+		not (sureWindow isa error) and sureWindow.confidence isa t.ConfidenceSpan and
+			sureWindow.text == "works-at(tim, ?w) ~ [53%, 81%]")
+	h.check("a range's ends may be variables",
+		t.SpoTriple.parse("works-at(tim, ?w) ~ [?lo, ?hi]").confidence isa t.ConfidenceSpan)
+	h.check("a range needs two ends", t.SpoTriple.parse("works-at(tim, ?w) ~ [53%]") isa error)
+	h.check("a range's end is a percentage or a variable",
+		t.SpoTriple.parse("works-at(tim, ?w) ~ [53, 81]") isa error)
+	h.check("a confidence variable is written without '%'",
+		t.SpoTriple.parse("works-at(tim, ?w) ~ ?c%") isa error)
+	h.check("a line that says nothing about certainty says nothing",
+		t.SpoTriple.parse("works-at(tim, school)").confidenceStated == false and
+			t.SpoTriple.parse("works-at(tim, school) ~ 80%").confidenceStated)
+
 	// ── A sentence ──────────────────────────────────────────────────────────
 
 	// A predicate is named in sections joined by dashes, and the sentence is that name with

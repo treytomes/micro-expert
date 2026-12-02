@@ -306,6 +306,9 @@ run = function(t, rules, h)
 	h.check("a moment asked for exactly picks that reading",
 		t.proveGoals(t.SpoTriple.parse("has-temperature-2m(berlin, ?t) @ [2026-11-22 20:00, 2026-11-22 21:00]"),
 			hourFacts, [], 0).len == 1)
+	h.check("and a written window picks the readings inside it",
+		t.proveGoals(t.SpoTriple.parse("has-temperature-2m(berlin, ?t) @ [2026-11-22 00:00, 2026-11-22 01:30]"),
+			hourFacts, [], 0).len == 1)
 	h.check("a reading with no moment answers no moment question",
 		t.proveGoals(whenGoal, [spo("berlin", "has-temperature-2m", 4.1)], [], 0).len == 0)
 	h.check("and a rule's head and conditions still take no annotation",
@@ -316,6 +319,46 @@ run = function(t, rules, h)
 		not (body isa error) and body.len == 2 and body[0].at isa t.Var)
 	h.check("while a rule body keeps its conditions bare",
 		t.parseBodyPart("has-temperature-2m(?p, ?t) @ ?when", "a rule line") isa error)
+
+	// ── The certainty a question asks about ──────────────────────────────
+	// '~' is a field of the question the way '@' is: it binds the reading's certainty, and a
+	// range keeps the readings whose certainty stands inside it.
+	sureFacts = [t.SpoTriple.make("berlin", "has-temperature-2m", 4.1, "2026-11-22 00:00", 80),
+		t.SpoTriple.make("berlin", "has-temperature-2m", 9.8, "2026-11-22 20:00", 40)]
+	certainGoal = t.SpoTriple.parse("has-temperature-2m(berlin, ?t) ~ ?c")
+	h.check("a question reads a variable where the certainty goes",
+		certainGoal.confidence isa t.Var and t.hasUnknowns(certainGoal))
+	certainAnswers = t.proveGoals(certainGoal, sureFacts, [], 0)
+	h.check("every reading answers with the certainty it holds",
+		certainAnswers.len == 2 and certainAnswers[0].binds["c"] == 80)
+	h.check("a question that says nothing about certainty takes an unsure reading",
+		t.proveGoals(t.SpoTriple.parse("has-temperature-2m(berlin, ?t)"), sureFacts, [], 0).len == 2)
+	h.check("a range keeps the readings inside it",
+		t.proveGoals(t.SpoTriple.parse("has-temperature-2m(berlin, ?t) ~ [50%, 90%]"),
+			sureFacts, [], 0).len == 1)
+	h.check("and its ends read either way round",
+		t.proveGoals(t.SpoTriple.parse("has-temperature-2m(berlin, ?t) ~ [90%, 50%]"),
+			sureFacts, [], 0).len == 1)
+	h.check("a written certainty asks for that reading",
+		t.proveGoals(t.SpoTriple.parse("has-temperature-2m(berlin, ?t) ~ 40%"),
+			sureFacts, [], 0).len == 1)
+	named = t.proveGoals(t.SpoTriple.parse("has-temperature-2m(berlin, ?t) ~ [?lo, ?hi]"),
+		sureFacts, [], 0)
+	h.check("a range with a free end names the certainty of the reading it stands on",
+		named.len == 2 and named[0].binds["lo"] == 80 and named[0].binds["hi"] == 80 and
+			named[1].binds["lo"] == 40)
+	h.check("and each answer keeps the certainty its own reading holds",
+		t.answerTriple(t.SpoTriple.parse("has-temperature-2m(berlin, ?t) ~ [?lo, ?hi]"),
+			named[0].binds, named[0].at, named[0].confidence).text ==
+			"has-temperature-2m(berlin, 4.1) @ 2026-11-22 00:00 ~ 80%")
+	h.check("two readings of one claim answer twice, not once",
+		t.proveGoals(t.SpoTriple.parse("has-temperature-2m(berlin, 4.1) ~ [?lo, ?hi]"),
+			[t.SpoTriple.make("berlin", "has-temperature-2m", 4.1, "2026-11-22 00:00", 80),
+				t.SpoTriple.make("berlin", "has-temperature-2m", 4.1, "2026-11-22 00:00", 40)],
+			[], 0).len == 2)
+	h.check("a written end filters and the free end names what is left",
+		t.proveGoals(t.SpoTriple.parse("has-temperature-2m(berlin, ?t) ~ [50%, ?hi]"),
+			sureFacts, [], 0)[0].binds["hi"] == 80)
 
 	// ── The clock: a moment worked out from the time it is ──────────────────
 	// A question names its hour as a call: has-time reads the clock into ?now, add-hours moves

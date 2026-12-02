@@ -224,6 +224,17 @@ run = function(t, knowledge, h)
 		h.check("the fact's refusal names its line", brokenFact.message.indexOf("line 2") != null)
 	end if
 
+	// A file holds facts, and a certainty named by a variable or a window is a question's: storing
+	// one would leave a fact whose confidence is not a number for every reader to trip over.
+	variableCertainty = knowledge.parseFacts(t, ["is-parent-of(walter, bill) ~ ?c"])
+	h.check("a fact file refuses a certainty that is a variable", variableCertainty isa error)
+	if variableCertainty isa error then
+		h.check("and says a certainty is a number",
+			variableCertainty.message.indexOf("a fact's certainty is a number") != null)
+	end if
+	h.check("a fact file refuses a stored window",
+		knowledge.parseFacts(t, ["is-parent-of(walter, bill) ~ [53%, 81%]"]) isa error)
+
 	// ── A fact's annotations ─────────────────────────────────────────────────
 	// A fact may be followed by `@`, saying when it holds, and by `~`, saying how confident
 	// we are of it. Both are optional, either may stand first, and what each adds is kept on
@@ -383,12 +394,17 @@ run = function(t, knowledge, h)
 	h.check("nothing follows the annotations",
 		refusedFact("won-prize(bill, sprint) @ 2002-04-05 extra"))
 
-	// A rule says what follows rather than when a fact holds, so its head and body carry no
-	// annotation.
+	// A rule says what follows rather than when a fact holds, so its head carries no annotation.
+	// Its body may name a certainty the way a question does, since a rule comparing certainty
+	// reads one; a moment is not the body's to name.
 	h.check("a rule's head takes no annotation",
 		knowledge.parseRules(t, ["is-anything(?x, ?y) @ 2002-04-05 => is-parent-of(?y, ?x)"]) isa error)
-	h.check("a rule's body takes no annotation",
+	h.check("a rule's body takes no moment",
 		knowledge.parseRules(t, ["is-anything(?x, ?y) => is-parent-of(?y, ?x) @ 2002-04-05"]) isa error)
+	bandedBody = knowledge.parseRules(t,
+		["is-anything(?x, ?y) => is-parent-of(?y, ?x) ~ [?lo, ?hi]"])
+	h.check("a rule's body names a certainty the way a question does",
+		not (bandedBody isa error) and bandedBody[0].body[0].confidence isa t.ConfidenceSpan)
 
 	// /save-facts writes the annotations back, and what it writes reads again.
 	h.check("an annotated fact is written with its annotations",
