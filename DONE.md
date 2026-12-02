@@ -281,8 +281,23 @@ reads `name(a, b)`.
 * Parity is measured rather than claimed: on a two-slice, two-state chain the network's two
   `has-log-alpha(row-2, ?)` facts are the search's two `proveGoals` answers, to the six decimals
   they print (0.693147 and -0.306853), and the arithmetic behind them is the same `foldRows` on
-  both sides. No timing was taken for the chain: `bench/logchain.ms` measures the search's step,
-  and the node's own cost is unmeasured.
+  both sides. `explain` names a rule by the same text a withdrawal does (`saidRule`), which is
+  what a conclusion drawn by a parsed rule needed: `rule.text` is a method a plain map does not
+  have, and reading one there crashed.
+* The cost, measured 2026-12-02 by a throwaway probe that stood the same TCP chain up as facts and
+  added one slice at a time, against `bench/logchain.ms`'s own search loop in the same process:
+  the chain took **137 ms a slice at 20 slices** (two runs after a warm-up, median) against the
+  search's 34, **285 to 365 at 40** against 29 to 36 (a single run and a two-run median - the same
+  swing this machine's clock gives the bench), and **1,269 at 100** (one run after a warm-up)
+  against 50. The step gets dearer as the chain grows where the search stays flat, and the reason
+  is the node's own churn: at 100 slices a slice made 921 `groupFire` calls, each walking all 590
+  readings the node holds to find its own three - 543,534 comparisons, about 54.5 x slices^2 a
+  slice - and at 40 slices 6 `takeBack` walks, each rebuilding `net.facts` and `net.derived` over
+  219 facts and filtering every memory. Of the 1,269 ms slice at 100 slices the bare walk
+  reproduced on its own is 249 ms; at 40 slices 77% of the slice sat inside a top-level `takeBack`
+  walk, and `groupFire`'s own time reads higher than the whole step because a withdrawal runs a
+  fold again - the two overlap and are not additive. A slice that fires each reading and withdraws
+  what the next one moves is paying for values nothing keeps.
 
 # A confidence a question can name
 

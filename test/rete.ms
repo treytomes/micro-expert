@@ -345,6 +345,11 @@ run = function(t, ruleModule, reteModule, factsLoader, rulesLoader, h)
 			round(stepped.derived[1].fact.object, 4) == -0.3069)
 	h.check("and the other state's log is the log-sum-exp and its evidence",
 		round(stepped.derived[0].fact.object, 4) == 0.6931)
+	// A rule read from a file is a plain map with no text of its own, so a conclusion drawn with
+	// one is explained by the rule's own text rather than by a field it does not have.
+	explainedStep = stepped.explain(stepped.derived[0].fact).join(char(10))
+	h.check("a parsed rule's conclusion explains the rule it came from",
+		explainedStep.indexOf("=> rule has-log-alpha(?row, ?log) => at-slice(?row, ?t), ") != null)
 
 	// ── Saying where a fact came from ───────────────────────────────────────
 

@@ -213,6 +213,20 @@ because for an aggregate the third field is a body.
     Parity therefore holds for what is answered and not for what it costs: about 150 times
     doc-dbn's step, compiled C# against an interpreter, and the log space adds none of it.
 
+11. **The fold node's refiring. Measured 2026-12-02, not started.** The group node fires on every
+    reading and withdraws the value it made when the next reading moves it, so a slice costs what
+    its withdrawals cost. On `bench/logchain.ms`'s own facts and step, added a slice at a time
+    against that bench's search loop in the same process, the chain took **137 ms a slice at 20
+    slices, 285 to 365 at 40, and 1,269 at 100**, where the search took 34, 29 to 36 and 50. The
+    growth is the churn: at 100 slices a slice made 921 `groupFire` calls, each walking all 590
+    readings the node holds (543,534 comparisons, about 54.5 x slices^2 a slice), and at 40 slices
+    6 `takeBack` walks, each rebuilding 219 facts and filtering every memory - 77% of the slice sat
+    inside that walk, where the readings' own walk on its own is 249 ms of the 1,269. What is worth
+    cutting is the refiring rather than the walk: collect a token's readings and fire once when the
+    pass ends, so an intermediate value is never claimed, and then keep the readings on the token
+    rather than on the node.
+    Effort: small for the deferral, smaller for the scan; `src/rete.ms`.
+
 The folds' design, and what landed, are in [DONE.md](DONE.md).
 
 

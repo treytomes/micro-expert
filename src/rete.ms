@@ -1020,7 +1020,9 @@ explainInto = function(net, fact, indent, lines, seen)
 		lines.push(indent + fact.text + "  => fact")
 		return
 	end if
-	lines.push(indent + fact.text + "  => rule " + entry.reasons[0].rule.text)
+	// The reason is named the way a withdrawal names it: a rule read from a file is a plain map
+	// with no text of its own, and reading one here crashed.
+	lines.push(indent + fact.text + "  => rule " + saidRule(entry.reasons[0].rule))
 	if seen.hasIndex(claim) then return
 	seen[claim] = 1
 	for support in entry.reasons[0].supports
