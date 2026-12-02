@@ -267,8 +267,9 @@ end function
 
 termText = function(term)
 	if term isa Call then return term.text
+	if isFold(term) then return term.text
 	if term isa AtSpan then return term.text
-	"Renders one term: a Var as '?x', a value in quotes when it needs them, and anything else as it is."
+	"Renders one term: a call, a fold, a moment's span as it is written, a Var as '?x', a value in quotes when it needs them, and anything else as it is."
 	if term isa Var then return term.text
 	if needsQuotes(term) then return quoteChar + term + quoteChar
 	return term
@@ -1162,6 +1163,91 @@ YearsSince.text = function
 	return sinceName + "(" + termText(self.date) + ", " + termText(self.years) + ")"
 end function
 
+// A body can also be folded: 'sum(?each, <body>)' is the total of ?each over every proof of the
+// body, 'max(?each, <body>)' is the largest of them, and 'count(<body>)' is how many proofs it
+// has. All three are values the way add(a, b) is - the shape is name(a, b), with the body where a
+// second value stands or alone when the count is all it gives - so none binds on its own:
+// equal(?total, sum(?each, <body>)), equal(?best, max(?each, <body>)) and equal(?n, count(<body>))
+// are what put the answer in reach. A fold is worked out where the facts are, by the search, rather
+// than by evaluate, which is handed a term and bindings and has no facts to range over - which is
+// also why a fold stands alone on its side of the equal instead of nesting inside add or multiply.
+//
+// A max is also the one fold that names which proof it won with: it keeps only the proofs that tie
+// at the top, so what the winning proof bound is settled beside the value, and a rule asking for
+// both answers with both. Decoding reads a sequence back that way - the term that won is a binding
+// the fold made, not a number written down and matched afterwards.
+
+sumName = "sum"
+maxName = "max"
+countName = "count"
+foldNames = [sumName, maxName, countName]
+
+Sum = {}
+
+Sum.make = function(each, body)
+	"Builds a fold: the value to add, and the body it is added over."
+	s = new Sum
+	s.each = each
+	s.body = body
+	return s
+end function
+
+Sum.text = function
+	"Says the fold the way it was read: sum(?w, has-weight(?s, ?w)), or and(...) around several."
+	return sumName + "(" + termText(self.each) + ", " + foldBodyText(self.body) + ")"
+end function
+
+// A count is the same fold without a value: one field, the body whose proofs it counts.
+
+Count = {}
+
+Count.make = function(body)
+	"Builds a count: the body whose proofs it counts."
+	c = new Count
+	c.body = body
+	return c
+end function
+
+Count.text = function
+	"Says the count the way it was read: count(has-weight(?s, ?w)), or and(...) around several."
+	return countName + "(" + foldBodyText(self.body) + ")"
+end function
+
+// A max is a sum that keeps the largest instead of adding them all, and keeps the proof it kept it
+// from: the value is the same two fields, and the winner is what the fold does with them.
+
+Max = {}
+
+Max.make = function(each, body)
+	"Builds a max: the value to compare, and the body it is taken over."
+	m = new Max
+	m.each = each
+	m.body = body
+	return m
+end function
+
+Max.text = function
+	"Says the max the way it was read: max(?w, has-weight(?s, ?w)), or and(...) around several."
+	return maxName + "(" + termText(self.each) + ", " + foldBodyText(self.body) + ")"
+end function
+
+foldBodyText = function(conditions)
+	"A fold's body as it is written: one condition as itself, and several inside and(...), so the line reads back."
+	said = []
+	for condition in conditions
+		said.push(condition.text)
+	end for
+	if conditions.len == 1 then return said[0]
+	return "and(" + said.join(", ") + ")"
+end function
+
+// The two are one idea, with and without a value, so everything that ranges over a body asks the
+// same question of them rather than listing the classes again.
+isFold = function(term)
+	"Says whether a term is a body folded into a value: a sum, a max or a count."
+	return term isa Sum or term isa Max or term isa Count
+end function
+
 yearsSinceBinds = function(constraint, binds)
 	"The bindings that make the years the date's, or null when the branch ends."
 	date = constraintValue(constraint.date, binds)
@@ -1414,6 +1500,49 @@ settledHolds = function(constraint)
 	return holdsConstraint(constraint, null)
 end function
 
+// ── Folding a body into a value ─────────────────────────────────────────────
+// An aggregate is not a constraint: 'sum(?each, <body>)', 'max(?each, <body>)' and
+// 'count(<body>)' never bind by themselves. One stands on a side of an 'equal' and the other side
+// takes what it folds, which is the division add(a, b) already follows - a value worked out, and
+// equal putting it somewhere.
+
+foldOf = function(condition)
+	"The fold an 'equal' stands on, with the side it is compared against, or null when the condition is not one."
+	if not (condition isa Equal) then return null
+	if isFold(condition.left) then return {"fold": condition.left, "other": condition.right}
+	if isFold(condition.right) then return {"fold": condition.right, "other": condition.left}
+	return null
+end function
+
+foldTotal = function(fold, binds, facts, rules, depth, open, index=null)
+	"A fold's value and the bindings of each proof that won: a sum or a count over no proof is 0, a max over none has no value at all, a value that is not a number ends the branch rather than passing for a zero, and a max keeps every proof that ties at the top."
+	total = 0
+	best = null
+	winners = []
+	for proved in proveConditions(fold.body, facts, rules, depth, binds, open, index)
+		// What one proof contributes: a sum's or a max's ?each worked out under it, and one for a count.
+		value = 1
+		if not (fold isa Count) then value = constraintValue(fold.each, proved.binds)
+		if not (value isa number) then return null
+		if not (fold isa Max) then
+			total = total + value
+			continue
+		end if
+		// The largest so far, and every proof that ties with it: a max has no zero to fall back on.
+		if best == null or value > best then
+			best = value
+			winners = [proved.binds]
+		else if value == best then
+			winners.push(proved.binds)
+		end if
+	end for
+	if fold isa Max then
+		if best == null then return null
+		return {"total": best, "binds": winners}
+	end if
+	return {"total": total, "binds": [binds]}
+end function
+
 // ── Proof search ─────────────────────────────────────────────────────────────
 
 // proveGoals answers a goal, proveConditions proves a rule body, and the two
@@ -1498,6 +1627,15 @@ renameTerm = function(term, suffix)
 			args.push(renameTerm(arg, suffix))
 		end for
 		return Call.make(term.name, args)
+	end if
+	// A fold holds variables of its own - the value and everything its body names - so one use
+	// of a rule cannot share the total with another.
+	if term isa Count then return Count.make(renameConditions(term.body, suffix))
+	if isFold(term) then
+		each = renameTerm(term.each, suffix)
+		body = renameConditions(term.body, suffix)
+		if term isa Max then return Max.make(each, body)
+		return Sum.make(each, body)
 	end if
 	return term
 end function
@@ -1921,6 +2059,27 @@ proveConditions = function(conditions, facts, rules, depth, binds, open=null, in
 		end if
 		return proveConditions(conditions[1:], facts, rules, depth, binds, open, index)
 	end if
+	// A fold is the one condition whose value comes from a body: the body is proved, one depth
+	// down as a negation's is, and the values it gives are added. It stands as a side of an
+	// 'equal', so the total meets the other side the way two values do - a free one takes it, a
+	// written one is checked against it. A max carries the proof it won with, so the branch goes
+	// on under that proof's bindings and the term that gave the best value stays settled.
+	if conditions.len > 0 then
+		folded = foldOf(conditions[0])
+		if folded != null then
+			added = foldTotal(folded.fold, binds, facts, rules, depth, open, index)
+			if added == null then return []
+			results = []
+			for won in added.binds
+				settled = equalBinds(Equal.make(folded.other, added.total), won)
+				if settled == null then continue
+				for rest in proveConditions(conditions[1:], facts, rules, depth, settled, open, index)
+					results.push(rest)
+				end for
+			end for
+			return results
+		end if
+	end if
 	if conditions.len == 0 then return [{"binds": binds, "proofs": []}]
 	first = conditions[0]
 	if not (first isa SpoTriple) then
@@ -2152,6 +2311,23 @@ bodyRequirements = function(conditions, facts, rules, depth, binds, open, newVar
 			return []
 		end if
 		return bodyRequirements(conditions[1:], facts, rules, depth, binds, open, newVars, reportOpen)
+	end if
+	// A fold with no value is waiting on its own body, one level down: a max over nothing, or a
+	// body whose ?each is not a number. Asked what a solution would need, the report reads that
+	// body, so the facts it names are the ones that would let the fold fold.
+	if conditions.len > 0 then
+		folded = foldOf(conditions[0])
+		if folded != null then
+			added = foldTotal(folded.fold, binds, facts, rules, depth, open)
+			if added == null then
+				return bodyRequirements(folded.fold.body, facts, rules, depth, binds, open, newVars,
+					reportOpen)
+			end if
+			settled = equalBinds(Equal.make(folded.other, added.total), added.binds[0])
+			if settled == null then return []
+			return bodyRequirements(conditions[1:], facts, rules, depth, settled, open, newVars,
+				reportOpen)
+		end if
 	end if
 	if conditions.len == 0 then return [{"binds": binds, "needs": []}]
 	first = conditions[0]
@@ -2719,11 +2895,88 @@ parseCondition = function(text, line, atAllowed=0)
 	return SpoTriple.parseBare(text)
 end function
 
+// A fold is read where it may stand: on one side of an 'equal', which is the one name that binds a
+// value. Alone it is refused rather than left to be read as a predicate of that name.
+
+readFold = function(text)
+	"Reads a fold - 'sum(?each, <body>)', 'max(?each, <body>)' or 'count(<body>)' - into the term it stands for, or says what is wrong with it."
+	text = trimSpace(text)
+	if text[:countName.len + 1] == countName + "(" then
+		inside = trimSpace(text[countName.len + 1:])
+		if inside.len < 2 or inside[-1] != ")" then
+			return err("a count is count(<body>), the body whose proofs it counts: " + text)
+		end if
+		// One field, so a body of several conditions is grouped inside it rather than read as a
+		// second field.
+		if splitOutside(inside[:-1], ",", true).len != 1 then
+			return err("a count counts the proofs of one body, and several are written and(...): " + text)
+		end if
+		conditions = parseBodyPart(inside[:-1], text)
+		if conditions isa error then return conditions
+		return Count.make(conditions)
+	end if
+	// A sum and a max are one shape - a value, then the body it is taken over - so one reader does
+	// both; a count is the body alone.
+	folding = sumName
+	if text[:maxName.len + 1] == maxName + "(" then folding = maxName
+	inside = text[folding.len + 1:]
+	wrong = "a " + folding + " is " + folding + "(?each, <body>), a value and the body it is " +
+		"folded over: " + text
+	if inside.len < 2 or inside[-1] != ")" then return err(wrong)
+	fields = splitOutside(inside[:-1], ",", true)
+	if fields.len != 2 then return err(wrong)
+	each = trimSpace(fields[0])
+	body = trimSpace(fields[1])
+	if each == "" or body == "" then return err(wrong)
+	// The body is read by the reader not(...) and or(...) go through, so a fold nests and holds
+	// whichever grouping its body does. The value is read as a term, and a term that comes back as
+	// text is not a number - a fold of a fold included, which nobody wrote a total for.
+	value = termOf(each)
+	if value isa string then
+		return err("a " + folding + " wants numbers, and '" + value + "' is not one: " + text)
+	end if
+	conditions = parseBodyPart(body, text)
+	if conditions isa error then return conditions
+	if folding == maxName then return Max.make(value, conditions)
+	return Sum.make(value, conditions)
+end function
+
+holdsFold = function(text)
+	"Says whether the text names a fold anywhere outside a quoted value, which is how one written inside a call is found."
+	for name in foldNames
+		if indexOfOutside(text, name + "(", false) != null then return true
+	end for
+	return false
+end function
+
+startsFold = function(text)
+	"Says whether the text is a fold alone, which is a value with nowhere to go without an 'equal'."
+	for name in foldNames
+		if text[:name.len + 1] == name + "(" then return true
+	end for
+	return false
+end function
+
+equalSide = function(text)
+	"One side of an 'equal': a value, or a fold, which is the one term a fold may stand as."
+	text = trimSpace(text)
+	if startsFold(text) then return readFold(text)
+	// Inside a call it could not be worked out, since evaluate has no facts to fold: better said
+	// where it is written than answered with nothing.
+	if holdsFold(text) then
+		return err("a fold stands on its own side of an 'equal', and not inside a call: " + text)
+	end if
+	return termOf(text)
+end function
+
 constraintOf = function(text)
 	"Reads a constraint call into an Equal, a NotEqual or a Comparison: null for another predicate, an error when the call is wrong."
 	openAt = indexOfOutside(text, "(", false)
 	if openAt == null then return null
 	name = trimSpace(text[:openAt])
+	if foldNames.indexOf(name) != null then
+		return err("a fold stands in an 'equal', as in equal(?n, count(<body>)): " + text)
+	end if
 	if not isConstraint(name) then return null
 	expected = "expected '" + name + "(field, field)': " + text
 	if not balancedQuotes(text) then return err(expected)
@@ -2735,8 +2988,19 @@ constraintOf = function(text)
 	left = trimSpace(fields[0])
 	right = trimSpace(fields[1])
 	if left == "" or right == "" then return err(expected)
-	leftTerm = termOf(left)
-	rightTerm = termOf(right)
+	if name == equalName then
+		leftTerm = equalSide(left)
+		if leftTerm isa error then return leftTerm
+		rightTerm = equalSide(right)
+		if rightTerm isa error then return rightTerm
+	else
+		// A fold is a value rather than a constraint, so the names that check or compare take none.
+		if holdsFold(left) or holdsFold(right) then
+			return err("a fold stands in an 'equal', where what it folds is compared with something: " + text)
+		end if
+		leftTerm = termOf(left)
+		rightTerm = termOf(right)
+	end if
 	for term in [leftTerm, rightTerm]
 		problem = callProblem(term)
 		if problem != null then return err(problem + ": " + text)

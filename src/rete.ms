@@ -149,12 +149,13 @@ end function
 // recorded with its reason rather than dropped quietly, so a caller can say what it left out.
 
 absenceReason = "a body holding not(...) asks for an absence, and a chain that only adds has no way to take a conclusion back when a fact fills it"
+foldReason = "a body folding its proofs into a value (sum(...), max(...) or count(...)) is worked out over every proof at once, and a chain that joins one fact at a time has no node that folds them"
 
 addRule = function(net, rule)
 	"Adds one rule's chains to the network, or records why it has none."
 	ways = bodyWays(net.triples, rule.body)
-	if ways == null then
-		net.skipped.push({"rule": rule, "reason": absenceReason})
+	if ways isa string then
+		net.skipped.push({"rule": rule, "reason": ways})
 		return
 	end if
 	// A head may conclude only what its body binds: a variable that stands only in the head is
@@ -240,10 +241,11 @@ end function
 // structure says what the alternatives mean instead of the engine having to.
 
 bodyWays = function(triples, conditions)
-	"Every conjunction a body allows, one per alternative of each or(...) in it; null when the body asks for an absence."
+	"Every conjunction a body allows, one per alternative of each or(...) in it; the reason it allows none when the body asks for an absence or folds a total."
 	ways = [[]]
 	for condition in conditions
-		if condition isa triples.Not then return null
+		if condition isa triples.Not then return absenceReason
+		if triples.foldOf(condition) != null then return foldReason
 		if not (condition isa triples.Or) then
 			for way in ways
 				way.push(condition)
@@ -254,7 +256,7 @@ bodyWays = function(triples, conditions)
 		for way in ways
 			for alternative in condition.alternatives
 				inside = bodyWays(triples, alternative)
-				if inside == null then return null
+				if inside isa string then return inside
 				for one in inside
 					grown.push(way + one)
 				end for

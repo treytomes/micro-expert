@@ -438,6 +438,107 @@ run = function(t, rules, h)
 			arithmetic("round", 10.400000000000006, 6) == 10.4)
 	h.check("while a value that is not a number has nothing to round",
 		arithmetic("round", "berlin", 2) == null)
+	// ── A body folded into a value ───────────────────────────────────────
+	// sum(?each, <body>) is a value the way add(a, b) is, so 'equal' is what binds it: the fold is
+	// worked out over every proof of its body, where the facts are.
+	sumFacts = [spo("slice-1", "has-weight", 0.25), spo("slice-1", "has-weight", 0.5),
+		spo("slice-2", "has-weight", 0.125)]
+	totalRule = t.parseRule("slice-weight(?s, ?total) => equal(?total, sum(?w, has-weight(?s, ?w)))")
+	sliceTotal = t.proveGoals(t.SpoTriple.parse("slice-weight(slice-1, ?t)"), sumFacts, [totalRule], 3)
+	h.check("a sum adds every proof of its body",
+		sliceTotal.len == 1 and sliceTotal[0].binds["t"] == 0.75)
+	h.check("and adds only the proofs its body's own variables select",
+		t.proveGoals(t.SpoTriple.parse("slice-weight(slice-2, ?t)"), sumFacts, [totalRule], 3)[0].binds["t"] == 0.125)
+	noRows = t.proveGoals(t.SpoTriple.parse("slice-weight(slice-9, ?t)"), sumFacts, [totalRule], 3)
+	h.check("a body with no proof adds up to nothing",
+		noRows.len == 1 and noRows[0].binds["t"] == 0)
+	writtenTotal = t.parseRule("weighs-three-quarters(?s, yes) => equal(0.75, sum(?w, has-weight(?s, ?w)))")
+	h.check("a written total is checked against the fold, not overwritten",
+		t.proveGoals(t.SpoTriple.parse("weighs-three-quarters(slice-1, yes)"), sumFacts, [writtenTotal], 3).len == 1 and
+			t.proveGoals(t.SpoTriple.parse("weighs-three-quarters(slice-2, yes)"), sumFacts, [writtenTotal], 3).len == 0)
+	perProof = t.parseRule("scaled-total(?s, ?t) => equal(?t, sum(?w, and(has-weight(?s, ?raw), " +
+		"equal(?w, multiply(?raw, 2)))))")
+	h.check("the value summed is worked out for each proof",
+		t.proveGoals(t.SpoTriple.parse("scaled-total(slice-1, ?t)"), sumFacts, [perProof], 3)[0].binds["t"] == 1.5)
+	worded = t.parseRule("worded-total(?s, ?t) => equal(?t, sum(?w, has-label(?s, ?w)))")
+	h.check("a body whose values are not numbers has no total",
+		t.proveGoals(t.SpoTriple.parse("worded-total(slice-1, ?t)"), [spo("slice-1", "has-label", "wet")],
+			[worded], 3).len == 0)
+	// count is the same fold without a value, so it asks nothing of what each proof bound.
+	tallyRule = t.parseRule("slice-size(?s, ?n) => equal(?n, count(has-weight(?s, ?w)))")
+	h.check("a count is how many proofs its body has",
+		t.proveGoals(t.SpoTriple.parse("slice-size(slice-1, ?n)"), sumFacts, [tallyRule], 3)[0].binds["n"] == 2 and
+			t.proveGoals(t.SpoTriple.parse("slice-size(slice-2, ?n)"), sumFacts, [tallyRule], 3)[0].binds["n"] == 1)
+	none = t.proveGoals(t.SpoTriple.parse("slice-size(slice-9, ?n)"), sumFacts, [tallyRule], 3)
+	h.check("and a body with no proof is counted as none",
+		none.len == 1 and none[0].binds["n"] == 0)
+	// One word among the numbers is not a total: the branch ends rather than adding the rest.
+	mixedRule = t.parseRule("mixed-total(?s, ?t) => equal(?t, sum(?w, has-reading(?s, ?w)))")
+	h.check("a sum with one value that is not a number has no total",
+		t.proveGoals(t.SpoTriple.parse("mixed-total(slice-1, ?t)"),
+			[spo("slice-1", "has-reading", 0.25), spo("slice-1", "has-reading", "wet")],
+			[mixedRule], 3).len == 0)
+	h.check("while the same body of numbers totals",
+		t.proveGoals(t.SpoTriple.parse("mixed-total(slice-1, ?t)"),
+			[spo("slice-1", "has-reading", 0.25), spo("slice-1", "has-reading", 0.5)],
+			[mixedRule], 3)[0].binds["t"] == 0.75)
+	// A choice in the fold's body is every proof of every alternative; a fold as one alternative
+	// of a choice is one way through the body beside the others.
+	eitherBody = t.parseRule("either-total(?s, ?t) => equal(?t, " +
+		"sum(?w, or(has-weight(?s, ?w), has-extra(?s, ?w))))")
+	h.check("a fold's body can hold a choice",
+		t.proveGoals(t.SpoTriple.parse("either-total(slice-1, ?t)"),
+			sumFacts + [spo("slice-1", "has-extra", 0.0625)], [eitherBody], 3)[0].binds["t"] == 0.8125)
+	eitherWay = t.parseRule("either-way(?s, ?v) => or(equal(?v, count(has-weight(?s, ?w))), " +
+		"has-weight(?s, ?v))")
+	chosen = t.proveGoals(t.SpoTriple.parse("either-way(slice-1, ?v)"), sumFacts, [eitherWay], 3)
+	h.check("a fold can stand as one alternative of a choice",
+		chosen.len == 3 and chosen[0].binds["v"] == 2)
+	// max settles the argmax in the fold: the value is the largest ?each, and the proof it came
+	// from is the one the answer goes on under, so the term that won is read back with the score.
+	maxRule = t.parseRule("slice-heaviest(?s, ?best) => equal(?best, max(?w, has-weight(?s, ?w)))")
+	heaviest = t.proveGoals(t.SpoTriple.parse("slice-heaviest(?s, ?best)"), sumFacts, [maxRule], 3)
+	h.check("a max takes the largest value its body gives",
+		heaviest.len == 1 and heaviest[0].binds["best"] == 0.5)
+	h.check("and names the proof it won with", heaviest.len == 1 and heaviest[0].binds["s"] == "slice-1")
+	h.check("a max over a settled subject is that subject's own",
+		t.proveGoals(t.SpoTriple.parse("slice-heaviest(slice-2, ?best)"), sumFacts, [maxRule], 3)[0].binds["best"] == 0.125)
+	h.check("a body with no proof has no max to give",
+		t.proveGoals(t.SpoTriple.parse("slice-heaviest(slice-9, ?best)"), sumFacts, [maxRule], 3).len == 0)
+	h.check("and a value that is not a number is no max either",
+		t.proveGoals(t.SpoTriple.parse("slice-heaviest(slice-1, ?best)"),
+			[spo("slice-1", "has-weight", 0.25), spo("slice-1", "has-weight", "wet")],
+			[maxRule], 3).len == 0)
+	tiedMax = t.proveGoals(t.SpoTriple.parse("slice-heaviest(?s, ?best)"),
+		[spo("slice-1", "has-weight", 0.5), spo("slice-2", "has-weight", 0.5),
+			spo("slice-3", "has-weight", 0.125)], [maxRule], 3)
+	h.check("a tie at the top names every proof that won it",
+		tiedMax.len == 2 and tiedMax[0].binds["s"] != tiedMax[1].binds["s"])
+	// The Viterbi case: the value is worked out per proof, so no fact holds the product the winner
+	// was chosen on, and reading the winner back is the fold's to do rather than a later match.
+	scaledMax = t.parseRule("heaviest-scaled(?s, ?best) => equal(?best, max(?v, " +
+		"and(has-weight(?s, ?raw), equal(?v, multiply(?raw, 2)))))")
+	scaledBest = t.proveGoals(t.SpoTriple.parse("heaviest-scaled(?s, ?best)"), sumFacts, [scaledMax], 3)
+	h.check("a max compares the value each proof works out",
+		scaledBest.len == 1 and scaledBest[0].binds["best"] == 1)
+	h.check("and still names the proof the value came from",
+		scaledBest.len == 1 and scaledBest[0].binds["s"] == "slice-1")
+	// The missing-fact report reads a fold too: a max with nothing to take asks for the facts
+	// its body is waiting on, one level down rather than the fold itself.
+	heaviestReport = t.neededFactLines(t.SpoTriple.parse("slice-heaviest(slice-9, ?best)"), [],
+		[rule(maxRule.head, maxRule.body)], 3).join("|")
+	h.check("the report names the fact a max is waiting on",
+		heaviestReport.indexOf("through rule slice-heaviest(?s, ?best)") != null and
+			heaviestReport.indexOf("has-weight(slice-9, ?w)") != null)
+	// A sum over nothing is 0 rather than a gap, so the report carries on past it and says what
+	// the conditions after it still need.
+	thenExtra = t.parseRule("weighted-extra(?s, ?t) => equal(?t, sum(?w, has-weight(?s, ?w))), " +
+		"has-extra(?s, ?e)")
+	extraReport = t.neededFactLines(t.SpoTriple.parse("weighted-extra(slice-9, ?t)"), [],
+		[rule(thenExtra.head, thenExtra.body)], 3).join("|")
+	h.check("a report carries on past a fold that folded nothing",
+		extraReport.indexOf("has-extra(slice-9, ?e)") != null)
+
 	conversion = t.parseRule("has-fahrenheit-value(?p, ?f) => has-temperature-2m(?p, ?c), " +
 		"equal(?f, add(divide(multiply(?c, 9), 5), 32))")
 	reading = t.SpoTriple.make("berlin", "has-temperature-2m", 10.4,

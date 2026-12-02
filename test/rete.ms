@@ -242,6 +242,25 @@ run = function(t, ruleModule, reteModule, factsLoader, rulesLoader, h)
 			unsafeNet.skipped[0].reason.indexOf("has-age(?x, ?n)") != null)
 	h.check("a chain with nothing to conclude derives nothing", unsafeNet.derived.len == 0)
 
+	// A fold is not a node a chain can run either: it needs every proof of its body at once, and
+	// the network joins one fact at a time, so the rule is named and left to the search.
+	foldRule = rule(spo(v("s"), "weights", v("t")), [t.Equal.make(v("t"),
+		t.Sum.make(v("w"), [spo(v("s"), "has-weight", v("w"))]))])
+	foldNet = build([foldRule], [spo("slice-1", "has-weight", 0.25)])
+	h.check("a body folding a total is left out of the network", foldNet.skipped.len == 1)
+	h.check("and says why", foldNet.skipped[0].reason.indexOf("sum(") != null)
+	h.check("while the search still answers it", foldNet.derived.len == 0)
+	countRule = rule(spo(v("s"), "sizes", v("n")), [t.Equal.make(v("n"),
+		t.Count.make([spo(v("s"), "has-weight", v("w"))]))])
+	countNet = build([countRule], [spo("slice-1", "has-weight", 0.25)])
+	h.check("and so is a body counting its proofs", countNet.skipped.len == 1 and
+		countNet.skipped[0].reason.indexOf("count(") != null)
+	maxRule = rule(spo(v("s"), "heaviest", v("b")), [t.Equal.make(v("b"),
+		t.Max.make(v("w"), [spo(v("s"), "has-weight", v("w"))]))])
+	maxNet = build([maxRule], [spo("slice-1", "has-weight", 0.25)])
+	h.check("and a body keeping the largest of its proofs", maxNet.skipped.len == 1 and
+		maxNet.skipped[0].reason.indexOf("max(") != null)
+
 	// ── Saying where a fact came from ───────────────────────────────────────
 
 	explained = childNet.explain(spo("bill", "is-child-of", "walter")).join(char(10))

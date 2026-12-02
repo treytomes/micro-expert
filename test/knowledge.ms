@@ -113,6 +113,60 @@ run = function(t, knowledge, h)
 		whole[0].body[0].text == "not(and(b(?x, ?p), c(?p, ?y)))")
 	h.check("not(...) keeps both conditions of its body", whole[0].body[0].body.len == 2)
 
+	// ── sum: a body folded into a value ──────────────────────────────────────
+	// A fold is a value rather than a constraint, so it stands on a side of an 'equal'; the third
+	// field of a call is a body, read by the same reader not(...) goes through, so it nests.
+	summed = parseOneRule("slice-weight(?s, ?total) => equal(?total, sum(?w, has-weight(?s, ?w)))")
+	h.check("a sum parses in a rule's body", not (summed isa error))
+	h.check("and is a fold of one value over a body",
+		not (summed isa error) and summed[0].body[0].right isa t.Sum and
+			summed[0].body[0].right.body.len == 1)
+	h.check("and reads back", not (summed isa error) and
+		bodyText(summed[0]) == "equal(?total, sum(?w, has-weight(?s, ?w)))")
+	grouped = parseOneRule(
+		"slice-weight(?s, ?t) => equal(?t, sum(?w, and(has-weight(?s, ?w), has-unit(?s, kg))))")
+	h.check("a fold of several conditions is written and read as and(...)",
+		not (grouped isa error) and
+			bodyText(grouped[0]) == "equal(?t, sum(?w, and(has-weight(?s, ?w), has-unit(?s, kg))))")
+	h.check("a sum on its own is refused",
+		failure("a(?x, ?y) => sum(?w, b(?x, ?w))") != null)
+	h.check("and a max is refused the same way",
+		failure("a(?x, ?y) => max(?w, b(?x, ?w))") != null)
+	nestedSum = failure("a(?x, ?y) => equal(?y, multiply(2, sum(?w, b(?x, ?w))))")
+	h.check("and so is one inside a call", nestedSum != null)
+	if nestedSum != null then
+		h.check("the refusal says where a sum may stand",
+			nestedSum.message.indexOf("own side of an 'equal'") != null)
+	end if
+	tallied = parseOneRule("slice-size(?s, ?n) => equal(?n, count(has-weight(?s, ?w)))")
+	h.check("a count parses and reads back", not (tallied isa error) and
+		bodyText(tallied[0]) == "equal(?n, count(has-weight(?s, ?w)))")
+	h.check("and is one field holding a body",
+		not (tallied isa error) and tallied[0].body[0].right isa t.Count)
+	sized = parseOneRule("slice-size(?s, ?n) => equal(?n, count(and(has-weight(?s, ?w), has-unit(?s, kg))))")
+	h.check("a count of several conditions is written and read as and(...)",
+		not (sized isa error) and
+			bodyText(sized[0]) == "equal(?n, count(and(has-weight(?s, ?w), has-unit(?s, kg))))")
+	commaCount = failure("a(?x, ?n) => equal(?n, count(b(?x, ?w), c(?w)))")
+	h.check("a count of a bare comma list is refused with the grouping it needs", commaCount != null)
+	if commaCount != null then
+		h.check("and says to write and(...)", commaCount.message.indexOf("and(") != null)
+	end if
+	best = parseOneRule("slice-heaviest(?s, ?best) => equal(?best, max(?w, has-weight(?s, ?w)))")
+	h.check("a max parses and reads back", not (best isa error) and
+		bodyText(best[0]) == "equal(?best, max(?w, has-weight(?s, ?w)))")
+	h.check("and is a value over a body, like a sum",
+		not (best isa error) and best[0].body[0].right isa t.Max and best[0].body[0].right.body.len == 1)
+	groupedMax = parseOneRule("slice-heaviest(?s, ?b) => equal(?b, max(?w, and(has-weight(?s, ?w), has-unit(?s, kg))))")
+	h.check("a max of several conditions is written and read as and(...)",
+		not (groupedMax isa error) and
+			bodyText(groupedMax[0]) == "equal(?b, max(?w, and(has-weight(?s, ?w), has-unit(?s, kg))))")
+	commaMax = failure("a(?x, ?n) => equal(?n, max(?w, b(?x, ?w), c(?w)))")
+	h.check("a max of a bare comma list is refused", commaMax != null)
+	if commaMax != null then
+		h.check("and says what a max is", commaMax.message.indexOf("max(?each, <body>)") != null)
+	end if
+
 	// ── Refusals ─────────────────────────────────────────────────────────────
 
 	h.check("a line without an arrow is refused", failure("is-parent-of(?x, ?y)") != null)

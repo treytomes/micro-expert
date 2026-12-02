@@ -549,19 +549,21 @@ forwardCommand = function(session, command, parameters)
 end function
 
 forwardLeftOut = function(session, net, wanted)
-	"Names the rules the chain could not run, so a predicate with no facts here is not taken for one with no answer."
+	"Names the rules the chain could not run, and why, so a predicate with no facts here is not taken for one with no answer."
 	named = []
-	seen = {}
+	why = []
 	for entry in net.skipped
 		predicate = entry.rule.head.predicate
 		if wanted != null and predicate != wanted then continue
-		if seen.hasIndex(predicate) then continue
-		seen[predicate] = 1
-		named.push(predicate)
+		if named.indexOf(predicate) == null then named.push(predicate)
+		// A body can be left out for more than one reason - an absence, or a fold - so the reason
+		// the chain recorded is what is said, rather than one of them hard-coded here.
+		if why.indexOf(entry.reason) == null then why.push(entry.reason)
 	end for
 	if named.len == 0 then return
-	repl.say(session, "note", "  backward chaining still answers " + named.join(", ") +
-		": a forward chain cannot conclude from not(...)")
+	said = "  backward chaining still answers " + named.join(", ")
+	if why.len > 0 then said = said + ": " + why.join("; ")
+	repl.say(session, "note", said)
 end function
 
 forwardNetwork = function(session)
@@ -1091,6 +1093,14 @@ handleLine = function(session, line)
 			return
 		end if
 		repl.say(session, "answer", "  " + session.triples.termText(worked.value))
+		return
+	end if
+	// A fold is a value a body names, and only an 'equal' gives it somewhere to go: a line that is
+	// one alone is neither a fact to keep nor a question to ask.
+	typed = session.triples.trimSpace(line)
+	if session.triples.startsFold(typed) then
+		repl.say(session, "warning", "  refused: " + typed +
+			": a fold stands in an 'equal', as in equal(?n, count(<body>))")
 		return
 	end if
 	triple = session.triples.SpoTriple.parse(line)

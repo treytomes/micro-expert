@@ -172,6 +172,399 @@ today** — and the shape of each is the sibling's, since its semantics are the 
 Two items already below are the rest of the difference and are not repeated here: memoization and
 the provider layer's retry and cache, both under `# Much Later`.
 
+# doc-dbn parity
+
+Raised 2026-12-01. What would have to exist here before `~/projects/doc-dbn`'s dynamic Bayesian
+networks could be **evaluated** in a knowledge base rather than only described by one. Measured the
+same day by writing `HiddenChainNetwork.Build`'s three-state chain out as a domain and asking it the
+forward step. The examples below are how a line would read, and the aggregating ones now parse
+(see *What landed*).
+
+What already holds, so it is not on the list: the CPT cell stores as a reified row on a `number`
+field (`has-probability(edge-0-to-1, 0.3)`); `/mermaid` draws the 2-TBN — the intra-slice edge and
+both inter-slice self-loops — when a state index is typed as an entity; the join over predecessors
+is generic in K (`is-from(?edge, ?from)` ranges over every state without naming it); and a product
+binds into a head (`equal(?weight, multiply(multiply(?a, ?p), ?l))`), the way `has-fahrenheit-value`
+does.
+
+What does not:
+
+| A DBN needs | Today |
+|---|---|
+| `Σ` over parents and states | a body's join answers one fact **per match** and cannot add them |
+| `max` (Viterbi) | `max` folds the best value and names the proof it won with |
+| normalization | `divide`, once a total exists — but nothing can count one |
+| log-space | plain floats, which underflow before a document ends |
+| Baum–Welch | no loop, and the search is monotone |
+
+The forward step came back as `slice-1-weight(1, 0.036)` and `slice-1-weight(1, 0.006)` where the
+DBN has the single number 0.078: **every term of the sum, and no way to add them**. Two predecessors
+that happen to give the same product collapse into one fact, so even the multiplicity is lost. And
+`sum(...)` does not parse at all — `constraintOf` reads a constraint as exactly two fields, and the
+third field an aggregate needs is a *body*, not a value. That is the answer to the open question in
+the operation list at the top of this file: a third field holding a value is the wrong shape,
+because for an aggregate the third field is a body.
+
+## The order the work goes in
+
+1. **A constraint whose last field is a body.** `isConstraint` gains `sum`, `count`, `max`; but
+   `constraintOf` must stop requiring two fields and read the tail with `parseBodyPart`, the reader
+   `not(...)` and `or(...)` already go through. `splitTopLevel`'s bracket counting already keeps a
+   nested body's commas apart, so the split is the smaller half.
+   Effort: medium; `src/triples.ms`'s `constraintOf` and `isConstraint`.
+
+2. **Settle it where the facts are.** `applyConstraint(constraint, binds)` is pure over bindings —
+   no facts, no rules, no depth — so an aggregate cannot live there. It belongs in `proveConditions`
+   beside the `Not` branch, which is the only condition that already reaches a sub-body, and it must
+   decrement depth the way that branch does or a rule joined to itself will not terminate.
+   Effort: medium; `src/triples.ms`'s `proveConditions`.
+
+3. **Renaming and the head check.** `standardizeApart` copies a rule per use through
+   `renameConstraint`; an aggregate holds a body and a variable of its own, so both have to be
+   renamed or two uses in one proof share `?total`. This has already bitten once: `renameTriple`
+   rebuilt a condition from its three fields, so a condition's `~` vanished on every use until it
+   was made to carry its annotations. `settles` must say the first field is one the
+   constraint settles, or `addRule`/`unboundVars` refuse a head the body has in fact bound — the
+   hole `years-since` and `equal` already fill.
+   Effort: small-medium; `renameConstraint`, `settles`, `varsIn`.
+
+4. **The missing-fact report. Settled 2026-12-02.** `bodyRequirements` mirrors `proveConditions`
+   for the "a solution would need one of these" panel; a fold with no value now reports its own
+   body's requirements, so the panel names the facts one level down. It also dropped the
+   "no proofs" stop, which was hiding what a sum that folded nothing left for the conditions
+   after it.
+   Effort: small-medium; `bodyRequirements` in `src/triples.ms`.
+
+5. **Log-space.** `add`/`multiply` on probabilities underflow long before a document's worth of
+   slices; doc-dbn keeps every forward/backward/Viterbi/EM step in log-space with `LogSumExp` for
+   exactly this. Either `log`/`exp` join the call names, or the honest one — a `log-sum-exp`
+   aggregate, since summing logs and exponentiating is not the same total.
+   Effort: medium; `callNames`/`evaluate` in `src/triples.ms`, and the constraint work above.
+
+6. **Slice indices.** A rule cannot mint a row id, so the unrolled chain needs one row per
+   (slice, state) from the loader — or a single recursive rule, since `equal` evaluates calls and
+   `?t` can be `add(?previous-slice, 1)`. The recursion is the better shape: then `--depth` *is* the
+   time horizon, and its default of 8 becomes a chain of at most eight slices rather than a bug.
+   Effort: small, but it decides what a document's length costs.
+
+7. **The forward chain.** `bodyWays` returns a reason for a body holding `Not` or a fold, and
+   `net.skipped` says which rules that leaves out. The group node — one with its own subnetwork
+   that folds once per token arriving — is what is left.
+   Effort: medium for the skip, medium-large for the group node.
+
+8. **Argmax, for decoding. Settled 2026-12-02, with `max`.** `max` keeps only the proofs that tie
+   at the top, so the winning proof's own bindings are settled beside the score and a traceback is
+   ordinary questions, one slice at a time. No fourth field, and nothing written down and matched
+   again: reading the winner back by score fails where `?each` is worked out per proof, since the
+   product is no fact's to match, and float equality would be deciding it.
+
+9. **Certainty is not a distribution.** Now that a question can filter on `~` (below), what is left
+   is semantic: `~ n%` is a credence, taken as the weakest link across a body, and sibling facts are
+   under no obligation to add to 100. A posterior stored as
+   `belongs-to-topic(sentence-7, 3) ~ 62%` holds the number without saying what the other 38% belongs
+   to. Either a `has-mass`-style check ties a group of readings together, or the README says plainly
+   that a reading is a reading. No code either way.
+
+10. **Measure it.** doc-dbn's forward filter and Viterbi over a K-state chain are a few hundred
+    microseconds per slice in C#. A rule per slice, or one recursion, over a KB whose closure is
+    already tens of milliseconds per question (`bench/rete.ms`), is a different order — worth
+    knowing before "parity" means anything. Effort: a benchmark, and the honesty to report it.
+
+## What adding sum, count and max would take
+
+**The shape.** An aggregate is a *value*, not a constraint: two fields, the second a body, and
+`equal` is what binds the total - the division `add(a, b)` already follows. Settled 2026-12-02.
+
+```prolog
+equal(?total, sum(?each, <body>))   // ?total is the sum of ?each over every proof of body
+equal(?n, count(<body>))            // ?n is how many proofs body has
+equal(?best, max(?each, <body>))    // ?best is the largest ?each any proof of body gives
+```
+
+All three are built, and `max`'s argmax is the fold's: it keeps the proofs that tie at the top, so
+the winner's bindings come with the score (item 8). The body is read by `parseBodyPart`, so an
+aggregate nests the way `not(...)` does and can hold `and(...)`, `or(...)` and another aggregate.
+
+**Where it settles.** Not in `applyConstraint`, which never sees a fact, and not in `evaluate`
+either, which is handed a term and bindings and no facts to range over. `proveConditions` calls the
+sub-body's `proveConditions` at the depth it was given — the `Not` branch is the template, since
+`proveGoals` has already taken one off for a rule's body — then folds the bindings it gets back: the
+sum of the substituted `?each` over every proof, and the count of proofs.
+The fold is arithmetic on `constraintValue`, so a call in `?each` is worked out per proof, which is
+how `equal(?term, multiply(?before, ?transition))` in the sum's body puts a number in reach of the
+sum.
+
+**What the proof tree shows.** `not(...)` adds no step, because an absence has no derivation.
+A sum has one — the aggregate — but its sub-body's proofs are the reasons it holds, and a tree that
+printed all of them would print every path through the chain. The choice is a single step naming
+the total and how many proofs it folded, with the sub-body reachable behind it, or the whole fold
+drawn out. Prefer the first: the tree is read by a person, and the aggregate is the derivation.
+
+**No matches.** `sum` over nothing is 0 and `count` over nothing is 0 — both are answers, since a
+body with no proof is a body that contributed nothing. `max` over nothing is not an answer at all,
+and the branch should end rather than bind 0, which is the same rule a comparison follows when a
+side is not a number.
+
+**Two smaller places.** `Rule.text` prints `condition.text`, so a new class with one is all that
+needs there; and a constraint line with a value in every field is answered true or false today,
+where a fully-ground `sum(3, ...)` is not a truth and should be refused with a reason.
+
+**What it does not buy.** Parameters still have to come from outside. Baum–Welch re-estimates a CPT
+until it stops moving, which is a loop over the whole sequence writing facts back; the search is
+monotone and has no loop, so learning stays a host-language job around `/load-facts` — as it is in
+doc-dbn, which trains once and saves a binary. Parity here means *running* a given DBN, not fitting
+one.
+
+## What landed: sum, max and count, as values
+
+Done 2026-12-02. `equal(?total, sum(?each, <body>))`, `equal(?best, max(?each, <body>))` and
+`equal(?n, count(<body>))` — values beside `add(a, b)`, never constraints, so every call still
+reads `name(a, b)`.
+
+* `src/triples.ms`: `Sum` and `Max` (`each`, `body`) and `Count` (`body`), `isFold`, `readFold`
+  (one reader for the shape a sum and a max share) and `equalSide` (the body read by
+  `parseBodyPart`, so a fold nests), `foldOf`/`foldTotal`, and one branch each in `proveConditions`
+  and `bodyRequirements`. What `foldOf` finds is a fold either way, so `proveConditions`, the rete's
+  skip and the reader never list the classes again. One proof's contribution is a line in
+  `foldTotal` rather than a helper of its own.
+* Argmax is the fold's, not a fourth field: `foldTotal` keeps the proofs that tie at the top and
+  returns their bindings, so `proveConditions` goes on under each winner's bindings and the term
+  that gave the best value is settled beside it. Read back afterwards it would not work where
+  `?each` is a product, which is the case decoding cares about; a free variable in the body makes
+  the max the best of every subject, and names the one it came from.
+* A fold may not nest inside `add`/`multiply`/`divide`: `evaluate` has no facts to fold, so
+  `equalSide` refuses it where it is written, and `README.md` says so.
+* `src/rete.ms`: a body folding is left out of the chain with its own reason (`foldReason`).
+  `bodyWays` returns the reason string rather than null, and `forwardLeftOut` now says the reason
+  the chain recorded instead of hard-coding `not(...)`.
+* `src/session.ms`: a line that is a fold alone is refused, since only an `equal` gives a value
+  somewhere to go.
+* The missing-fact report reads a fold: `bodyRequirements` reports its body's own requirements
+  when the fold has no value (a max over nothing), and a sum that folded nothing carries on into
+  the conditions after it. `foldTotal` no longer returns a proof count, since nothing read one.
+* Checks: `test/proofs.ms` (the fold, the count, the grouping, a written total checked, a value
+  worked out per proof, a body of non-numbers, one non-number among them, a fold's body holding
+  `or(...)` and a fold standing as one alternative of it; a max with the term that won it, a tie
+  naming both, a value worked out per proof, no proof and a non-number; the report naming a max's
+  body facts and carrying on past a sum of nothing), `test/knowledge.ms` (the file lines, every
+  `and(...)` round trip, the refusals, a max alone in a body), `test/rete.ms` (all three skips),
+  `test/session.ms` (a rules file end to end for sum, count and max, the closure skip, the refused
+  typed lines, the fold report at the prompt). 1806 passing.
+* Not done: the group node (item 7). A fold groups by what the body had already
+  bound: a free subject folds every subject's, which is what `README.md` says.
+
+## The forward step, if sum and max existed
+
+The 2-TBN as facts — the states, one reified row per CPT cell, and the unrolled chain's rows:
+
+```prolog
+has-state(content-state, 0)
+has-state(content-state, 1)
+has-state(content-state, 2)
+
+is-from(edge-0-to-1, 0)
+is-to(edge-0-to-1, 1)
+has-probability(edge-0-to-1, 0.3)        // ... nine cells, three facts each
+
+at-slice(alpha-0-state-0, 0)            // the chain's own rows: which slice, which state
+is-state(alpha-0-state-0, 0)
+has-alpha(alpha-0-state-0, 0.6)         // ... three per slice
+
+is-state(likelihood-1-state-0, 0)       // P(o_t | state), doc-dbn's T x K matrix
+has-likelihood(likelihood-1-state-0, 0.9)
+```
+
+The filter, one slice at a time:
+
+```prolog
+// alpha_t(s) = P(o_t | s) . sum over s' of alpha_{t-1}(s') . P(s | s')
+has-alpha(?row, ?weight) =>
+  and(at-slice(?row, 1),
+      is-state(?row, ?to),
+      is-state(?likelihood-row, ?to),
+      has-likelihood(?likelihood-row, ?evidence),
+      sum(?total, ?term,
+          and(is-to(?edge, ?to), is-from(?edge, ?from),
+              at-slice(?previous, 0), is-state(?previous, ?from),
+              has-alpha(?previous, ?before),
+              has-probability(?edge, ?transition),
+              equal(?term, multiply(?before, ?transition)))),
+      equal(?weight, multiply(?evidence, ?total)))
+```
+
+and the posterior, which needs the total over the slice's own states:
+
+```prolog
+// P(state_t | o_{1..t}): the weight over the mass the whole slice carries.
+has-posterior(?row, ?p) =>
+  and(at-slice(?row, 1),
+      has-alpha(?row, ?weight),
+      sum(?mass, ?each, and(at-slice(?other, 1), has-alpha(?other, ?each))),
+      equal(?p, divide(?weight, ?mass)))
+```
+
+One rule covers every slice if the chain says which slice follows which, so nothing is unrolled by
+hand:
+
+```prolog
+// The same step, keyed on the index rather than written once per slice. Only the two
+// lines marked (new) differ from the slice-1 rule above.
+next-slice(0, 1)
+
+has-alpha(?row, ?weight) =>
+  and(at-slice(?row, ?t),
+      next-slice(?previous-slice, ?t),                        // (new)
+      is-state(?row, ?to),
+      is-state(?likelihood-row, ?to),
+      has-likelihood(?likelihood-row, ?evidence),
+      sum(?total, ?term,
+          and(at-slice(?previous, ?previous-slice),            // (new)
+              is-state(?previous, ?from),
+              has-alpha(?previous, ?before),
+              is-to(?edge, ?to), is-from(?edge, ?from),
+              has-probability(?edge, ?transition),
+              equal(?term, multiply(?before, ?transition)))),
+      equal(?weight, multiply(?evidence, ?total)))
+```
+
+Decoding, as far as the score goes:
+
+```prolog
+// delta_t(s) = P(o_t | s) . max over s' of delta_{t-1}(s') . P(s | s')
+has-delta(?row, ?score) =>
+  and(at-slice(?row, 1),
+      is-state(?row, ?to),
+      is-state(?likelihood-row, ?to),
+      has-likelihood(?likelihood-row, ?evidence),
+      max(?best, ?term,
+          and(is-to(?edge, ?to), is-from(?edge, ?from),
+              at-slice(?previous, 0), is-state(?previous, ?from),
+              has-delta(?previous, ?before),
+              has-probability(?edge, ?transition),
+              equal(?term, multiply(?before, ?transition)))),
+      equal(?score, multiply(?evidence, ?best)))
+```
+
+The path itself is the open question in task 8: `max` names the score, not the predecessor that won.
+
+## What this buys, and what it does not
+
+A KB that can run the forward recursion is a KB that can explain it: the proof tree under
+`has-posterior(sentence-7-state-3, 0.62)` is the chain of slices, transitions and evidence that
+produced the number, which is the one thing doc-dbn's `ForwardFilterEngine` cannot show. That, and
+being able to ask a model questions in its own vocabulary — which variables feed `content-topic` in
+the same slice, which slices a reading stands on — is the reason to do this at all.
+
+What it is not: a replacement for the C# inference. A K-state chain is a nested loop; the KB is a
+join, a fold and a proof tree, and it will be slower by whatever the numbers in task 10 say. The
+case for it is provenance and interrogation, not throughput. Leaves the doc-dbn side untouched
+whichever way this goes.
+
+# A confidence a question can name
+
+Raised and done 2026-12-01. `@` could be bound by a question and `~` could not be named at all,
+though the two annotations are otherwise peers; a bindable certainty is the syntax half of task 9
+below. The same three forms, against the shipped family:
+
+```prolog
+won-prize(bill, sprint) @ 2019-04-05 ~ 80%
+
+won-prize(bill, ?what) @ ?when        // binds 2019-04-05, and carries the ~ 80% along
+won-prize(bill, ?what) ~ ?c           // was: a confidence is a number and the sign '%'
+won-prize(bill, ?what) ~ [50%, 90%]   // was: refused, a question takes only an '@'
+won-prize(bill, ?what) ~ [?lo, ?hi]   // names the window its answers span
+```
+
+## What `@` had, and what changed
+
+`unifyAt` (`src/triples.ms`) is the whole of it, and both directions reach it: `unify` for a stored
+fact, `proveGoals` for a rule's conclusion. It gives a free variable the fact's moment, works out a
+call (`add-hours(has-time(session, ?now), 9)`), tests a written moment for equality, and tests
+containment when the question names an instant and the fact holds over a span. `AtSpan` is the term
+that makes the last of those possible: `readSpanTerms` builds one whenever either end of `[...]` is a
+variable or a call, and `spanWindow`/`unifySpan` evaluate and compare it.
+
+The bracket form was the asymmetry, and it was pinned rather than accidental: a span whose ends are
+*written* moments stays text (`readSpanTerms`: "kept as the text they were read as"), and `unifyAt`
+only contain-tested when the *question* named an instant — so `@ [a, b]` matched only a fact whose
+span was textually identical, which `test/proofs.ms` pins as "a moment asked for exactly picks that
+reading". Its variable-ended twin, `@ [?lo, ?hi]`, contain-tested. One syntax, two meanings.
+
+Now a written span builds the same window (`writtenWindow` → `spanBounds` → `readingHolds`), so both
+forms answer a reading that stands inside them, and `@ 2019-04-10` against a fact holding `[2019-04-01,
+2019-04-30]` still answers. A span contains itself, so the exact-match check still passes; "and a
+written window picks the readings inside it" pins the other direction.
+
+A window whose ends are free still binds nothing — `spanWindow` returns null while an end is free —
+so the bindable form is the single `?when` and a window filters. That is the same division `~` now
+follows.
+
+## What `~` had, and what it does now
+
+It had nothing: `readConfidence` took `<number>%` alone, so `~ ?c` was a parse error, and
+`questionAnnotations` refused any non-100 confidence on a line holding a variable. `unify` compared
+no confidence at all, so removing either wall alone would have ignored the value silently.
+
+Now, beside `AtSpan`'s shape:
+
+* `readConfidence` reads a percentage, a variable, or `[low, high]` as a `ConfidenceSpan` whose ends
+  are each a percentage or a variable. A variable is written without `%`, so one confidence has one
+  spelling.
+* `unifyConfidence`, called from `unify` after `unifyAt`: `~ ?c` binds the reading's certainty (one
+  answer per distinct reading), a written percentage asks for that reading, and a range filters by
+  whichever of its ends are written — its ends read either way round.
+* `nameConfidenceWindow` is gone, and the ends are named where they are read: a free end is the
+  certainty of the reading it stands on, bound by `unifyConfidence` itself, so one rule serves the
+  search, the rete joins and the rules. A question's window is then a fact about the whole answer,
+  said once beneath the answers (`the window it asked for: ?lo = 40%, ?hi = 100%`), and each answer
+  keeps the certainty its own reading holds — a window on every line would hide them, and two
+  readings of one claim at different certainties would then be one line.
+* **A condition may name a certainty.** Both body readers take it — `parseCondition` in
+  `src/triples.ms` for a rule typed at the prompt, the one in `src/knowledge.ms` for a file — so
+  `has-score(?x, ?s) ~ [?lo, ?hi]` followed by `less-than-or-equal(?lo, 60)` is a rule about how sure
+  it was. An `@` is still refused there: a moment is the reading's own. `test/session.ms` runs the
+  rule both ways end to end - typed at the prompt, and loaded from a rules file with `/load-rules`,
+  which is the only way the file's `parseCondition` is reached - and answers from the closure and
+  the search. Three things had to follow it:
+  `splitOutside` counts `[...]` so a window's comma is not a condition separator, and `renameTriple`
+  carries the annotations it renames — it rebuilt each condition from its three fields, which
+  dropped the `~` every time a rule was standardised apart and left the constraint beside it
+  comparing a variable nothing had bound.
+* An answer's window is the question's, not the answer's. `substitute` works the window out under
+  the bindings, and `answerTriple` used to hand it back on a reading that had nothing else to say
+  about itself — `has-age(ann, 30) ~ [100%, 100%]` for a sure reading. It now states the reading's
+  certainty instead, so a sure answer stays the bare fact it is, while the window the question
+  asked for is still named once beneath the answers.
+* `confidenceStated` is the trap that had to be solved first: a fact's confidence defaults to 100, so
+  `~ 100%` could not be told from silence, and a question that says nothing about certainty must go
+  on matching an 80% reading. The parsed line now records whether `~` appeared; without it every
+  unannotated question would have meant "exactly 100%" and the family's answers would vanish.
+* `#` stays a stored fact's own — a question carrying one is still refused, and `/why` takes `~` but
+  not `#`. A stored fact's certainty is a number, and that is now held where facts are read as well
+  as where they are typed: `addFact` refuses a line whose `~` holds a variable, and
+  `knowledge.parseFacts` refuses a facts file holding one (or a window), naming the line. A window
+  is never a fact even with no variable in it, so `namesWindow` sends a written range to the
+  question branch rather than to the refusal a stored certainty gets.
+
+A fact's `~` stays a point. An interval credence is a different semantic from the weakest-link
+credence `~` already is, and parity's certainty question (task 9 below) is about one reading against
+its siblings, not about a stored range.
+
+## What remains
+
+* **A body names a certainty, and still not a moment.** `parseCondition` takes `~` in both readers
+  and refuses `@`, so a rule compares how sure a reading was but cannot ask for an hour — that half
+  of parity is still the `@` work above.
+* **`--min-confidence` is a global floor that hides nothing.** Now that a question can name its own
+  certainty, decide whether the flag becomes the default window rather than the only control.
+* **Probing caution.** `? ` typed at the start of a line is the prompt echo, not syntax: it makes the
+  predicate a variable and answers every fact. That cost a wrong reading of `@` once; probe with
+  clean lines.
+
+Done in `src/triples.ms`, `src/session.ms` and `src/knowledge.ms`, with checks in `test/display.ms`,
+`test/proofs.ms` and `test/session.ms` — 1748 passing, and one failure about `shellArgs` and path
+resolution that fails at `HEAD` too, so it is this machine rather than this work.
+
 # Annotations as one algebra (semirings)
 
 Raised 2026-12-01. The three annotations a fact carries — `@` when it holds, `~` how sure it is,

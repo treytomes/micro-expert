@@ -673,6 +673,39 @@ both sides of the `e`, so `1e` stays text.
 The seven built-in constraint names, and what each one does with a field that is still a
 variable, are in [docs/constraints.md](docs/constraints.md).
 
+A body can also fold itself into a value: `sum(?each, <body>)` is the total of `?each` over
+every proof of `<body>`, `max(?each, <body>)` is the largest of them, and `count(<body>)` is how
+many proofs it has. All three are values the way `add(a, b)` is - a call standing where a value
+goes, which never binds by itself - so one stands on a side of an `equal`, and that is what puts
+what it folds somewhere:
+
+```prolog
+slice-weight(?s, ?total) => equal(?total, sum(?w, has-weight(?s, ?w)))
+slice-size(?s, ?n) => equal(?n, count(has-weight(?s, ?w)))
+slice-heaviest(?s, ?best) => equal(?best, max(?w, has-weight(?s, ?w)))
+```
+
+The body is proved under the bindings the conditions before it made, so a fold over a subject
+made earlier is that subject's total, while a `?s` still free is every subject's. A body with no
+proof folds to nothing, so a total is 0 and a count is 0; a max has nothing to be the largest of,
+so the branch ends. A question nothing answers names the facts the fold's body is waiting on,
+since those are the ones that would let it fold. A body of several conditions is written
+`and(...)`, and a sum's or a max's proof whose `?each` is not a number ends the branch rather
+than passing for zero. A fold is a value rather than a constraint, so it is worked out where the
+facts are: it stands alone on its side of the `equal` and cannot be nested inside `add`,
+`multiply` or `divide`. Normalising is two steps - `equal(?total, sum(...))` and then
+`equal(?share, divide(?w, ?total))` - which is what the arithmetic wants anyway. The forward chain
+leaves a rule holding one out and names it in `net.skipped`, since a chain that joins one fact at
+a time has no node that folds them; the search answers it.
+
+A max also names the proof it won with, which is what reading a sequence back needs: it keeps only
+the proofs that tie at the top, so the winner's own variables are settled beside the value, and
+`slice-heaviest(?s, ?best)` answers both - one answer per tied winner. Nothing is compared
+afterwards: the fold chooses among the numbers it already holds, so no value is written down and
+matched again to find out which one won, and that holds where `?each` is worked out per proof
+rather than stored - `max(?v, and(has-score(?s, ?raw), equal(?v, multiply(?raw, ?p))))` still says
+which `?s` gave the best `?v`.
+
 ```prolog
 has-age(?x, ?n) => and(has-birthdate(?x, ?b), years-since(?b, ?n))
 is-only-child-of(?x, ?y) => and(is-parent-of(?y, ?x), not(is-sibling-of(?x, ?q)))

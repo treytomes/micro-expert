@@ -1657,6 +1657,43 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 		printed(reruled.answers.lines, "    is-grandparent-of(walter, tim)") and
 			reruled.session.network.derivedOf("is-child-of").len == 0)
 
+
+	// A fold is the number doc-dbn's forward step needs: a body alone answers one fact per match,
+	// and a rule sums or counts them into one. Both go through the same file door, and the chain
+	// says why it left the rules out rather than dropping them.
+	foldPath = scratch("fold-rules.kb")
+	writeFile(foldPath, [
+		"slice-weight(?s, ?total) => equal(?total, sum(?w, has-weight(?s, ?w)))",
+		"slice-size(?s, ?n) => equal(?n, count(has-weight(?s, ?w)))",
+		"slice-heaviest(?s, ?best) => equal(?best, max(?w, has-weight(?s, ?w)))"])
+	totalled = startSession([t.SpoTriple.parse("has-weight(slice-1, 0.25)"),
+		t.SpoTriple.parse("has-weight(slice-1, 0.5)"), t.SpoTriple.parse("has-weight(slice-2, 0.125)")],
+		[], ["/load-rules " + quoted(foldPath), "/forward slice-weight", "slice-weight(slice-1, ?t)",
+			"slice-weight(slice-2, ?t)", "slice-size(slice-1, ?n)", "slice-heaviest(?s, ?best)",
+			"slice-heaviest(slice-2, ?best)", "slice-heaviest(slice-9, ?best)"], null, 0, null)
+	file.delete(foldPath)
+	h.check("a rule file folds a body into one total",
+		printed(totalled.answers.lines, "  slice-weight(slice-1, 0.75)") and
+			printed(totalled.answers.lines, "  slice-weight(slice-2, 0.125)"))
+	h.check("and counts the proofs of one",
+		printed(totalled.answers.lines, "  slice-size(slice-1, 2)"))
+	h.check("and keeps the largest of a body's proofs, with the term that gave it",
+		printed(totalled.answers.lines, "  slice-heaviest(slice-1, 0.5)"))
+	h.check("while a subject the body settled has its own max",
+		printed(totalled.answers.lines, "  slice-heaviest(slice-2, 0.125)"))
+	h.check("and a max with nothing to take asks for the fact its body is waiting on",
+		printed(totalled.answers.lines, "      has-weight(slice-9, ?w)"))
+	h.check("and the chain names the rules it cannot run",
+		totalled.session.network.skipped.len == 3 and
+			totalled.session.network.skipped[0].reason.indexOf("count(") != null)
+	// A fold is a value a body names, so a line that is one alone has nowhere to go.
+	h.check("a fold typed on its own is refused rather than stored or searched for",
+		holds(startSession([], [], ["count(?w, has-weight(s, ?w))", "quit"]).answers.lines,
+			"a fold stands in an 'equal'"))
+	h.check("a max is one of the folds that refusal covers",
+		holds(startSession([], [], ["max(?w, has-weight(s, ?w))", "quit"]).answers.lines,
+			"a fold stands in an 'equal'"))
+
 	// The same line typed at the prompt is the same hole, so it is refused there too rather
 	// than added to a schema that has no place to enforce it.
 	typedRule = startSession([], [],
