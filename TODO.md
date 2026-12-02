@@ -250,7 +250,8 @@ because for an aggregate the third field is a body.
    -919.58 and -919.83 at slice 400, a log mass of -918.73 that matches an independent log filter
    to 1e-13, and posteriors of 0.2381, 0.4286 and 0.3333 that a normalised probability filter
    agrees with to the last digit. The mass itself is below a double by then, so only its log
-   carries it, which is the point. Cost: 16.9s for the 400 slices, about 42ms a slice.
+   carries it, which is the point. Cost: 16.9s for the 400 slices asked one row at a
+   time, about 42ms a slice; item 10 measures a slice a query.
 
 6. **Slice indices.** A rule cannot mint a row id, so the unrolled chain needs one row per
    (slice, state) from the loader — or a single recursive rule, since `equal` evaluates calls and
@@ -276,10 +277,20 @@ because for an aggregate the third field is a body.
    to. Either a `has-mass`-style check ties a group of readings together, or the README says plainly
    that a reading is a reading. No code either way.
 
-10. **Measure it.** doc-dbn's forward filter and Viterbi over a K-state chain are a few hundred
-    microseconds per slice in C#. A rule per slice, or one recursion, over a KB whose closure is
-    already tens of milliseconds per question (`bench/rete.ms`), is a different order — worth
-    knowing before "parity" means anything. Effort: a benchmark, and the honesty to report it.
+10. **Measured 2026-12-02, by `bench/logchain.ms`.** doc-dbn's forward filter and Viterbi over a
+    K-state chain take a few hundred microseconds a slice in C#. Here a slice is one query - the
+    slice's rows joined to the alphas before them, the log-sum-exp between - and a three-state
+    chain costs **about 48 ms a slice**: the medians over 200 and 400 slices ran 45 to 50 ms,
+    five runs each after a warm-up, the fastest 44 and the slowest 70, and a 400-slice run takes
+    about 20 s. The figure is flat as the chain grows, because a slice's body reads exactly one
+    slice back, and the last slice's log alpha matches the same filter written out in
+    probabilities and logs to 1e-13, so what is measured is a step and not a wrong answer.
+    The fold is not the bill. The same arithmetic written out - three adds and a log-sum-exp per
+    state, its logs precomputed as a file of CPT cells holds them - takes 15 microseconds a
+    slice, so the 48 ms is the search proving three rows over 51 facts, about 16 ms a row, the
+    order `bench/rete.ms` reports per question. Parity therefore holds for what is answered and
+    not for what it costs: about 150 times doc-dbn's step, compiled C# against an interpreter,
+    and the log space adds none of it.
 
 ## What adding sum, count and max would take
 

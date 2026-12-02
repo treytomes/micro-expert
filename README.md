@@ -742,7 +742,11 @@ fold's body logs each stored probability before adding it. The total is *not* th
 since a log of a sum is not the sum of logs; a max over logs is still `max`, normalising in log
 space is a `subtract`, and `exp(?log, e)` is the way back out, so a posterior kept as a log is
 reported as the probability it stands for. Over nothing there is no mass to take a log of, so the
-branch ends.
+branch ends. What a slice costs is measured: `bench/logchain.ms` steps a three-state chain one
+query a slice at about 48 ms, where the same arithmetic written out takes 15 microseconds - so the
+fold is not the bill, the search's proof records are - and doc-dbn takes a few hundred
+microseconds a slice in C#. The answers are at parity and the step is about 150 times behind it,
+which is compiled C# against an interpreter: none of that gap is the log space.
 
 A max also names the proof it won with, which is what reading a sequence back needs: it keeps only
 the proofs that tie at the top, so the winner's own variables are settled beside the value, and
@@ -860,6 +864,7 @@ src/cli/             submodule: micro-cli, the argument parser
 src/logging/         submodule: micro-logging, the logger
 src/repl/            submodule: micro-repl, the loop and its commands
 bench/rete.ms        what the forward chain costs, against a chain without the network
+bench/logchain.ms    what one slice of a log-space chain costs, and the arithmetic beside it
 test/                the 1625 checks and their runner
 docs/articles/       the long-form write-up
 docs/kb-grammar.md   the .kb grammar, its constraints and its schema
