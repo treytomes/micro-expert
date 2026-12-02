@@ -672,9 +672,9 @@ both sides of the `e`, so `1e` stays text.
 
 A condition may also name what the reading it matches has to say - its hour in `@` and its
 certainty in `~`, the way a question does. `@ ?when` binds the moment the reading holds for, a
-written moment or span keeps only the readings that cover it, and `~ [?lo, ?hi]` keeps the
-certainties inside a window, so a rule compares an hour or a certainty the way one condition
-compares a value with another:
+written moment or span keeps only the readings that cover it, a span with an end still free
+names the reading's own at that end, and `~ [?lo, ?hi]` keeps the certainties inside a window,
+so a rule compares an hour or a certainty the way one condition compares a value with another:
 
 ```prolog
 cool-at-dusk(?t) => has-temperature-2m(berlin, ?t) @ 2026-11-25 17:30

@@ -1103,8 +1103,18 @@ spanWindow = function(span, binds)
 end function
 
 unifySpan = function(pattern, fact, binds)
-	"The bindings extended so a question's span holds a fact's moment, or null: the reading has to stand inside the window the question asked for, and a fact that holds over a span has to stand inside it whole."
-	spanned = spanWindow(pattern, binds)
+	"The bindings extended so a question's span holds a fact's moment, or null: the reading has to stand inside the window the question asked for, a fact that holds over a span has to stand inside it whole, and an end still free takes the reading's own."
+	own = readingWindow(fact.at)
+	if own == null then return null
+	// An end still free is the reading's own, the way a certainty window's free end is the
+	// reading's certainty: '@ [?from, ?to]' names the window the reading covers, and an end
+	// written or settled beside a free one is still a bound the reading has to stand inside.
+	settled = binds
+	started = deref(pattern.start, settled)
+	if started isa Var then settled = withBinding(settled, started.name, own.from.str)
+	finished = deref(pattern.finish, settled)
+	if finished isa Var then settled = withBinding(settled, finished.name, own.to.str)
+	spanned = spanWindow(pattern, settled)
 	if spanned == null then return null
 	window = temporal.TimeSpan.between(temporal.DateTime.receive(spanned.from),
 		temporal.DateTime.receive(spanned.to))

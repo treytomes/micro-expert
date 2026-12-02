@@ -332,7 +332,7 @@ reads `name(a, b)`.
   body facts and carrying on past a sum of nothing), `test/knowledge.ms` (the file lines, every
   `and(...)` round trip, the refusals, a max alone in a body), `test/rete.ms` (all three skips),
   `test/session.ms` (a rules file end to end for sum, count and max, the closure skip, the refused
-  typed lines, the fold report at the prompt). 1815 passing.
+  typed lines, the fold report at the prompt). 1820 passing.
 * Not done: the group node (item 7). A fold groups by what the body had already
   bound: a free subject folds every subject's, which is what `README.md` says.
 
@@ -479,9 +479,10 @@ Now a written span builds the same window where it is compared (`spanBounds` →
 itself, so the exact-match check still passes; "and a written window picks the readings inside it"
 pins the other direction.
 
-A window whose ends are free still binds nothing — `spanWindow` returns null while an end is free —
-so the bindable form is the single `?when` and a window filters. That is the same division `~` now
-follows.
+A window's free end is the reading's own — `unifySpan` binds it before it works the window out, the
+way `unifyConfidence` binds a certainty window's free end to the reading's certainty — so
+`@ [?from, ?to]` names the window a reading covers, and an end written or settled beside a free one
+is still a bound the reading has to stand inside. That is the same division `~` follows.
 
 ## What `~` had, and what it does now
 
@@ -570,7 +571,7 @@ search).
   clean lines.
 
 Done in `src/triples.ms`, `src/session.ms` and `src/knowledge.ms`, with checks in `test/display.ms`,
-`test/proofs.ms` and `test/session.ms` — 1815 passing, and one failure about `shellArgs` and path
+`test/proofs.ms` and `test/session.ms` — 1820 passing, and one failure about `shellArgs` and path
 resolution that fails at `HEAD` too, so it is this machine rather than this work.
 
 # Annotations as one algebra (semirings)

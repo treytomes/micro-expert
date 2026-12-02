@@ -460,6 +460,23 @@ run = function(t, rules, h)
 			clockBinds) == null)
 	h.check("the window is worked out under the bindings the question made",
 		t.substitute(windowGoal, clockBinds).at == "[2026-11-25 11:45:00, 2026-11-25 19:45:00]")
+	// An end still free is the reading's own, so a window names the hour it stands on instead of
+	// answering nothing, and a written end beside it is still a bound to stand inside.
+	freeWindow = t.SpoTriple.parse("has-temperature-2m(berlin, ?t) @ [?from, ?to]")
+	freeBinds = t.unify(freeWindow, clockFacts[0], {})
+	h.check("a window with both ends free names the window the reading covers",
+		freeBinds != null and freeBinds["from"] == "2026-11-25 17:00:00" and
+			freeBinds["to"] == "2026-11-25 18:00:00")
+	halfWritten = t.SpoTriple.parse("has-temperature-2m(berlin, ?t) @ [?from, 2026-11-25 18:00:00]")
+	halfBinds = t.unify(halfWritten, clockFacts[0], {})
+	h.check("one end written still filters while the other names what is left",
+		halfBinds != null and halfBinds["from"] == "2026-11-25 17:00:00" and
+			t.unify(halfWritten, clockFacts[1], {}) == null)
+	pointBinds = t.unify(freeWindow,
+		t.SpoTriple.make("berlin", "has-temperature-2m", 4.4, "2026-11-25 08:00"), {})
+	h.check("and a reading of one instant names that instant at both ends",
+		pointBinds != null and pointBinds["from"] == "2026-11-25 08:00:00" and
+			pointBinds["to"] == "2026-11-25 08:00:00")
 	t.clock = "2026-11-25 17:45:00"
 	threeAtPlace = t.SpoTriple.parse("has-temperature-2m(berlin, ?t) @ add-hours(has-time(berlin, ?now), 3)")
 	h.check("three hours from the place's clock is the reading that covers it",
@@ -646,4 +663,25 @@ run = function(t, rules, h)
 	h.check("and ?when takes the hour the reading it converted held for",
 		spanned.len == 2 and spanned[0].binds["when"] == "[2026-11-25 15:00, 2026-11-25 16:00]")
 	t.clock = null
+
+	// ── A negation is scoped to the hour the body settled ───────────────────
+	// 'not(... @ ?now)' is proved under the bindings the conditions before it made, so it asks
+	// about that hour: a reading at another hour neither answers the negation nor rules it out,
+	// while one at that hour rules it out. Without the '@' the negation is about every hour, and
+	// the same body rules both hours out.
+	weather = [
+		t.SpoTriple.make("berlin", "has-temperature-2m", 8, "[2026-11-22 17:00, 2026-11-22 18:00]"),
+		t.SpoTriple.make("berlin", "has-temperature-2m", 9, "[2026-11-22 18:00, 2026-11-22 19:00]"),
+		t.SpoTriple.make("berlin", "has-precipitation-2m", 0.4, "[2026-11-22 17:00, 2026-11-22 18:00]")]
+	dryAt = t.parseRule("is-cold-and-dry(?p, ?t) => and(has-temperature-2m(?p, ?t) @ ?now, " +
+		"less-than(?t, 10), not(has-precipitation-2m(?p, ?mm) @ ?now))")
+	narrowed = t.proveGoals(t.SpoTriple.parse("is-cold-and-dry(berlin, ?t)"), weather,
+		[rule(dryAt.head, dryAt.body)], 2)
+	h.check("a not(...) in a rule body asks about the hour the body settled",
+		narrowed.len == 1 and narrowed[0].binds["t"] == 9)
+	everyHour = t.parseRule("is-cold-and-open(?p, ?t) => and(has-temperature-2m(?p, ?t), " +
+		"less-than(?t, 10), not(has-precipitation-2m(?p, ?mm)))")
+	h.check("while the same body without one is about every hour, and rules both out",
+		t.proveGoals(t.SpoTriple.parse("is-cold-and-open(berlin, ?t)"), weather,
+			[rule(everyHour.head, everyHour.body)], 2).len == 0)
 end function
