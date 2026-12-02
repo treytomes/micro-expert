@@ -717,10 +717,12 @@ That holds at the hours where the two counts agree, and both bodies read at the 
 names, as one fold's does. A way through needs the bindings the two sides left to agree, so a
 body folding every subject on one side and one on the other finds no way at all.
 
-The body is proved under the bindings the conditions before it made, so a fold over a subject
-made earlier is that subject's total, while a `?s` still free is every subject's. A body with no
-proof folds to nothing, so a total is 0 and a count is 0; a max has nothing to be the largest of,
-so the branch ends. A question nothing answers names the facts the fold's body is waiting on,
+The body is proved under the bindings the conditions before it made, and a sum or a count then
+groups by the names the rule or the question already holds: a fold over a subject made earlier is
+that subject's total, and a `?s` still free is one total per subject rather than one over every
+subject's readings. A max never groups, since it picks one winner over every proof and names the
+subject that won. A body with no proof folds to nothing, so a total is 0 and a count is 0; a max
+has nothing to be the largest of, so the branch ends. A question nothing answers names the facts the fold's body is waiting on,
 since those are the ones that would let it fold. A body of several conditions is written
 `and(...)`, and a sum's or a max's proof whose `?each` is not a number ends the branch rather
 than passing for zero. A fold is a value rather than a constraint, so it is worked out where the

@@ -1695,19 +1695,19 @@ foldOf = function(condition)
 	return null
 end function
 
-foldWays = function(condition, binds, facts, rules, depth, open, index=null)
+foldWays = function(condition, binds, facts, rules, depth, open, index=null, shared=null)
 	"The ways a fold condition holds, each the bindings it leaves and the readings it stood on: one fold's total meeting the side it is compared with, or two totals meeting each other. None when a value cannot be worked out or the totals do not meet."
 	if isFold(condition.left) and isFold(condition.right) then
 		// Two totals are compared, and the ways they got there meet under the bindings both agree
 		// on: a name the left binds one way and the right another is no way through.
-		left = foldTotal(condition.left, binds, facts, rules, depth, open, index)
+		left = foldTotal(condition.left, binds, facts, rules, depth, open, index, shared)
 		if left == null then return []
-		right = foldTotal(condition.right, binds, facts, rules, depth, open, index)
+		right = foldTotal(condition.right, binds, facts, rules, depth, open, index, shared)
 		if right == null then return []
-		if left.total != right.total then return []
 		ways = []
 		for leftWay in left.ways
 			for rightWay in right.ways
+				if leftWay.value != rightWay.value then continue
 				met = mergeBinds(leftWay.binds, rightWay.binds)
 				if met == null then continue
 				ways.push({"binds": met, "proofs": leftWay.proofs + rightWay.proofs})
@@ -1716,48 +1716,103 @@ foldWays = function(condition, binds, facts, rules, depth, open, index=null)
 		return ways
 	end if
 	folded = foldOf(condition)
-	added = foldTotal(folded.fold, binds, facts, rules, depth, open, index)
+	added = foldTotal(folded.fold, binds, facts, rules, depth, open, index, shared)
 	if added == null then return []
 	ways = []
 	for way in added.ways
-		settled = equalBinds(Equal.make(folded.other, added.total), way.binds)
+		settled = equalBinds(Equal.make(folded.other, way.value), way.binds)
 		if settled == null then continue
 		ways.push({"binds": settled, "proofs": way.proofs})
 	end for
 	return ways
 end function
 
-foldTotal = function(fold, binds, facts, rules, depth, open, index=null)
-	"A fold's value and the ways it got there, each the bindings it leaves and the readings it stood on: a sum or a count over no proof is 0, a max over none has no value at all, a value that is not a number ends the branch rather than passing for a zero, and a max keeps every proof that ties at the top."
-	total = 0
-	best = null
-	stoodOn = []
-	ways = []
-	for proved in proveConditions(fold.body, facts, rules, depth, binds, open, index)
-		// What one proof contributes: a sum's or a max's ?each worked out under it, and one for a count.
+namesOf = function(term, names=null)
+	"The variable names a term holds, as a map: a fold groups by the names the answer already holds."
+	if names == null then names = {}
+	if term isa Var then names[term.name] = 1
+	if term isa Call then
+		for arg in term.args
+			names = namesOf(arg, names)
+		end for
+	end if
+	if term isa SpoTriple then
+		for field in [term.subject, term.object, term.at]
+			names = namesOf(field, names)
+		end for
+	end if
+	return names
+end function
+
+foldTotal = function(fold, binds, facts, rules, depth, open, index=null, shared=null)
+	"A fold's value and the ways it got there, each the bindings it leaves, the readings it stood on and the value it holds: a sum or a count over no proof is 0, a max over none has no value at all, and a value that is not a number ends the branch rather than passing for a zero. A max picks one winner over every proof and keeps the proofs that tie with it; a sum or a count is one value per group."
+	if fold isa Max then
+		// A max picks rather than divides: one value over every proof, and the winner's own
+		// bindings come with it, which is what names the subject the best value came from.
+		best = null
+		ways = []
+		for proved in proveConditions(fold.body, facts, rules, depth, binds, open, index, shared)
+			value = constraintValue(fold.each, proved.binds)
+			if not (value isa number) then return null
+			way = {"binds": proved.binds, "proofs": proved.proofs, "value": value}
+			if best == null or value > best then
+				best = value
+				ways = [way]
+			else if value == best then
+				ways.push(way)
+			end if
+		end for
+		if best == null then return null
+		return {"ways": ways}
+	end if
+	rows = []
+	for proved in proveConditions(fold.body, facts, rules, depth, binds, open, index, shared)
+		// What one proof contributes: ?each worked out under it, and one for a count.
 		value = 1
 		if not (fold isa Count) then value = constraintValue(fold.each, proved.binds)
 		if not (value isa number) then return null
-		// A total is over every proof, so it stands on all of them; a max keeps the one that won.
-		if not (fold isa Max) then
-			total = total + value
-			stoodOn = stoodOn + proved.proofs
-			continue
-		end if
-		// The largest so far, and every proof that ties with it: a max has no zero to fall back on.
-		way = {"binds": proved.binds, "proofs": proved.proofs}
-		if best == null or value > best then
-			best = value
-			ways = [way]
-		else if value == best then
-			ways.push(way)
-		end if
+		rows.push({"binds": proved.binds, "proofs": proved.proofs, "value": value})
 	end for
-	if fold isa Max then
-		if best == null then return null
-		return {"total": best, "ways": ways}
+	if rows.len == 0 then return {"ways": [{"binds": binds, "proofs": [], "value": 0}]}
+	// ?each is the value being added, so the names it reads are the body's to settle rather than
+	// the answer's: a sum of ?w is one total per subject, not one per reading.
+	eachNames = {}
+	if not (fold isa Count) then eachNames = namesOf(fold.each)
+	// A group is a name the answer already holds, and the body settles for itself.
+	keys = []
+	if shared != null then
+		for row in rows
+			for name in row.binds.indexes
+				if shared.hasIndex(name) and not eachNames.hasIndex(name) and
+					keys.indexOf(name) == null then keys.push(name)
+			end for
+		end for
 	end if
-	return {"total": total, "ways": [{"binds": binds, "proofs": stoodOn}]}
+	groups = {}
+	order = []
+	for row in rows
+		key = ""
+		for name in keys
+			key = key + "|" + str(row.binds[name])
+		end for
+		if not groups.hasIndex(key) then
+			// A group settles the names it is grouped by and nothing else: the reading's own ?temp
+			// is not the answer's to carry.
+			held = copyBinds(binds)
+			for name in keys
+				held[name] = row.binds[name]
+			end for
+			groups[key] = {"binds": held, "proofs": [], "value": 0}
+			order.push(key)
+		end if
+		groups[key].value = groups[key].value + row.value
+		groups[key].proofs = groups[key].proofs + row.proofs
+	end for
+	ways = []
+	for key in order
+		ways.push(groups[key])
+	end for
+	return {"ways": ways}
 end function
 
 // ── Proof search ─────────────────────────────────────────────────────────────
@@ -2088,7 +2143,7 @@ proveGoals = function(goal, facts, rules, depth, binds=null, open=null, index=nu
 	if depth <= 0 then return results.list
 	for candidate in matchingRules(goal, rules, binds)
 		for proved in proveConditions(candidate.body, facts, rules, depth - 1, candidate.binds,
-			path, index)
+			path, index, namesOf(candidate.head))
 			// A conclusion holds while the readings its body stood on all do, so its '@' is the
 			// window they share (conclusionWindow), and it is only as sure as the least sure of
 			// them. It names no service: '#' says which service answered a fact, and none answered
@@ -2323,13 +2378,15 @@ matchingRules = function(goal, rules, binds)
 		fresh = standardizeApart(candidate)
 		matched = unify(fresh.head, goal, binds)
 		if matched != null then
-			matches.push({"rule": candidate, "body": bodyAt(fresh.body, hour), "binds": matched})
+			matches.push({"rule": candidate, "head": fresh.head, "body": bodyAt(fresh.body, hour),
+				"binds": matched})
 		end if
 	end for
 	return matches
 end function
 
-proveConditions = function(conditions, facts, rules, depth, binds, open=null, index=null)
+proveConditions = function(conditions, facts, rules, depth, binds, open=null, index=null,
+	shared=null)
 	"Proves each condition in turn: a goal by search, a constraint by checking or binding, or(...) by one alternative, and not(...) by finding no proof."
 	// Any one alternative settles the choice, and the rest of the body follows it,
 	// so every way through an alternative is a way through the body.
@@ -2337,7 +2394,7 @@ proveConditions = function(conditions, facts, rules, depth, binds, open=null, in
 		results = []
 		for alternative in conditions[0].alternatives
 			for proved in proveConditions(alternative + conditions[1:], facts, rules, depth,
-				binds, open, index)
+				binds, open, index, shared)
 				results.push(proved)
 			end for
 		end for
@@ -2346,10 +2403,11 @@ proveConditions = function(conditions, facts, rules, depth, binds, open=null, in
 	// A negation is met exactly when the body it holds has no proof, so one proof ends
 	// the branch. It binds nothing and proves nothing, so it adds no step to the tree.
 	if conditions.len > 0 and (conditions[0] isa Not) then
-		if proveConditions(conditions[0].body, facts, rules, depth, binds, open, index).len > 0 then
+		if proveConditions(conditions[0].body, facts, rules, depth, binds, open, index,
+			shared).len > 0 then
 			return []
 		end if
-		return proveConditions(conditions[1:], facts, rules, depth, binds, open, index)
+		return proveConditions(conditions[1:], facts, rules, depth, binds, open, index, shared)
 	end if
 	// A fold is the one condition whose value comes from a body: the body is proved, one depth
 	// down as a negation's is, and the values it gives are added. It stands as a side of an
@@ -2363,8 +2421,9 @@ proveConditions = function(conditions, facts, rules, depth, binds, open=null, in
 			// the conditions after it: a total over one hour's readings concludes that hour, the way
 			// a body of conditions does.
 			results = []
-			for way in foldWays(conditions[0], binds, facts, rules, depth, open, index)
-				for rest in proveConditions(conditions[1:], facts, rules, depth, way.binds, open, index)
+			for way in foldWays(conditions[0], binds, facts, rules, depth, open, index, shared)
+				for rest in proveConditions(conditions[1:], facts, rules, depth, way.binds, open,
+					index, shared)
 					results.push({"binds": rest.binds, "proofs": way.proofs + rest.proofs})
 				end for
 			end for
@@ -2379,12 +2438,12 @@ proveConditions = function(conditions, facts, rules, depth, binds, open=null, in
 		// what the conditions after it are judged against.
 		settled = applyConstraint(first, binds)
 		if settled == null then return []
-		return proveConditions(conditions[1:], facts, rules, depth, settled, open, index)
+		return proveConditions(conditions[1:], facts, rules, depth, settled, open, index, shared)
 	end if
 	results = []
 	for proved in proveGoals(first, facts, rules, depth, binds, open, index)
 		for rest in proveConditions(conditions[1:], facts, rules, depth, proved.binds, open,
-			index)
+			index, shared)
 			results.push({"binds": rest.binds, "proofs": [proved] + rest.proofs})
 		end for
 	end for
@@ -2614,7 +2673,7 @@ bodyRequirements = function(conditions, facts, rules, depth, binds, open, newVar
 				return bodyRequirements(folded.fold.body, facts, rules, depth, binds, open, newVars,
 					reportOpen)
 			end if
-			settled = equalBinds(Equal.make(folded.other, added.total), added.ways[0].binds)
+			settled = equalBinds(Equal.make(folded.other, added.ways[0].value), added.ways[0].binds)
 			if settled == null then return []
 			return bodyRequirements(conditions[1:], facts, rules, depth, settled, open, newVars,
 				reportOpen)

@@ -826,4 +826,23 @@ run = function(t, rules, h)
 		[rule(pairedCount.head, pairedCount.body)], 2)
 	h.check("and the two totals are compared, so two cold readings are not three",
 		pairedDay.len == 0)
+	// A sum groups by the names the answer already holds, so a subject the rule leaves free gets a
+	// total each rather than one total over every subject's readings.
+	weights = [
+		t.SpoTriple.make("slice-1", "has-weight", 5, null),
+		t.SpoTriple.make("slice-1", "has-weight", 7, null),
+		t.SpoTriple.make("slice-2", "has-weight", 100, null)]
+	sliceWeight = t.parseRule("slice-weight(?s, ?total) => " +
+		"equal(?total, sum(?w, has-weight(?s, ?w)))")
+	grouped = []
+	for answer in t.proveGoals(t.SpoTriple.parse("slice-weight(?s, ?total)"), weights,
+		[rule(sliceWeight.head, sliceWeight.body)], 2)
+		grouped.push(answer.binds["total"])
+	end for
+	grouped.sort
+	namedSlice = t.proveGoals(t.SpoTriple.parse("slice-weight(slice-1, ?total)"), weights,
+		[rule(sliceWeight.head, sliceWeight.body)], 2)
+	h.check("a fold groups by the subject the rule leaves free, one total each",
+		grouped.join("|") == "12|100" and namedSlice.len == 1 and
+			namedSlice[0].binds["total"] == 12)
 end function
