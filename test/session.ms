@@ -1823,6 +1823,25 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 	end for
 	h.check("a grouped sum from a rule file answers one total per subject, each named",
 		groupedLines.join("|") == "  slice-weight(slice-1, 0.75)|  slice-weight(slice-2, 0.125)")
+	// Log space goes through the same door: two paths of a slice whose own probabilities are below
+	// the smallest double still add up to a mass the prompt can read.
+	loggedPath = scratch("logged-fold.kb")
+	writeFile(loggedPath, [
+		"slice-log-mass(?s, ?log) => equal(?log, log-sum-exp(?each, " +
+			"and(is-to-slice(?edge, ?s), has-log-weight(?edge, ?each))))"])
+	logged = startSession([
+		t.SpoTriple.make("edge-0-to-1", "is-to-slice", 1),
+		t.SpoTriple.make("edge-0-to-1", "has-log-weight", -800),
+		t.SpoTriple.make("edge-1-to-1", "is-to-slice", 1),
+		t.SpoTriple.make("edge-1-to-1", "has-log-weight", -800)],
+		[], ["/load-rules " + quoted(loggedPath), "slice-log-mass(1, ?log)"], null, 0, null)
+	file.delete(loggedPath)
+	loggedLines = []
+	for line in logged.answers.lines
+		if line.indexOf("  slice-log-mass(") == 0 then loggedLines.push(line)
+	end for
+	h.check("a log-sum-exp from a rule file answers the mass at the prompt",
+		loggedLines.join("|") == "  slice-log-mass(1, -799.306853)")
 
 	// A fold is the body that used to conclude nothing about when, so its rule went unheard by a
 	// question naming an hour: the fold's proof carries the readings it counted now, and the answer

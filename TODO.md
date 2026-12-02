@@ -241,7 +241,9 @@ because for an aggregate the third field is a body.
    each to the largest, so a mass far below the smallest double still adds up. No `log` or `exp`
    call: a chain's facts hold the logs, which is where doc-dbn's engine keeps them too, and
    normalising in log space is a `subtract`. What is left is the edge — a file of plain
-   probabilities cannot take a log of one itself, which is the loader's job either way.
+   probabilities cannot take a log of one itself, which is the loader's job either way. A two-slice
+   chain built that way answers the filter's own numbers: alphas of 0.333, 0.312 and 0.168 with a
+   mass of 0.813, and posteriors of 0.4096, 0.3838 and 0.2066, which add to 1.
 
 6. **Slice indices.** A rule cannot mint a row id, so the unrolled chain needs one row per
    (slice, state) from the loader — or a single recursive rule, since `equal` evaluates calls and
@@ -360,7 +362,8 @@ reads `name(a, b)`.
   `test/rete.ms` (all three skips),
   `test/session.ms` (a rules file end to end for sum, count and max, one folding both sides of an
   `equal` at the hour a question names, the closure skip, the refused
-  typed lines, the fold report at the prompt, and a grouped sum asked with its subject free). 1860
+  typed lines, the fold report at the prompt, a grouped sum asked with its subject free, and a
+  log-sum-exp mass read from a rule file). 1861
   passing.
 * The group node, for a sum and a count. The names the answer already holds ride down to the body
   (`namesOf`, a `shared` argument on `proveConditions`), and a fold groups its proofs by those the
@@ -618,7 +621,7 @@ search).
   clean lines.
 
 Done in `src/triples.ms`, `src/session.ms` and `src/knowledge.ms`, with checks in `test/display.ms`,
-`test/proofs.ms` and `test/session.ms` — 1860 passing, and one failure about `shellArgs` and path
+`test/proofs.ms` and `test/session.ms` — 1861 passing, and one failure about `shellArgs` and path
 resolution that fails at `HEAD` too, so it is this machine rather than this work.
 
 # Annotations as one algebra (semirings)
