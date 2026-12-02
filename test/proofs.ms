@@ -360,6 +360,15 @@ run = function(t, rules, h)
 		t.proveGoals(t.SpoTriple.parse("has-temperature-2m(berlin, ?t) ~ [50%, ?hi]"),
 			sureFacts, [], 0)[0].binds["hi"] == 80)
 
+	// A window built in code is a question's too: it says it was stated, where a bare 100 would
+	// not, so the line is asked rather than kept as a fact about one reading's certainty.
+	madeWindow = t.SpoTriple.make("berlin", "has-temperature-2m", v("t"), null,
+		t.ConfidenceSpan.make(50, 90))
+	h.check("a window made in code is asked with, not stored as a fact's certainty",
+		madeWindow.confidenceStated and t.namesWindow(madeWindow))
+	h.check("and it keeps the readings inside it, as a written window does",
+		t.proveGoals(madeWindow, sureFacts, [], 0).len == 1)
+
 	// ── The clock: a moment worked out from the time it is ──────────────────
 	// A question names its hour as a call: has-time reads the clock into ?now, add-hours moves
 	// it, and the moment that comes out matches the reading whose span holds it. The clock is

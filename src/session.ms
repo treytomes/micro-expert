@@ -1113,12 +1113,12 @@ handleLine = function(session, line)
 	// for one, or a window it asks to have named - since that is part of what it asks; '#' is a
 	// stored fact's own, and a constraint takes no annotation at all, so those are still refused
 	// rather than answered with the annotation dropped.
-	readsNotStores = session.triples.hasUnknowns(triple) or
-		session.triples.namesWindow(triple) or session.triples.isConstraint(triple.predicate)
-	if readsNotStores and session.triples.indexOfAnnotation(line) != null then
-		asked = (session.triples.hasUnknowns(triple) or session.triples.namesWindow(triple)) and
-			not session.triples.isConstraint(triple.predicate) and
-			(triple.at != null or triple.confidenceStated) and questionAnnotations(triple)
+	asks = not session.triples.isConstraint(triple.predicate) and
+		(session.triples.hasUnknowns(triple) or session.triples.namesWindow(triple))
+	if (asks or session.triples.isConstraint(triple.predicate)) and
+		session.triples.indexOfAnnotation(line) != null then
+		asked = asks and (triple.at != null or triple.confidenceStated) and
+			questionAnnotations(triple)
 		if not asked then
 			repl.say(session, "warning", "  refused: " + session.triples.trimSpace(line) +
 				": a question takes an '@' and a '~', and a constraint takes none")
@@ -1133,7 +1133,7 @@ handleLine = function(session, line)
 		checkConstraint(session, triple)
 		return
 	end if
-	if session.triples.hasUnknowns(triple) or session.triples.namesWindow(triple) then
+	if asks then
 		// A question is held against the schema too, so a field already given as a value
 		// that could never be stored is refused before the search starts, rather than
 		// after the reader has filled in the question's own variable for nothing.

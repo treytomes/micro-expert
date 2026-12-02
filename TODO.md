@@ -349,7 +349,7 @@ reads `name(a, b)`.
   body facts and carrying on past a sum of nothing), `test/knowledge.ms` (the file lines, every
   `and(...)` round trip, the refusals, a max alone in a body), `test/rete.ms` (all three skips),
   `test/session.ms` (a rules file end to end for sum, count and max, the closure skip, the refused
-  typed lines, the fold report at the prompt). 1770 passing.
+  typed lines, the fold report at the prompt). 1808 passing.
 * Not done: the group node (item 7). A fold groups by what the body had already
   bound: a free subject folds every subject's, which is what `README.md` says.
 
@@ -490,10 +490,11 @@ only contain-tested when the *question* named an instant — so `@ [a, b]` match
 span was textually identical, which `test/proofs.ms` pins as "a moment asked for exactly picks that
 reading". Its variable-ended twin, `@ [?lo, ?hi]`, contain-tested. One syntax, two meanings.
 
-Now a written span builds the same window (`writtenWindow` → `spanBounds` → `readingHolds`), so both
-forms answer a reading that stands inside them, and `@ 2019-04-10` against a fact holding `[2019-04-01,
-2019-04-30]` still answers. A span contains itself, so the exact-match check still passes; "and a
-written window picks the readings inside it" pins the other direction.
+Now a written span builds the same window where it is compared (`spanBounds` →
+`TimeSpan.between` → `readingHolds`), so both forms answer a reading that stands inside them, and
+`@ 2019-04-10` against a fact holding `[2019-04-01, 2019-04-30]` still answers. A span contains
+itself, so the exact-match check still passes; "and a written window picks the readings inside it"
+pins the other direction.
 
 A window whose ends are free still binds nothing — `spanWindow` returns null while an end is free —
 so the bindable form is the single `?when` and a window filters. That is the same division `~` now
@@ -527,7 +528,7 @@ Now, beside `AtSpan`'s shape:
   which is the only way the file's `parseCondition` is reached - and answers from the closure and
   the search. Three things had to follow it:
   `splitOutside` counts `[...]` so a window's comma is not a condition separator, and `renameTriple`
-  carries the annotations it renames — it rebuilt each condition from its three fields, which
+  carries the certainty it renames — it rebuilt each condition from its three fields, which
   dropped the `~` every time a rule was standardised apart and left the constraint beside it
   comparing a variable nothing had bound.
 * An answer's window is the question's, not the answer's. `substitute` works the window out under
@@ -545,6 +546,11 @@ Now, beside `AtSpan`'s shape:
   `knowledge.parseFacts` refuses a facts file holding one (or a window), naming the line. A window
   is never a fact even with no variable in it, so `namesWindow` sends a written range to the
   question branch rather than to the refusal a stored certainty gets.
+* The helpers a first pass grew are gone, each having had one caller: a window's ends are worked
+  out where they are compared (`unifyConfidence`), a written moment window is read there too
+  (`unifyAt`), and `renameTerm` renames a certainty rather than a second walker doing it. A range
+  renders through `confidenceText`, so it needs no `ConfidenceSpan.text`, and whether `~` appeared
+  is the flag that already counts it rather than one beside it.
 
 A fact's `~` stays a point. An interval credence is a different semantic from the weakest-link
 credence `~` already is, and parity's certainty question (task 9 below) is about one reading against
