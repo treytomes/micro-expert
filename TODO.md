@@ -221,11 +221,13 @@ because for an aggregate the third field is a body.
     Both sides of a join are keyed - an alpha memory by the values of its facts' subjects and
     objects, a node's waiting tokens by the value they have bound - and a caller closes a slice,
     which drops the tokens waiting behind it (`forgetBefore`). A slice of the log chain came from
-    4,317 and 7,908 joins to 174 and 232 at 40 and 80 slices, the tokens waiting from 8,302 and
-    26,182 to 124 and 244, and the network row from 57,208 and 115,758 microseconds to 13,244 and
-    18,668, where the search's own are 40,911 and 54,939. What climbs now is three joins a slice:
-    `is-state` facts meeting every row of their own state, which is a match the rule's shape allows
-    rather than a cost of the engine.
+    4,317 and 7,908 joins to 237 and 355 and then to 174 and 232 at 40 and 80 slices, the tokens
+    waiting from 8,302 and 26,182 to 124 and 244, and the network row from 57,208 and 115,758
+    microseconds to 13,244 and 18,668. The three joins a slice that was left were `is-state` facts
+    meeting every row of their own state, which the rule allowed because a row is an `is-state` fact
+    as a likelihood is: with the likelihoods under a predicate of their own the bench's slice costs
+    102 joins at every size, and the network row 12,213 microseconds at 40 slices and 12,279 at 80,
+    flat.
 
 The folds' design, and what landed, are in [DONE.md](DONE.md).
 

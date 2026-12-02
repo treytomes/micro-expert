@@ -12,11 +12,11 @@
 //
 //   "3rd-party/miniscript-linux/miniscript" bench/logchain.ms 200 40
 //
-// The network row's cost a slice still rises as the chain grows, so stepping it as far as the
-// search would make a long run dearer than the comparison needs - though a slice is now cheaper
-// through the network than through the search. What it costs, what it was, and why it climbs are
-// DONE.md's to state, in the entries for the group node and the two indexes; a figure here would
-// be one stand's and go stale. It steps a shorter chain by default and the run stays quick; the
+// The network row's cost a slice no longer rises as the chain grows, though it still steps fewer
+// slices than the search by default. What it costs, what it was and what ended the climb are
+// DONE.md's to state, in the entries for the group node, the two indexes and the closing; a figure
+// here would be one stand's and go stale. It steps a shorter chain by default and the run stays
+// quick; the
 // search is then stepped that same number of slices as well, so the ratio printed below the table
 // is one size against one size. A run that wants the before and after read off one table gives
 // both arguments the same number: `bench/logchain.ms 40` steps both at 40, and
@@ -129,7 +129,7 @@ end function
 
 step = triples.parseRule("has-log-alpha(?row, ?log) => and(at-slice(?row, ?t), " +
 	"equal(?previous-slice, subtract(?t, 1)), is-state(?row, ?to), " +
-	"is-state(?likelihood, ?to), has-log-likelihood(?likelihood, ?evidence), " +
+	"is-likelihood(?likelihood, ?to), has-log-likelihood(?likelihood, ?evidence), " +
 	"equal(?log-total, log-sum-exp(?term, and(at-slice(?previous, ?previous-slice), " +
 	"is-state(?previous, ?from), has-log-alpha(?previous, ?before), is-to(?edge, ?to), " +
 	"is-from(?edge, ?from), has-log-transition(?edge, ?transition), " +
@@ -144,7 +144,7 @@ end if
 // their own, one fact a state says which, and the body asks for that name rather than for an edge.
 namedStep = triples.parseRule("has-log-alpha(?row, ?log) => and(at-slice(?row, ?t), " +
 	"equal(?previous-slice, subtract(?t, 1)), is-state(?row, ?to), " +
-	"is-state(?likelihood, ?to), has-log-likelihood(?likelihood, ?evidence), " +
+	"is-likelihood(?likelihood, ?to), has-log-likelihood(?likelihood, ?evidence), " +
 	"equal(?log-total, log-sum-exp(?term, and(at-slice(?previous, ?previous-slice), " +
 	"is-state(?previous, ?from), has-log-alpha(?previous, ?before), " +
 	"has-transition-name(?to, ?name), ?name(?from, ?transition), " +
@@ -167,7 +167,7 @@ for from in range(0, stateCount - 1)
 end for
 likelihoods = []
 for to in range(0, stateCount - 1)
-	likelihoods.push(spo("likelihood-" + to, "is-state", to))
+	likelihoods.push(spo("likelihood-" + to, "is-likelihood", to))
 	likelihoods.push(spo("likelihood-" + to, "has-log-likelihood", logEvidence))
 end for
 constants = constants + likelihoods

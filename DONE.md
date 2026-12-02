@@ -378,16 +378,18 @@ reads `name(a, b)`.
   **13,244 microseconds a slice at 40 slices against the search's 40,911**, from 16,756, and
   **18,668 at 80 against 54,939**, from 24,593, and a slice's joins from 237 and 355 to 174 and
   232.
-* The climb is smaller and is still there, at three joins a slice: 147, 174, 232 and 352 joins a
-  slice at 20, 40, 80 and 160 slices, and within one run a slice costs 114 joins plus three for
-  every slice before it. Those three are `is-state` facts meeting every row of their own state that
-  the chain has added, since a row is an `is-state` fact like a likelihood is and nothing says one
-  cannot be the other - a match the rule allows, which the knowledge base and not the engine would
-  have to rule out. So the two indexes and the closing take a slice from 4,317 and 7,908 joins to
-  174 and 232 and stop the memories growing; what is left is the rule's own shape.
+* What was left was the rule's shape, and answering it ended the climb. The three joins a slice
+  were `is-state` facts meeting every row of their own state that the chain had added, since a row
+  is an `is-state` fact just as a likelihood is and nothing said one could not be the other. Given
+  a predicate of their own (`is-likelihood`), that memory holds three facts at every size: a slice
+  now costs **102 joins at the second slice and 102 at the last**, at 20, 40, 80 and 160 slices
+  alike, and the network row is **12,213 microseconds a slice at 40 and 12,279 at 80** against the
+  search's 41,785 and 40,112 - a difference the machine's own swing would hide. The alphas stay
+  identical, so it was the shape that cost and not the answer.
 * Checks: `test/rete.ms` - a token waits with the slice it read, closing below a slice lets it go,
   and a fact about what is closed then concludes nothing while a fact about an open slice still
-  does.
+  does; and a fold beside a closed slice keeps its own token and its group's conclusion, with a
+  retraction after that still withdrawing what the moved value concluded.
 
 # A confidence a question can name
 

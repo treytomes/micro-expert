@@ -343,6 +343,27 @@ run = function(t, ruleModule, reteModule, factsLoader, rulesLoader, h)
 	h.check("and a fold whose body asks for an absence",
 		build([absentFold], []).skipped[0].reason.indexOf("not(...)") != null)
 
+	// Closing part of a chain leaves a fold alone. Its own token is what keeps its groups' claims,
+	// so a slice behind it going takes the fold's body tokens and neither the conclusion nor the
+	// withdrawal that a moved value needs.
+	sliceWeights = rule(spo(v("s"), "weights", v("t")),
+		[spo(v("s"), "at-slice", v("slice")),
+			t.Equal.make(v("t"), t.Sum.make(v("w"), [spo(v("s"), "has-weight", v("w"))]))])
+	closedWeights = build([sliceWeights], [spo("a", "at-slice", 1),
+		spo("a", "has-weight", 0.5), spo("a", "has-weight", 0.25)])
+	h.check("a fold concludes beside the slice it read",
+		derivedTexts(closedWeights) == ["weights(a, 0.75)"])
+	gone = closedWeights.forgetBefore(["slice"], 2)
+	folds = 0
+	for node in closedWeights.betas
+		if node.kind == "group" then folds = node.left.len
+	end for
+	h.check("closing the slice behind a fold takes only the body's tokens, and leaves the fold",
+		gone > 0 and folds == 1 and derivedTexts(closedWeights) == ["weights(a, 0.75)"])
+	closedWeights.retract(spo("a", "has-weight", 0.25))
+	h.check("and a retraction after that still withdraws what the moved value concluded",
+		derivedTexts(closedWeights) == ["weights(a, 0.5)"])
+
 	// ── A fold's body as a subnetwork ───────────────────────────────────────
 	// A fold is a node of its own now: its body is a chain of its own, every reading that chain
 	// ends with goes into the group it belongs to, and the node fires one conclusion per group. A
