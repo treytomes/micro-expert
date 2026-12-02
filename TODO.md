@@ -363,14 +363,14 @@ reads `name(a, b)`.
   naming both, a value worked out per proof, no proof and a non-number; the report naming a max's
   body facts and carrying on past a sum of nothing; a log-sum-exp adding terms whose probabilities
   have already underflowed, the sum of logs beside it, no proof at all, the group by slice and the
-  hour keeping it in log space; a log and its base, and a body of plain probabilities folded through
-  one), `test/knowledge.ms` (the file lines, every `and(...)` round trip,
-  the refusals, a max alone in a body, a log-sum-exp read back and refused inside a call and a log's
-  base read back), `test/rete.ms` (all three skips),
+  hour keeping it in log space; a log and its base), `test/knowledge.ms` (the file lines, every
+  `and(...)` round trip, the refusals, a max alone in a body, a log-sum-exp read back and refused
+  inside a call and a log's base read back), `test/rete.ms` (all three skips),
   `test/session.ms` (a rules file end to end for sum, count and max, one folding both sides of an
   `equal` at the hour a question names, the closure skip, the refused
   typed lines, the fold report at the prompt, a grouped sum asked with its subject free, a
-  log-sum-exp mass read from a rule file, and a file of plain probabilities answering one). 1867
+  log-sum-exp mass read from a rule file, a file of plain probabilities answering one, and a log
+  answered where it is typed). 1865
   passing.
 * The group node, for a sum and a count. The names the answer already holds ride down to the body
   (`namesOf`, a `shared` argument on `proveConditions`), and a fold groups its proofs by those the
@@ -389,9 +389,7 @@ reads `name(a, b)`.
   rather than zero, and over nothing the branch ends, since zero has no log to report. A sum of the
   same logs is a different number, which is why the fold is not one. The class survives a fresh copy
   of a rule and an hour (`renameTerm`, `pinnedFold`), where a fold rebuilt field by field would
-  have quietly become a sum again — the hole the annotation fix closed once already. A file of
-  probabilities reaches the space itself: `log(?p, e)` is a call like the arithmetic, the base a
-  number or the word `e`, so nothing has to convert a CPT before the KB reads it.
+  have quietly become a sum again — the hole the annotation fix closed once already.
 
 ## The forward step, if sum and max existed
 
@@ -630,7 +628,7 @@ search).
   clean lines.
 
 Done in `src/triples.ms`, `src/session.ms` and `src/knowledge.ms`, with checks in `test/display.ms`,
-`test/proofs.ms` and `test/session.ms` — 1867 passing, and one failure about `shellArgs` and path
+`test/proofs.ms` and `test/session.ms` — 1865 passing, and one failure about `shellArgs` and path
 resolution that fails at `HEAD` too, so it is this machine rather than this work.
 
 # Annotations as one algebra (semirings)
