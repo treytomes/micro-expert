@@ -301,6 +301,14 @@ because for an aggregate the third field is a body.
     `has-log-transition`, 127 for one `has-log-alpha`, 72 for an `is-from` that fails - where the
     answer record is 57, the loop guard's `enterGoal` 20, and the three adds the fold evaluates
     are under a tenth of a millisecond between them.
+    One cell fact a predecessor was tried and the fold's own body does get cheaper - 5.7 ms a row
+    to 1.9, with three of the six predicates gone - but it does not pay: a two-field fact cannot
+    name a cell by two keys, so the shape needs a rule per destination state, and three rules
+    with one head make every `has-log-alpha` goal, the fold's lookup of the previous slice's
+    alpha included, copy three rules apart. `standardizeApart` goes from 12 a slice to 36 at 250
+    microseconds, goal evaluations from 154 to 166, and the chain from 33.9 ms a slice to 44.5,
+    both answering the same alphas. The saving is real and cannot be collected until the cell
+    can be named from `(?from, ?to)`.
     Parity therefore holds for what is answered and not for what it costs: about 150 times
     doc-dbn's step, compiled C# against an interpreter, and the log space adds none of it.
 
