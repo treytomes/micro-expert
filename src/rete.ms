@@ -535,6 +535,50 @@ Rete.retract = function(items)
 	for key in keys.indexes
 		if self.given.hasIndex(key) then pending.push(key)
 	end for
+	return takeBack(self, pending, 1)
+end function
+
+Rete.withdraw = function(items, rule=null)
+	"Takes back conclusions the chain drew, with everything that stood on them, and answers how many facts left. A claim the caller holds is left alone, and a rule named drops only that rule's reason, so a claim another rule also draws stays."
+	keys = {}
+	if items isa list then
+		for item in items
+			keys[claimKey(self.triples, item)] = 1
+		end for
+	else
+		keys[claimKey(self.triples, items)] = 1
+	end if
+	pending = []
+	for key in keys.indexes
+		// A claim the caller holds is theirs, and one the chain never drew is not its to take.
+		if self.given.hasIndex(key) then continue
+		if not self.derivedByClaim.hasIndex(key) then continue
+		// The rule named may be one of several that drew it, and then the claim stays.
+		if rule != null and dropReason(self, key, rule) then continue
+		pending.push(key)
+	end for
+	return takeBack(self, pending, 0)
+end function
+
+dropReason = function(net, claim, rule)
+	"Says whether a conclusion is still drawn some other way, by dropping this rule's reason from it: false only when no reason is left to hold it up."
+	entry = net.derivedByClaim[claim]
+	kept = []
+	dropped = false
+	for reason in entry.reasons
+		if not dropped and refEquals(reason.rule, rule) then
+			dropped = true
+			continue
+		end if
+		kept.push(reason)
+	end for
+	if not dropped then return true
+	entry.reasons = kept
+	return kept.len > 0
+end function
+
+takeBack = function(net, pending, handBack)
+	"Walks from the claims queued, taking each back with everything that stood on it, and answers how many facts left. handBack says whether a claim the caller holds is the chain's to give back."
 	// Two sets rather than a list: the claims given up, and the facts with them, so an entry, a
 	// token or a reason asks once whether it used one instead of being compared with all of them.
 	gone = {}
@@ -543,26 +587,31 @@ Rete.retract = function(items)
 	// the walk is a queue rather than a list of what stood on the fact named.
 	while pending.len > 0
 		claim = pending.pop
-		if gone.hasIndex(claim) or not self.claims.hasIndex(claim) then continue
-		// A claim the caller holds that a rule also concluded: taking their fact back hands it
-		// to the chain rather than out of working memory, since the rule still says it is true.
-		if self.setAside.hasIndex(claim) then
-			if restoreConclusion(self, claim) then continue
+		if gone.hasIndex(claim) or not net.claims.hasIndex(claim) then continue
+		// A claim the caller holds is theirs: a retraction either hands the chain's own conclusion
+		// back or takes it with the caller's fact, and a withdrawal leaves it alone.
+		if net.given.hasIndex(claim) then
+			if not handBack then continue
+			// A claim the caller holds that a rule also concluded: taking their fact back hands it
+			// to the chain rather than out of working memory, since the rule still says it is true.
+			if net.setAside.hasIndex(claim) then
+				if restoreConclusion(net, claim) then continue
+			end if
 		end if
 		gone[claim] = 1
-		takenBack[self.claims[claim]] = 1
-		loseSupport(self, claim, gone, takenBack, pending)
+		takenBack[net.claims[claim]] = 1
+		loseSupport(net, claim, gone, takenBack, pending)
 	end while
 	if gone.len == 0 then return 0
 	for claim in gone.indexes
 		// Out of every index at once: taking out a key that is not there is nothing.
-		self.claims.remove(claim)
-		self.given.remove(claim)
-		self.derivedByClaim.remove(claim)
-		self.setAside.remove(claim)
+		net.claims.remove(claim)
+		net.given.remove(claim)
+		net.derivedByClaim.remove(claim)
+		net.setAside.remove(claim)
 		// The conclusions of a fact that left are not asked for again: each is looked up before
 		// it is used, so a list left behind can only say what is no longer there.
-		self.conclusions.remove(claim)
+		net.conclusions.remove(claim)
 	end for
 	// The two lists the network answers with are rebuilt from the maps that hold what is left
 	// rather than filtered: a map keeps the order its keys arrived in, so this is the same list,
@@ -570,25 +619,25 @@ Rete.retract = function(items)
 	// that would hash more cheaply cost more to build than the hash they save. That order is the
 	// arrival order `net.facts` promises and test/rete.ms pins: what stays keeps its place, and a
 	// fact that arrives again is listed last.
-	self.facts = []
-	for claim in self.claims.indexes
-		self.facts.push self.claims[claim]
+	net.facts = []
+	for claim in net.claims.indexes
+		net.facts.push net.claims[claim]
 	end for
 	// The ceiling is a stop rather than a verdict: a retraction that leaves room is room again,
 	// so the chain takes facts once more. A fact refused while it was stopped was never claimed,
 	// so it is not held here - a caller that offers it again gets it in, and the chain runs on
 	// from the closure that is left.
-	if self.facts.len < self.maxFacts then self.halted = false
-	for shape in self.alphaByShape.indexes
-		alpha = self.alphaByShape[shape]
+	if net.facts.len < net.maxFacts then net.halted = false
+	for shape in net.alphaByShape.indexes
+		alpha = net.alphaByShape[shape]
 		alpha.memory = factsStillHeld(alpha.memory, takenBack)
 	end for
-	for node in self.betas
+	for node in net.betas
 		if node.kind == "join" then node.left = tokensStillHeld(node.left, takenBack)
 	end for
-	self.derived = []
-	for claim in self.derivedByClaim.indexes
-		self.derived.push self.derivedByClaim[claim]
+	net.derived = []
+	for claim in net.derivedByClaim.indexes
+		net.derived.push net.derivedByClaim[claim]
 	end for
 	return gone.len
 end function

@@ -344,6 +344,7 @@ print net.explain(net.derived[0].fact).join(char(10))
 | `Rete.make(triples, rules)` | The network for a rule set, built before any fact arrives |
 | `net.add(FACT or [FACTS])` | Put facts in working memory and run what their arrival sets off; answers how many were new |
 | `net.retract(FACT or [FACTS])` | Take the caller's facts out with everything that stood on them, keeping what another reason still holds; answers how many left. A conclusion is not the caller's to take back, and one the caller had added becomes a conclusion again |
+| `net.withdraw(FACT or [FACTS], RULE?)` | Take a conclusion the chain drew out with everything that stood on it, for a value that moved rather than a support that left; a claim the caller holds is left alone, and a rule named drops only that rule's reason. Answers how many left |
 | `net.hold(FACTS)` | Hold exactly these facts - retract what left, add what arrived; answers how many of each |
 | `net.facts` | What it holds: what was given and what was derived, in the order they arrived - a fact that left and was put back arrives again, so it is listed last |
 | `net.derived` | What was derived, each with every reason it was drawn for: the rule, and the facts its body joined |
@@ -361,7 +362,10 @@ was drawn: `net.derived` keeps, for each fact, every reason it was concluded for
 the facts its body joined. Taking a fact back then takes exactly what stood on it, and only what
 stood on nothing else: a fact two rules conclude is still concluded by the one that did not use
 it. What can be taken back is what the caller put in, since a conclusion is the chain's: `retract`
-passes over one, and the way to remove it is to take back a fact it stood on. A fact the caller
+passes over one, and the way to remove it is to take back a fact it stood on. `withdraw` is the
+exception and the one a fold needs: a value that moves makes the conclusion it produced stale while
+every fact behind it is still held, so the conclusion is named instead - with the rule too when
+another rule's reason should keep the claim. A fact the caller
 added that a rule also concludes is theirs while they hold it and a conclusion again when they
 take it back. The memories go with it, so the network never answers from a match that used a fact
 it no longer holds, and putting the fact back derives the same closure again. What it holds is in

@@ -162,11 +162,18 @@ because for an aggregate the third field is a body.
    withdraw a conclusion the chain drew, walking the same `gone`/`takenBack` path `retract` walks
    but seeded from the derived claim rather than from what the caller holds.
 
-   Then the node: its left memory is the token, its body compiles as a subnetwork of its own — one
-   proof per token reaching that subnetwork's terminal — and it folds per group key, the group the
-   search names (`namesOf`), so a total groups the same way in both directions: firing once per
-   group, and replacing its conclusion when the value moves.
-   Effort: small for the withdrawal, medium for the node; `src/rete.ms`.
+   The withdrawal landed 2026-12-02: `Rete.withdraw(items, rule)` seeds that walk from the derived
+   claim, leaves a claim the caller holds alone, and with a rule named drops only that rule's reason,
+   so a claim another rule still draws stays. It shares the walk with `retract` rather than copying
+   it, takes a fact or a list of them the way `retract` does, and `test/rete.ms` pins the three
+   cases. `README.md`'s member table carries it.
+
+   What is left is the node: its left memory is the token, its body compiles as a subnetwork of its
+   own — one proof per token reaching that subnetwork's terminal — and it folds per group key, the
+   group the search names (`namesOf`), so a total groups the same way in both directions: firing
+   once per group, and withdrawing the conclusion the old value produced when the new one is
+   different.
+   Effort: medium for the node; `src/rete.ms`.
 
 8. **Argmax, for decoding. Settled 2026-12-02, with `max`.** Done; in [DONE.md](DONE.md).
 

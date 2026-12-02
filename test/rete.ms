@@ -322,6 +322,48 @@ run = function(t, ruleModule, reteModule, factsLoader, rulesLoader, h)
 	lineage.add(spo("bill", "is-parent-of", "tim"))
 	h.check("putting the fact back gives the closure it had", derivedTexts(lineage) == before)
 
+	// ── Withdrawing a conclusion the chain drew ─────────────────────────────
+	// A fold's value moves when a fact arrives, so the conclusion the old value produced has to
+	// leave although every fact it stood on is still held. A retraction cannot say that - it is
+	// seeded from what the caller holds - so a conclusion is withdrawn by naming it instead.
+	offspringRule = rule(spo(v("x"), "is-offspring-of", v("y")), [spo(v("x"), "is-child-of", v("y"))])
+	withdrawn = build([childRule, grandRule, offspringRule],
+		[spo("walter", "is-parent-of", "bill"), spo("bill", "is-parent-of", "tim")])
+	h.check("the chain drew the child facts, what stands on them and the grandparent",
+		withdrawn.derived.len == 5)
+	tookWith = withdrawn.withdraw(spo("tim", "is-child-of", "bill"))
+	h.check("a withdrawn conclusion takes what stood on it",
+		tookWith == 2 and withdrawn.derived.len == 3)
+	h.check("and leaves the fact it stood on",
+		holds(texts(withdrawn.facts), "is-parent-of(bill, tim)"))
+	h.check("while what did not stand on it stays",
+		holds(derivedTexts(withdrawn), "is-child-of(bill, walter)") and
+			holds(derivedTexts(withdrawn), "is-grandparent-of(walter, tim)"))
+	h.check("and nothing of what left is still in working memory",
+		not holds(texts(withdrawn.facts), "is-child-of(tim, bill)") and
+			not holds(texts(withdrawn.facts), "is-offspring-of(tim, bill)"))
+
+	// A claim the caller holds is theirs whether a rule concluded it too or not, so a withdrawal
+	// leaves it alone; one only the caller holds was never the chain's to withdraw.
+	givenToo = build([childRule], [spo("walter", "is-parent-of", "bill"),
+		spo("bill", "is-child-of", "walter")])
+	h.check("a claim the caller also holds is not withdrawn",
+		givenToo.withdraw(spo("bill", "is-child-of", "walter")) == 0 and
+			holds(texts(givenToo.facts), "is-child-of(bill, walter)"))
+	h.check("and one only the caller holds is not the chain's either",
+		givenToo.withdraw(spo("walter", "is-parent-of", "bill")) == 0 and
+			holds(texts(givenToo.facts), "is-parent-of(walter, bill)"))
+
+	// The rule named drops only its own reason, so a claim another rule still draws stays - which
+	// is what a group node needs, since the claim it withdraws is its own.
+	agreedAgain = build([parentRead, spouseRead], [spo("anna", "is-parent-of", "bo"),
+		spo("anna", "is-spouse-of", "bo")])
+	h.check("with the rule named only its reason goes",
+		agreedAgain.withdraw(spo("anna", "is-family", "bo"), parentRead) == 0 and
+			agreedAgain.derived.len == 1 and agreedAgain.derived[0].reasons.len == 1)
+	h.check("and the claim with no rule named is withdrawn",
+		agreedAgain.withdraw(spo("anna", "is-family", "bo")) == 1 and agreedAgain.derived.len == 0)
+
 	// The lists the network answers with are rebuilt from the claim maps when a fact leaves,
 	// rather than filtered, so what is left is only the same list if the maps keep the order
 	// their keys arrived in. It is the assumption the bench's numbers rest on and the order the
