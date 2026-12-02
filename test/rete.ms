@@ -175,6 +175,42 @@ run = function(t, ruleModule, reteModule, factsLoader, rulesLoader, h)
 	h.check("and the fact that arrived is joined a handful of times, not a closure's worth",
 		siblingNet.stats.joins - joinsBefore <= 8)
 
+	// ── A memory a token can look up ────────────────────────────────────────
+
+	// A token that has settled a field walks only the facts under it. Bill has two siblings among
+	// nine of the shape, and the parent fact arriving meets those two: a memory walked whole would
+	// join all nine.
+	auntRule = rule(spo(v("x"), "has-aunt", v("a")),
+		[spo(v("x"), "is-parent-of", v("p")), spo(v("p"), "is-sibling-of", v("a"))])
+	auntNet = reteModule.Rete.make(t, [auntRule])
+	auntNet.add([spo("bill", "is-sibling-of", "zoe"), spo("bill", "is-sibling-of", "yan"),
+		spo("anna", "is-sibling-of", "bob"), spo("cara", "is-sibling-of", "dana"),
+		spo("eli", "is-sibling-of", "fay"), spo("gus", "is-sibling-of", "hal"),
+		spo("ivy", "is-sibling-of", "jon"), spo("kim", "is-sibling-of", "lou"),
+		spo("mel", "is-sibling-of", "ned")])
+	joinsBefore = auntNet.stats.joins
+	auntNet.add(spo("walter", "is-parent-of", "bill"))
+	// One join where nothing is bound yet, and the two siblings of bill's beside it.
+	h.check("a token walks only the facts its settled field can meet",
+		auntNet.stats.joins - joinsBefore == 3)
+	h.check("and it concludes the aunts those facts give", auntNet.derived.len == 2)
+
+	// What is taken back leaves the lists a token walks: the sister that left is not looked up
+	// again, so the token that arrives afterwards walks what is held and no more.
+	auntNet.retract(spo("bill", "is-sibling-of", "zoe"))
+	h.check("a sibling taken back takes its aunt with it", auntNet.derived.len == 1)
+	joinsBefore = auntNet.stats.joins
+	auntNet.add(spo("bill", "is-sibling-of", "wes"))
+	h.check("and the fact arriving after it is joined once", auntNet.stats.joins - joinsBefore == 1)
+	joinsBefore = auntNet.stats.joins
+	auntNet.add(spo("doris", "is-parent-of", "bill"))
+	h.check("a token walks what is left of the memory, and no more",
+		auntNet.stats.joins - joinsBefore == 3)
+	dorisAunts = texts(auntNet.derivedOf("has-aunt"))
+	h.check("and the aunts it concludes are the ones still held",
+		holds(dorisAunts, "has-aunt(doris, yan)") and holds(dorisAunts, "has-aunt(doris, wes)") and
+			not holds(dorisAunts, "has-aunt(doris, zoe)"))
+
 	// The constraint is a node of its own: a person is never their own sibling, and the
 	// candidate the join makes is dropped by the test rather than by a search.
 	h.check("nobody is their own sibling",

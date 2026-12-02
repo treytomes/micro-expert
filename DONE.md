@@ -314,7 +314,32 @@ reads `name(a, b)`.
   because a token arriving walks the alpha memory of every fact of its shape, and those are the
   chain's facts, one set a slice. Cutting the tokens is the engine's own business only if the
   caller says which slices are closed, which is knowledge the chain has and the network does not;
-  the rest is an index on the alpha memory, and TODO.md item 12 carries both.
+  the rest is an index on the alpha memory and on the tokens, and TODO.md item 12 carries both.
+
+* **An alpha memory a token can look up.** Done 2026-12-02, TODO.md item 12's second option: a
+  memory keeps its facts twice - in the order they arrived, and under the value of their subject
+  and of their object (`alphaRemember`, `listUnder`). A token that reaches a join having already
+  bound one of the condition's fields reads only that value's list (`joinCandidates`,
+  `settledValue`, `factsUnder`), the shorter of the two lists when it has bound both, and the
+  memory as before when it has bound neither. A retraction rebuilds the two lists from what is left
+  (`reindexAlpha`), since a list that still named a fact taken back would answer with it.
+* What it is worth, medians of five runs in one stand: the network row comes to **36,127
+  microseconds a slice at 40 slices against the search's 38,799**, from 57,208 against 29,611
+  before, and **60,702 at 80 against 36,530**, from 115,758 against 33,952. A slice's joins fall
+  from 4,317 to 1,877 at 40 and from 7,908 to 3,554 at 80, and the same alphas come out to the
+  last digit.
+* The climb is smaller and is not gone: 1.68 times the search's own from 40 slices to 80, where it
+  was 2.02. What is left is the other direction. A fact arriving is offered to every token waiting
+  at the node (`rightActivate`), and those lists grow with the chain's slices: the file's own step
+  has 20,169 tokens waiting at `has-log-likelihood(?likelihood, ?evidence)` at 80 slices - a node
+  whose memory holds three facts - so each `is-state` fact walks all of them, and the token each
+  of those makes goes on to wait at the node after it. Indexing the waiting tokens by what they
+  have bound is the mirror of this change, and TODO.md item 12 carries it beside the caller
+  closing a slice.
+* Checks: `test/rete.ms` - bill's two siblings among nine facts of the shape are the only ones the
+  arriving parent fact meets (three joins, where a memory walked whole joins all nine), and the
+  token that arrives after a sibling is taken back walks what is left (three joins, not four).
+  Both fail with the memory walked whole, and both fail with the rebuild left out.
 
 # A confidence a question can name
 

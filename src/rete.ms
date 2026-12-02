@@ -33,6 +33,9 @@
 //                   condition settled - holding the facts that pass it. Two rules that both
 //                   ask is-parent-of(?p, ?y) share one memory: the variable's name belongs to
 //                   the rule that wrote it, not to the shape, so the shape is what is keyed.
+//                   Each memory is also keyed by the values of its facts' subjects and objects,
+//                   so a token that has already settled a field walks only the facts that field
+//                   can meet, rather than every fact of the shape the chain ever added.
 //   join nodes      one chain per rule - per alternative when the body holds or(...). Each node
 //                   remembers the tokens that reached it, a token being a set of bindings and
 //                   the facts that bound them, and joins them with its condition's memory. A
@@ -280,7 +283,7 @@ alphaFor = function(net, pattern)
 	"The memory for a condition's shape, made once and shared by every chain that asks the same thing."
 	shape = patternShape(net.triples, pattern)
 	if net.alphaByShape.hasIndex(shape) then return net.alphaByShape[shape]
-	alpha = {"pattern": pattern, "memory": [], "betas": []}
+	alpha = {"pattern": pattern, "memory": [], "betas": [], "bySubject": {}, "byObject": {}}
 	net.alphaByShape[shape] = alpha
 	if pattern.predicate isa net.triples.Var then
 		net.alphasAny.push(alpha)
@@ -431,7 +434,7 @@ insertFact = function(net, fact, reason)
 		justify(net, claim, reason.rule, reason.supports)
 	end if
 	for alpha in alphasFor(net, fact)
-		alpha.memory.push(fact)
+		alphaRemember(alpha, fact)
 		for beta in alpha.betas
 			rightActivate(net, beta, fact)
 		end for
@@ -468,6 +471,32 @@ passesAlpha = function(net, pattern, fact)
 	return true
 end function
 
+alphaRemember = function(alpha, fact)
+	"Puts a fact in a memory, and under the values of its subject and object: what a token that has settled a field looks up."
+	alpha.memory.push(fact)
+	listUnder(alpha.bySubject, fact.subject, fact)
+	listUnder(alpha.byObject, fact.object, fact)
+end function
+
+listUnder = function(index, value, fact)
+	"Adds a fact under one value of a field."
+	if index.hasIndex(value) then
+		index[value].push(fact)
+	else
+		index[value] = [fact]
+	end if
+end function
+
+reindexAlpha = function(alpha)
+	"Builds a memory's field lists again from the facts it still holds, which is what taking facts back needs."
+	alpha.bySubject = {}
+	alpha.byObject = {}
+	for fact in alpha.memory
+		listUnder(alpha.bySubject, fact.subject, fact)
+		listUnder(alpha.byObject, fact.object, fact)
+	end for
+end function
+
 // ── The token flow ──────────────────────────────────────────────────────────
 // Two functions carry the whole of the propagation: a token arriving at a node, and a fact
 // arriving at one. Neither reconsiders what the other already did, because each looks at the
@@ -496,10 +525,39 @@ arriveAt = function(net, node, token)
 	// Only a join node remembers what reached it: a fact arriving later meets those tokens, and
 	// no fact ever arrives at a test or a production, so neither has anything to keep.
 	node.left.push(token)
-	for fact in node.alpha.memory
+	for fact in joinCandidates(net, node, token)
 		joined = joinToken(net, node, token, fact)
 		if joined != null then arriveAt(net, node.successor, joined)
 	end for
+end function
+
+joinCandidates = function(net, node, token)
+	"The facts a token arriving at a join tries: those under a value it has already settled for the condition's subject or object - the shorter of the two lists when it settled both - and the whole memory when it settled neither."
+	subject = settledValue(net, token, node.pattern.subject)
+	object = settledValue(net, token, node.pattern.object)
+	if subject == null and object == null then return node.alpha.memory
+	if object == null then return factsUnder(node.alpha.bySubject, subject)
+	if subject == null then return factsUnder(node.alpha.byObject, object)
+	under = factsUnder(node.alpha.bySubject, subject)
+	other = factsUnder(node.alpha.byObject, object)
+	if other.len < under.len then return other
+	return under
+end function
+
+settledValue = function(net, token, term)
+	"The value a token has settled one of a condition's fields to, or null when the field is still to be bound here."
+	if not (term isa net.triples.Var) then return null
+	if not token.binds.hasIndex(term.name) then return null
+	value = token.binds[term.name]
+	// A variable bound to another variable is not a value the memory can be looked up by.
+	if value isa net.triples.Var then return null
+	return value
+end function
+
+factsUnder = function(index, value)
+	"The facts one value of a field holds, and none when no fact says it."
+	if not index.hasIndex(value) then return []
+	return index[value]
 end function
 
 rightActivate = function(net, node, fact)
@@ -859,6 +917,7 @@ takeBack = function(net, pending, handBack)
 	for shape in net.alphaByShape.indexes
 		alpha = net.alphaByShape[shape]
 		alpha.memory = factsStillHeld(alpha.memory, takenBack)
+		reindexAlpha(alpha)
 	end for
 	for node in net.betas
 		if node.kind == "join" then
