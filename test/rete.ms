@@ -255,24 +255,96 @@ run = function(t, ruleModule, reteModule, factsLoader, rulesLoader, h)
 			unsafeNet.skipped[0].reason.indexOf("has-age(?x, ?n)") != null)
 	h.check("a chain with nothing to conclude derives nothing", unsafeNet.derived.len == 0)
 
-	// A fold is not a node a chain can run either: it needs every proof of its body at once, and
-	// the network joins one fact at a time, so the rule is named and left to the search.
-	foldRule = rule(spo(v("s"), "weights", v("t")), [t.Equal.make(v("t"),
+	// A fold's body folds again: one fold at a time is what a group node works out, so the rule is
+	// named rather than half-run.
+	nestedRule = rule(spo(v("s"), "heaviest", v("b")), [t.Equal.make(v("b"),
+		t.Max.make(v("w"), [t.Equal.make(v("w"),
+			t.Sum.make(v("x"), [spo(v("s"), "has-weight", v("x"))]))]))])
+	nestedNet = build([nestedRule], [spo("slice-1", "has-weight", 0.25)])
+	h.check("a fold inside a fold is left out of the network", nestedNet.skipped.len == 1)
+	h.check("and says so", nestedNet.skipped[0].reason.indexOf("folds again") != null)
+	h.check("while the search still answers it", nestedNet.derived.len == 0)
+	absentFold = rule(spo(v("s"), "weights", v("t")), [spo(v("s"), "has-weight", v("w")),
+		t.Equal.make(v("t"), t.Sum.make(v("w"),
+			[t.Not.make([spo(v("s"), "has-weight", v("w"))])]))])
+	h.check("and a fold whose body asks for an absence",
+		build([absentFold], []).skipped[0].reason.indexOf("not(...)") != null)
+
+	// ── A fold's body as a subnetwork ───────────────────────────────────────
+	// A fold is a node of its own now: its body is a chain of its own, every reading that chain
+	// ends with goes into the group it belongs to, and the node fires one conclusion per group. A
+	// value moves when a fact arrives or leaves, so the node withdraws what the old value
+	// concluded before it fires the new one - the one thing a chain of joins cannot say.
+	weightRule = rule(spo(v("s"), "weights", v("t")), [t.Equal.make(v("t"),
 		t.Sum.make(v("w"), [spo(v("s"), "has-weight", v("w"))]))])
-	foldNet = build([foldRule], [spo("slice-1", "has-weight", 0.25)])
-	h.check("a body folding a total is left out of the network", foldNet.skipped.len == 1)
-	h.check("and says why", foldNet.skipped[0].reason.indexOf("sum(") != null)
-	h.check("while the search still answers it", foldNet.derived.len == 0)
-	countRule = rule(spo(v("s"), "sizes", v("n")), [t.Equal.make(v("n"),
-		t.Count.make([spo(v("s"), "has-weight", v("w"))]))])
-	countNet = build([countRule], [spo("slice-1", "has-weight", 0.25)])
-	h.check("and so is a body counting its proofs", countNet.skipped.len == 1 and
-		countNet.skipped[0].reason.indexOf("count(") != null)
-	maxRule = rule(spo(v("s"), "heaviest", v("b")), [t.Equal.make(v("b"),
+	weighted = build([weightRule], [spo("slice-1", "has-weight", 0.25),
+		spo("slice-1", "has-weight", 0.5)])
+	h.check("a fold's body is run as its own subnetwork",
+		derivedTexts(weighted) == ["weights(slice-1, 0.75)"])
+	h.check("and the rule is no longer named as one to leave out", weighted.skipped.len == 0)
+	logRule = rule(spo(v("s"), "log-of", v("l")), [t.Equal.make(v("l"),
+		t.LogSum.make(v("w"), [spo(v("s"), "has-log", v("w"))]))])
+	logSum = build([logRule], [spo("s", "has-log", 0), spo("s", "has-log", -0.5)])
+	h.check("a log-sum-exp adds its readings in log space",
+		round(logSum.derived[0].fact.object, 4) == 0.4741)
+
+	// A group is the names the head asks for: one count per subject, each a conclusion of its own,
+	// and the group the fold body bound is the one it is grouped by.
+	childCount = rule(spo(v("p"), "has-child-count", v("n")), [t.Equal.make(v("n"),
+		t.Count.make([spo(v("p"), "is-parent-of", v("c"))]))])
+	counts = build([childCount], [spo("walter", "is-parent-of", "bill"),
+		spo("walter", "is-parent-of", "tim"), spo("bill", "is-parent-of", "tim")])
+	h.check("a fold concludes one fact per group", derivedTexts(counts) ==
+		["has-child-count(bill, 1)", "has-child-count(walter, 2)"])
+	// A value that moved withdraws what the old value concluded; the group that reads the same is
+	// not touched, so its conclusion keeps its place in the order the chain derived them.
+	counts.add(spo("walter", "is-parent-of", "bo"))
+	h.check("a value that moved withdraws the conclusion it produced", derivedTexts(counts) ==
+		["has-child-count(bill, 1)", "has-child-count(walter, 3)"])
+	h.check("while a group that reads the same is left alone",
+		counts.derived[0].fact.subject == "bill" and counts.derived[0].reasons.len == 1)
+	counts.retract(spo("walter", "is-parent-of", "bo"))
+	h.check("and a value that moves back concludes the old one again", derivedTexts(counts) ==
+		["has-child-count(bill, 1)", "has-child-count(walter, 2)"])
+
+	// A max picks one reading rather than adding them up, so the value comes with the bindings of
+	// the reading it came from.
+	heaviestRule = rule(spo(v("s"), "heaviest", v("b")), [t.Equal.make(v("b"),
 		t.Max.make(v("w"), [spo(v("s"), "has-weight", v("w"))]))])
-	maxNet = build([maxRule], [spo("slice-1", "has-weight", 0.25)])
-	h.check("and a body keeping the largest of its proofs", maxNet.skipped.len == 1 and
-		maxNet.skipped[0].reason.indexOf("max(") != null)
+	h.check("a max concludes the largest of its readings",
+		derivedTexts(build([heaviestRule], [spo("s", "has-weight", 0.25),
+			spo("s", "has-weight", 0.5)])) == ["heaviest(s, 0.5)"])
+
+	// The shape doc-dbn's own step has: conditions before the fold, the fold meeting a call, and a
+	// condition after it. Two slices of two states, one edge per pair, one likelihood per state.
+	stepRule = t.parseRule("has-log-alpha(?row, ?log) => and(at-slice(?row, ?t), " +
+		"equal(?previous-slice, subtract(?t, 1)), is-state(?row, ?to), " +
+		"is-state(?likelihood, ?to), has-log-likelihood(?likelihood, ?evidence), " +
+		"equal(?log-total, log-sum-exp(?term, and(at-slice(?previous, ?previous-slice), " +
+		"is-state(?previous, ?from), has-log-alpha(?previous, ?before), is-to(?edge, ?to), " +
+		"is-from(?edge, ?from), has-log-transition(?edge, ?transition), " +
+		"equal(?term, add(?before, ?transition))))), " +
+		"equal(?log, add(?evidence, ?log-total)))")
+	chainFacts = [spo("row-1", "at-slice", 1), spo("row-2", "at-slice", 2),
+		spo("row-1", "has-log-alpha", 0)]
+	for state in range(0, 1)
+		chainFacts.push(spo("row-1", "is-state", state))
+		chainFacts.push(spo("row-2", "is-state", state))
+		chainFacts.push(spo("like-" + state, "is-state", state))
+		chainFacts.push(spo("like-" + state, "has-log-likelihood", -0.5 - state))
+		for from in range(0, 1)
+			edge = "edge-" + from + "-" + state
+			chainFacts.push(spo(edge, "is-from", from))
+			chainFacts.push(spo(edge, "is-to", state))
+			chainFacts.push(spo(edge, "has-log-transition", 0.5))
+		end for
+	end for
+	stepped = build([stepRule], chainFacts)
+	h.check("the chain's own step runs forwards, a fold meeting a call",
+		stepped.derivedOf("has-log-alpha").len == 2 and
+			round(stepped.derived[1].fact.object, 4) == -0.3069)
+	h.check("and the other state's log is the log-sum-exp and its evidence",
+		round(stepped.derived[0].fact.object, 4) == 0.6931)
 
 	// ── Saying where a fact came from ───────────────────────────────────────
 
@@ -353,6 +425,13 @@ run = function(t, ruleModule, reteModule, factsLoader, rulesLoader, h)
 	h.check("and one only the caller holds is not the chain's either",
 		givenToo.withdraw(spo("walter", "is-parent-of", "bill")) == 0 and
 			holds(texts(givenToo.facts), "is-parent-of(walter, bill)"))
+
+	// A rule rebuilt from its text is the same rule: a caller holding the line rather than the
+	// object still finds the reason to drop, which is what a fold's node does with a parsed rule.
+	rebuiltNet = build([childRule], [spo("walter", "is-parent-of", "bill")])
+	h.check("a rule rebuilt from its text still names its reason",
+		rebuiltNet.withdraw(spo("bill", "is-child-of", "walter"), t.parseRule(childRule.text)) ==
+			1 and rebuiltNet.derived.len == 0)
 
 	// The rule named drops only its own reason, so a claim another rule still draws stays - which
 	// is what a group node needs, since the claim it withdraws is its own.

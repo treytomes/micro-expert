@@ -40,6 +40,11 @@
 //                   arriving meets every token already waiting (right activation). Those two
 //                   directions are the point of the structure: nothing already matched is
 //                   matched a second time.
+//   group nodes     a fold's node: its body is a subnetwork of its own, and every reading that
+//                   subnetwork ends with is kept against the token it was read for, grouped the
+//                   way the search groups them, so a sum, a count, a max or a log-sum-exp fires
+//                   one conclusion per group - and withdraws the one an old value produced when
+//                   the value moves, which a chain of joins cannot say.
 //   productions     the end of a chain: the rule's head with the token's bindings applied,
 //                   added to working memory when it is not already there - which is itself a
 //                   fact arriving at every memory that could meet it, and so on until nothing
@@ -60,7 +65,8 @@
 // -------------------
 // A body holding not(...) is left out of the network, with its reason in net.skipped: an
 // absence is true only until a fact arrives to fill it, and this chain has no negation node
-// that could notice one no longer is. A rule with a head concluding a variable its body never
+// that could notice one no longer is. A fold whose own body folds again is left out too, since a
+// group node works out one fold at a time. A rule with a head concluding a variable its body never
 // binds is left out too (there is no fact to add), and the network runs the rest. Rules are
 // read once, when the network is made: a chain's nodes are a rule's conditions in the order it
 // wrote them, so a rule replaced or added is a new network rather than a change to this one.
@@ -106,6 +112,9 @@ Rete.make = function(triples, rules)
 	// that mistake into a halt that can be seen rather than a hang.
 	net.maxFacts = 20000
 	net.halted = false
+	// A fold worked out again after facts left may withdraw a conclusion, which is another walk of
+	// the same kind: the flag keeps one pass from starting the same pass again.
+	net.refreshing = false
 	if rules != null then
 		for rule in rules
 			addRule(net, rule)
@@ -149,7 +158,7 @@ end function
 // recorded with its reason rather than dropped quietly, so a caller can say what it left out.
 
 absenceReason = "a body holding not(...) asks for an absence, and a chain that only adds has no way to take a conclusion back when a fact fills it"
-foldReason = "a body folding its proofs into a value (sum(...), max(...), count(...) or log-sum-exp(...)) is worked out over every proof at once, and a chain that joins one fact at a time has no node that folds them"
+foldReason = "a fold whose own body folds again is a value over values, and a group node works out one fold at a time"
 
 addRule = function(net, rule)
 	"Adds one rule's chains to the network, or records why it has none."
@@ -167,6 +176,23 @@ addRule = function(net, rule)
 			return
 		end if
 	end for
+	// A fold's own body is a subnetwork the group node runs, and one fold inside another would be a
+	// value over values: the rule is left out whole rather than half-run.
+	for way in ways
+		for condition in way
+			folded = net.triples.foldOf(condition)
+			if folded == null then continue
+			inside = bodyWays(net.triples, folded.fold.body)
+			if inside isa string then
+				net.skipped.push({"rule": rule, "reason": inside})
+				return
+			end if
+			if bodyHasFold(net.triples, folded.fold.body) then
+				net.skipped.push({"rule": rule, "reason": foldReason})
+				return
+			end if
+		end for
+	end for
 	for way in ways
 		addChain(net, rule, way)
 	end for
@@ -180,7 +206,7 @@ addChain = function(net, rule, conditions)
 	root = {"successor": null}
 	last = root
 	for condition in conditions
-		node = makeNode(net, condition)
+		node = makeNode(net, condition, rule)
 		last.successor = node
 		last = node
 	end for
@@ -190,20 +216,60 @@ addChain = function(net, rule, conditions)
 	arriveAt(net, root.successor, {"binds": {}, "facts": []})
 end function
 
-makeNode = function(net, condition)
-	"One condition's node: a memory to meet a fact against, or a test to meet a token against."
+makeNode = function(net, condition, rule=null)
+	"One condition's node: a memory to meet a fact against, a test to meet a token against, or the group a fold's readings are added up under."
 	node = {"kind": "join", "left": [], "successor": null, "pattern": null, "alpha": null,
 		"constraint": null}
+	folded = net.triples.foldOf(condition)
 	if condition isa net.triples.SpoTriple then
 		node.pattern = condition
 		node.alpha = alphaFor(net, condition)
 		node.alpha.betas.push(node)
+	else if folded != null then
+		// A fold is not a test on one token: its value is every reading of its body that agrees
+		// with the token, so the body is a chain of its own and the node folds what reaches it.
+		node.kind = "group"
+		node.fold = folded.fold
+		node.other = folded.other
+		node.rule = rule
+		node.headNames = net.triples.namesOf(rule.head)
+		node.roots = []
+		node.proofs = []
+		for way in bodyWays(net.triples, folded.fold.body)
+			addFoldChain(net, node, way)
+		end for
 	else
 		node.kind = "test"
 		node.constraint = condition
 	end if
 	net.betas.push(node)
 	return node
+end function
+
+addFoldChain = function(net, node, conditions)
+	"One way through a fold's body as a chain of its own, ending where the readings that reach it are handed to the node that folds them."
+	root = {"successor": null}
+	last = root
+	for condition in conditions
+		inner = makeNode(net, condition)
+		last.successor = inner
+		last = inner
+	end for
+	last.successor = {"kind": "proof", "node": node}
+	node.roots.push(root.successor)
+end function
+
+bodyHasFold = function(triples, conditions)
+	"Says whether a body folds anywhere in it, an or(...) inside included: one fold at a time is what a group node works out."
+	for condition in conditions
+		if triples.foldOf(condition) != null then return true
+		if condition isa triples.Or then
+			for alternative in condition.alternatives
+				if bodyHasFold(triples, alternative) then return true
+			end for
+		end if
+	end for
+	return false
 end function
 
 alphaFor = function(net, pattern)
@@ -245,7 +311,6 @@ bodyWays = function(triples, conditions)
 	ways = [[]]
 	for condition in conditions
 		if condition isa triples.Not then return absenceReason
-		if triples.foldOf(condition) != null then return foldReason
 		if not (condition isa triples.Or) then
 			for way in ways
 				way.push(condition)
@@ -284,12 +349,17 @@ headIsSafe = function(triples, head, conditions)
 end function
 
 collectVars = function(triples, term, names)
-	"Adds every variable a term mentions to names."
+	"Adds every variable a term mentions to names, a fold's own body included: a head may conclude what the body of a fold bound."
 	if term isa triples.Var then
 		names[term.name] = 1
 	else if term isa triples.Call then
 		for arg in term.args
 			collectVars(triples, arg, names)
+		end for
+	else if triples.isFold(term) then
+		if term.hasIndex("each") then collectVars(triples, term.each, names)
+		for condition in term.body
+			collectConditionVars(triples, condition, names)
 		end for
 	end if
 end function
@@ -405,10 +475,18 @@ arriveAt = function(net, node, token)
 		fire(net, node, token)
 		return
 	end if
+	if node.kind == "proof" then
+		proofAdd(net, node.node, token)
+		return
+	end if
+	if node.kind == "group" then
+		groupArrive(net, node, token)
+		return
+	end if
 	if node.kind == "test" then
 		settled = net.triples.applyConstraint(node.constraint, token.binds)
 		if settled == null then return
-		arriveAt(net, node.successor, {"binds": settled, "facts": token.facts})
+		arriveAt(net, node.successor, onwardToken(token, settled, token.facts))
 		return
 	end if
 	// Only a join node remembers what reached it: a fact arriving later meets those tokens, and
@@ -433,7 +511,15 @@ joinToken = function(net, node, token, fact)
 	net.stats.joins = net.stats.joins + 1
 	matched = net.triples.unify(node.pattern, fact, token.binds)
 	if matched == null then return null
-	return {"binds": matched, "facts": token.facts + [fact]}
+	return onwardToken(token, matched, token.facts + [fact])
+end function
+
+onwardToken = function(token, binds, facts)
+	"The token a node passes on, keeping what a fold's subnetwork and the conclusions it fires name their group with."
+	made = {"binds": binds, "facts": facts}
+	if token.hasIndex("fold") then made["fold"] = token.fold
+	if token.hasIndex("group") then made["group"] = token.group
+	return made
 end function
 
 fire = function(net, terminal, token)
@@ -442,8 +528,105 @@ fire = function(net, terminal, token)
 	// addRule refuses a head its body cannot bind, but a variable the body only *compares* is
 	// in the body and still unbound here: there is no fact to add.
 	if net.triples.unboundVars(head).len > 0 then return
-	insertFact(net, conclusionOf(net.triples, head, token.facts),
-		{"rule": terminal.rule, "supports": token.facts})
+	conclusion = conclusionOf(net.triples, head, token.facts)
+	insertFact(net, conclusion, {"rule": terminal.rule, "supports": token.facts})
+	// A conclusion a fold's value produced is one its group has to withdraw when the value moves,
+	// so the group keeps the claim it concluded.
+	if token.hasIndex("group") then
+		group = token.group
+		if group.token.groups.hasIndex(group.key) then
+			group.token.groups[group.key].claims[claimKey(net.triples, conclusion)] = conclusion
+		end if
+	end if
+end function
+
+// ── The group a fold concludes ──────────────────────────────────────────────
+// A fold's value is not read off one token: it is every reading of its body that agrees with the
+// token, grouped the way the search groups them and added up by the same code. So the body is a
+// chain of its own under the node, whose end hands each reading back, and the node fires the value
+// it comes to - once per group, and only while that group reads the same. A sum, a count, a max
+// and a log-sum-exp all move when a fact arrives or leaves, so the node withdraws the conclusion
+// the old value produced before it fires the new one: that is the one thing a chain of joins
+// cannot say, and why the withdrawal came first.
+
+groupArrive = function(net, node, token)
+	"A token reaches a fold: it is remembered with what it concluded, and the fold's own body is run from it."
+	local = {"binds": token.binds, "facts": [], "fold": token, "groups": {}}
+	node.left.push(local)
+	for root in node.roots
+		arriveAt(net, root, {"binds": local.binds, "facts": [], "fold": local})
+	end for
+end function
+
+proofAdd = function(net, node, token)
+	"One reading of a fold's body arrives: it is kept with the token it was read for, and that token's values are fired again."
+	node.proofs.push({"fold": token.fold, "binds": token.binds, "facts": token.facts})
+	groupFire(net, node, token.fold)
+end function
+
+groupFire = function(net, node, foldToken)
+	"Fires what one token's readings come to, once per group: a group whose value moved has the conclusion the old value produced withdrawn first, and a group that reads the same is left alone."
+	rows = []
+	for proof in node.proofs
+		if not refEquals(proof.fold, foldToken) then continue
+		value = 1
+		if not (node.fold isa net.triples.Count) then
+			value = net.triples.constraintValue(node.fold.each, proof.binds)
+		end if
+		// A reading whose value is not a number is not one to add up.
+		if not (value isa number) then continue
+		rows.push({"binds": proof.binds, "proofs": proof.facts, "value": value})
+	end for
+	folded = net.triples.foldRows(node.fold, foldToken.binds, rows, node.headNames)
+	values = {}
+	ways = []
+	if folded != null then
+		for way in folded.ways
+			settled = net.triples.equalBinds(net.triples.Equal.make(node.other, way.value), way.binds)
+			if settled == null then continue
+			values[way.key] = way.value
+			ways.push({"key": way.key, "binds": settled, "facts": way.proofs, "value": way.value})
+		end for
+	end if
+	// A group that is gone, or whose value moved, concluded a fact nothing holds any more.
+	for key in foldToken.groups.indexes
+		group = foldToken.groups[key]
+		if values.hasIndex(key) and values[key] == group.value and stillHeld(net, group) then continue
+		withdrawGroup(net, node, foldToken, key)
+	end for
+	for way in ways
+		if foldToken.groups.hasIndex(way.key) then continue
+		foldToken.groups[way.key] = {"value": way.value, "claims": {}}
+		arriveAt(net, node.successor, {"binds": way.binds, "facts": way.facts,
+			"group": {"token": foldToken, "key": way.key}})
+	end for
+end function
+
+stillHeld = function(net, group)
+	"Says whether every conclusion a group fired is still held: one a support took with it has to be fired again, even when the value reads the same."
+	for claim in group.claims.indexes
+		if not net.claims.hasIndex(claim) then return false
+	end for
+	return true
+end function
+
+withdrawGroup = function(net, node, foldToken, key)
+	"Withdraws what one group concluded, with everything that stood on it, and forgets the value: the group fires the value it comes to now."
+	group = foldToken.groups[key]
+	foldToken.groups.remove(key)
+	for claim in group.claims.indexes
+		net.withdraw(group.claims[claim], node.rule)
+	end for
+end function
+
+refreshGroups = function(net)
+	"Works every fold out again from the readings that are left, which taking a fact back needs: a value can move when a reading leaves it."
+	for node in net.betas
+		if node.kind != "group" then continue
+		for token in node.left
+			groupFire(net, node, token)
+		end for
+	end for
 end function
 
 // ── What a conclusion inherits from its body ────────────────────────────────
@@ -560,13 +743,25 @@ Rete.withdraw = function(items, rule=null)
 	return takeBack(self, pending, 0)
 end function
 
+saidRule = function(rule)
+	"The text a rule says, built from its head and body the way a rule writes itself, so one read from a file and one built here are the same rule."
+	said = []
+	for condition in rule.body
+		said.push(condition.text)
+	end for
+	if said.len == 0 then return rule.head.text + " => (no conditions)"
+	return rule.head.text + " => " + said.join(", ")
+end function
+
 dropReason = function(net, claim, rule)
 	"Says whether a conclusion is still drawn some other way, by dropping this rule's reason from it: false only when no reason is left to hold it up."
 	entry = net.derivedByClaim[claim]
 	kept = []
 	dropped = false
 	for reason in entry.reasons
-		if not dropped and refEquals(reason.rule, rule) then
+		// By what it says rather than by which object it is: a rule read from a file is the same
+		// rule, and a caller holding the line has no reason to hold the object too.
+		if not dropped and saidRule(reason.rule) == saidRule(rule) then
 			dropped = true
 			continue
 		end if
@@ -633,12 +828,25 @@ takeBack = function(net, pending, handBack)
 		alpha.memory = factsStillHeld(alpha.memory, takenBack)
 	end for
 	for node in net.betas
-		if node.kind == "join" then node.left = tokensStillHeld(node.left, takenBack)
+		if node.kind == "join" then
+			node.left = tokensStillHeld(node.left, takenBack)
+		else if node.kind == "group" then
+			// A token reaching a fold is not made of facts, but the readings folded under it are.
+			node.left = tokensStillHeld(node.left, takenBack)
+			node.proofs = proofsStillHeld(node.proofs, takenBack)
+		end if
 	end for
 	net.derived = []
 	for claim in net.derivedByClaim.indexes
 		net.derived.push net.derivedByClaim[claim]
 	end for
+	// A fold's value can move when a reading leaves, so every fold is worked out again from what is
+	// left. A withdrawal inside that is the same pass and does not start it again.
+	if not net.refreshing then
+		net.refreshing = true
+		refreshGroups(net)
+		net.refreshing = false
+	end if
 	return gone.len
 end function
 
@@ -762,6 +970,22 @@ factsStillHeld = function(items, takenBack)
 	kept = []
 	for item in items
 		if not takenBack.hasIndex(item) then kept.push(item)
+	end for
+	return kept
+end function
+
+proofsStillHeld = function(proofs, takenBack)
+	"The proofs among these whose readings are all still held, since a proof that used a fact taken back is no proof."
+	kept = []
+	for proof in proofs
+		used = false
+		for fact in proof.facts
+			if takenBack.hasIndex(fact) then
+				used = true
+				break
+			end if
+		end for
+		if not used then kept.push(proof)
 	end for
 	return kept
 end function

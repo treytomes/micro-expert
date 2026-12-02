@@ -203,9 +203,10 @@ reads `name(a, b)`.
   the max the best of every subject, and names the one it came from.
 * A fold may not nest inside `add`/`multiply`/`divide`: `evaluate` has no facts to fold, so
   `equalSide` refuses it where it is written, and `README.md` says so.
-* `src/rete.ms`: a body folding is left out of the chain with its own reason (`foldReason`).
-  `bodyWays` returns the reason string rather than null, and `forwardLeftOut` now says the reason
-  the chain recorded instead of hard-coding `not(...)`.
+* `src/rete.ms`: a body folding was left out of the chain with its own reason (`foldReason`) in
+  that change; the group node below is what runs it now. `bodyWays` returned the reason string
+  rather than null, and `forwardLeftOut` says the reason the chain recorded instead of
+  hard-coding `not(...)`.
 * `src/session.ms`: a line that is a fold alone is refused, since only an `equal` gives a value
   somewhere to go.
 * The missing-fact report reads a fold: `bodyRequirements` reports its body's own requirements
@@ -220,7 +221,7 @@ reads `name(a, b)`.
   hour keeping it in log space; a log and its base, exp and the way back, a power that will not fit
   a double), `test/knowledge.ms` (the file lines, every
   `and(...)` round trip, the refusals, a max alone in a body, a log-sum-exp read back and refused
-  inside a call and a log's base read back), `test/rete.ms` (all three skips),
+  inside a call and a log's base read back), `test/rete.ms` (a fold inside a fold's skip, once the group node ran folds),
   `test/session.ms` (a rules file end to end for sum, count and max, one folding both sides of an
   `equal` at the hour a question names, the closure skip, the refused
   typed lines, the fold report at the prompt, a grouped sum asked with its subject free, a
@@ -245,6 +246,43 @@ reads `name(a, b)`.
   same logs is a different number, which is why the fold is not one. The class survives a fresh copy
   of a rule and an hour (`renameTerm`, `pinnedFold`), where a fold rebuilt field by field would
   have quietly become a sum again — the hole the annotation fix closed once already.
+
+* **The group node, in the forward chain.** Done 2026-12-02: a fold is a node of its own
+  (`makeNode`, kind `group`), and its body is a subnetwork of its own - `addFoldChain` hangs the
+  body's chain under the node, one chain per `or(...)` alternative, ending in a `proof` terminal
+  that hands the reading back with the token it was read for. The node keeps the readings against
+  that token and folds them with the search's own arithmetic: `foldRows` is the half of
+  `foldTotal` from the max branch down, given the readings instead of proving them, so a group is
+  grouped and added up the same way in both directions. It fires the value - `equalBinds` against
+  the side the fold stands beside, then the chain's next node - one conclusion per group, grouped
+  by the names the rule's head asks for (`namesOf(head)` passed where the search passes its
+  `shared`). A sum, a count, a max and a log-sum-exp all move when a fact arrives or leaves, so
+  the node remembers what each group concluded and, when the value moves or the group is gone,
+  withdraws that conclusion (`withdrawGroup` → `Rete.withdraw`) before firing the new one. A group
+  that reads the same is left alone, so its conclusion keeps its place in `net.derived`; a claim a
+  support took with it is fired again even when the value reads the same (`stillHeld`). Taking a
+  fact back drops the readings that used it (`proofsStillHeld`) and works every fold out again
+  (`refreshGroups`, guarded by `net.refreshing` so a withdrawal it causes does not start the pass
+  again), which is how a value that moves back concludes the old fact again.
+* `withdraw` matches a rule by its text (`saidRule`), not by the object: `parseRule` builds a rule
+  as a plain map with no `text` of its own, so a fold's node, holding the rule a file gave it,
+  could not withdraw what that same rule drew. `headIsSafe` reads a fold's body now
+  (`collectVars`), so a head may conclude what the body of a fold bound.
+* Checks: `test/rete.ms` - a sum over one subject's readings, a log-sum-exp adding in log space, a
+  count concluding one fact per group, the conclusion a moved value produced withdrawn while the
+  group that reads the same is untouched, the old conclusion back when the fact is taken back, a
+  max concluding the reading that won, the chain's own doc-dbn step (conditions before the fold,
+  the fold meeting `add`, a condition after it) deriving both alphas, a fold inside a fold and a
+  fold whose body asks for an absence still named, and a rule rebuilt from its text still naming
+  its reason; `test/session.ms` - the fold rules a `/forward` used to name as ones it could not run
+  are now the facts it derives (a total and a count per subject, and the one best that a max over
+  every reading comes to when the rule names no subject to group by). 1896 passing, one failure
+  older than this work (`an empty shellArgs still finds a file beside its module`).
+* Parity is measured rather than claimed: on a two-slice, two-state chain the network's two
+  `has-log-alpha(row-2, ?)` facts are the search's two `proveGoals` answers, to the six decimals
+  they print (0.693147 and -0.306853), and the arithmetic behind them is the same `foldRows` on
+  both sides. No timing was taken for the chain: `bench/logchain.ms` measures the search's step,
+  and the node's own cost is unmeasured.
 
 # A confidence a question can name
 

@@ -1935,9 +1935,15 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 		printed(pairedHour.answers.lines,
 				"  as-many-cool(berlin, yes) @ [2026-11-22 18:00, 2026-11-22 19:00]") and
 			printed(pairedHour.answers.lines, "  no solution found at depth 8"))
-	h.check("and the chain names the rules it cannot run",
-		totalled.session.network.skipped.len == 3 and
-			totalled.session.network.skipped[0].reason.indexOf("count(") != null)
+	// The chain runs a fold now, so the rules it used to name as ones it could not run are the
+	// facts it derives: a total and a count per subject, and the one best that a max over every
+	// reading comes to when the rule names no subject to group by - the same answer the search
+	// gives to the question that binds none.
+	h.check("and the chain runs the fold rules it used to leave to the search",
+		totalled.session.network.skipped.len == 0 and
+			totalled.session.network.derivedOf("slice-weight").len == 2 and
+			totalled.session.network.derivedOf("slice-size").len == 2 and
+			totalled.session.network.derivedOf("slice-heaviest").len == 1)
 	// A fold is a value a body names, so a line that is one alone has nowhere to go.
 	h.check("a fold typed on its own is refused rather than stored or searched for",
 		holds(startSession([], [], ["count(?w, has-weight(s, ?w))", "quit"]).answers.lines,

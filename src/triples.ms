@@ -1825,6 +1825,18 @@ foldTotal = function(fold, binds, facts, rules, depth, open, index=null, shared=
 		if not (value isa number) then return null
 		rows.push({"binds": proved.binds, "proofs": proved.proofs, "value": value})
 	end for
+	// What the readings come to, folded by the code a node that gathers its own readings shares
+	// with this one, so a group is grouped the same way in both directions.
+	return foldRows(fold, binds, rows, shared)
+end function
+
+oneWay = function(key, row)
+	"A reading a max kept, as one of a fold's ways: the group it is in, the bindings and proofs it came with, and the value it holds."
+	return {"key": key, "binds": row.binds, "proofs": row.proofs, "value": row.value}
+end function
+
+foldRows = function(fold, binds, rows, shared)
+	"A fold's value over the readings it was given, one group per key the answer holds: a max picks one winner over every reading, a sum, count or log-sum-exp is one value per group, and a total over no reading is nothing at all."
 	// A max picks rather than divides: one value over every proof, and the winner's own bindings
 	// come with it, which is what names the subject the best value came from.
 	if fold isa Max then
@@ -1833,9 +1845,9 @@ foldTotal = function(fold, binds, facts, rules, depth, open, index=null, shared=
 		for row in rows
 			if best == null or row.value > best then
 				best = row.value
-				ways = [row]
+				ways = [oneWay("", row)]
 			else if row.value == best then
-				ways.push(row)
+				ways.push(oneWay("", row))
 			end if
 		end for
 		if best == null then return null
@@ -1845,7 +1857,7 @@ foldTotal = function(fold, binds, facts, rules, depth, open, index=null, shared=
 		// A log-sum-exp over nothing is a mass of zero, and zero has no log: the branch ends rather
 		// than carrying an infinity no number could meet.
 		if fold isa LogSum then return null
-		return {"ways": [{"binds": binds, "proofs": [], "value": 0}]}
+		return {"ways": [{"key": "", "binds": binds, "proofs": [], "value": 0}]}
 	end if
 	// A group is a name the answer already holds and every reading settles; ?each is the value
 	// being added rather than something to divide by, so the names it reads are not keys.
@@ -1880,7 +1892,7 @@ foldTotal = function(fold, binds, facts, rules, depth, open, index=null, shared=
 			// A log-space group starts with no term at all, where a sum starts at zero.
 			start = 0
 			if fold isa LogSum then start = null
-			groups[key] = {"binds": held, "proofs": [], "value": start}
+			groups[key] = {"key": key, "binds": held, "proofs": [], "value": start}
 			order.push(key)
 		end if
 		if fold isa LogSum then

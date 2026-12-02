@@ -344,7 +344,7 @@ print net.explain(net.derived[0].fact).join(char(10))
 | `Rete.make(triples, rules)` | The network for a rule set, built before any fact arrives |
 | `net.add(FACT or [FACTS])` | Put facts in working memory and run what their arrival sets off; answers how many were new |
 | `net.retract(FACT or [FACTS])` | Take the caller's facts out with everything that stood on them, keeping what another reason still holds; answers how many left. A conclusion is not the caller's to take back, and one the caller had added becomes a conclusion again |
-| `net.withdraw(FACT or [FACTS], RULE?)` | Take a conclusion the chain drew out with everything that stood on it, for a value that moved rather than a support that left; a claim the caller holds is left alone, and a rule named drops only that rule's reason. Answers how many left |
+| `net.withdraw(FACT or [FACTS], RULE?)` | Take a conclusion the chain drew out with everything that stood on it, for a value that moved rather than a support that left; a claim the caller holds is left alone, and a rule named - by its text, so one read from a file matches - drops only that rule's reason. Answers how many left |
 | `net.hold(FACTS)` | Hold exactly these facts - retract what left, add what arrived; answers how many of each |
 | `net.facts` | What it holds: what was given and what was derived, in the order they arrived - a fact that left and was put back arrives again, so it is listed last |
 | `net.derived` | What was derived, each with every reason it was drawn for: the rule, and the facts its body joined |
@@ -733,8 +733,11 @@ the branch rather than passing for zero. A fold is a value rather than a constra
 out where the facts are: it stands alone on its side of the `equal` and cannot be nested inside
 `add`, `multiply` or `divide`. Normalising is two steps - `equal(?total, sum(...))` and then
 `equal(?share, divide(?w, ?total))` - which is what the arithmetic wants anyway. The forward chain
-leaves a rule holding one out and names it in `net.skipped`, since a chain that joins one fact at
-a time has no node that folds them; the search answers it.
+runs a fold too: the body becomes a subnetwork of its own, and the node above it fires one
+conclusion per group, grouped by the names the rule's head asks for. A fold's value moves when a
+fact arrives or leaves, which a chain of joins cannot say, so the node withdraws the conclusion the
+old value produced before it fires the new one; a group that still reads the same is left alone. A
+fold whose own body folds again is the one the chain leaves out, and `net.skipped` names it.
 
 A fourth fold keeps a total in log space: `log-sum-exp(?log, <body>)` adds values that are already
 logs, scaling each to the largest before it is added, so a mass far below the smallest double still
