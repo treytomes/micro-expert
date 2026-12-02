@@ -1830,6 +1830,21 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 	h.check("while the same question without an hour counts the whole day",
 		printed(foldedHour.answers.lines,
 			"  cold-count(berlin, 2) @ [2026-11-22 17:00:00, 2026-11-22 19:00:00]"))
+	// The hour 18:30 holds one cold reading and one reading, so the two counts agree there and
+	// nowhere else in the day: the answer proves both bodies read at it, and the report proves the
+	// totals are compared rather than one of them ignored.
+	pairedPath = scratch("paired-folds.kb")
+	writeFile(pairedPath, [
+		"as-many-cool(?p, yes) => equal(count(and(has-temperature-2m(?p, ?t), " +
+			"less-than(?t, 10))), count(and(has-temperature-2m(?p, ?w))))"])
+	pairedHour = startSession(hourFoldFacts + [], [],
+		["/load-rules " + quoted(pairedPath), "as-many-cool(berlin, ?v) @ 2026-11-22 18:30",
+			"as-many-cool(berlin, ?v)"], null, 3, null)
+	file.delete(pairedPath)
+	h.check("a rule file folding both sides of an 'equal' answers the hour, and not the day",
+		printed(pairedHour.answers.lines,
+				"  as-many-cool(berlin, yes) @ [2026-11-22 18:00, 2026-11-22 19:00]") and
+			printed(pairedHour.answers.lines, "  no solution found at depth 8"))
 	h.check("and the chain names the rules it cannot run",
 		totalled.session.network.skipped.len == 3 and
 			totalled.session.network.skipped[0].reason.indexOf("count(") != null)
