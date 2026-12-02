@@ -231,8 +231,9 @@ confidenceText = function(term)
 end function
 
 // A call is a value, never a fact: has-time reads the clock into a field, add-hours moves a
-// moment by hours, and the arithmetic names - the four, with round, log and exp - work out a number,
-// which is what a conversion between units is written with, in the constraint field that compared it.
+// moment by hours, and the arithmetic names - the four, with round, log and exp - work out a
+// number, which is what a conversion between units is written with, in the constraint field that
+// compared it.
 callNames = {"has-time": 1, "add-hours": 1, "add": 1, "subtract": 1, "multiply": 1, "divide": 1,
 	"round": 1, "log": 1, "exp": 1}
 
@@ -260,10 +261,10 @@ isCallName = function(name)
 	return name isa string and callNames.hasIndex(name) != 0
 end function
 
-// Not every call reads the clock: the four arithmetic names and round work out a number from the
-// numbers they are given, so a line that is only one of them is a value with an answer rather than
-// a fact to store. has-time reads the clock, and add-hours moves a moment it is handed, so a line
-// naming either still needs a question to carry it in '@'.
+// Not every call reads the clock: the arithmetic names - the four, round, log and exp - work out a
+// number from what they are given, so a line that is only one of them is a value with an answer
+// rather than a fact to store. has-time reads the clock, and add-hours moves a moment it is
+// handed, so a line naming either still needs a question to carry it in '@'.
 valueNames = {"add": 1, "subtract": 1, "multiply": 1, "divide": 1, "round": 1, "log": 1, "exp": 1}
 
 clocklessCall = function(term)
@@ -1493,6 +1494,16 @@ beginQuestion = function
 	questionClock = hostNow()
 end function
 
+baseOf = function(term, binds)
+	"The base a log or an exponential works in: a number, or the word e for the natural one log space keeps. Null when the field is neither, or is zero or below."
+	read = evaluate(term, binds)
+	if read == null then return null
+	base = read.value
+	if base == "e" then base = eulerNumber
+	if not (base isa number) or base <= 0 then return null
+	return {"binds": read.binds, "base": base}
+end function
+
 // A call is worked out when a moment is needed: '@' evaluates it, and the moment it yields
 // matches a fact's the way a written one does. The clock is a value rather than a fact -
 // has-time writes the moment in the field it is given, add-hours shifts one - so neither is
@@ -1596,16 +1607,6 @@ evaluate = function(term, binds)
 		return {"binds": base.binds, "value": log(held.value, base.base)}
 	end if
 	return null
-end function
-
-baseOf = function(term, binds)
-	"The base a log or an exponential works in: a number, or the word e for the natural one log space keeps. Null when the field is neither, or is zero or below."
-	read = evaluate(term, binds)
-	if read == null then return null
-	base = read.value
-	if base == "e" then base = eulerNumber
-	if not (base isa number) or base <= 0 then return null
-	return {"binds": read.binds, "base": base}
 end function
 
 shiftMoment = function(held, hours)
