@@ -238,10 +238,11 @@ because for an aggregate the third field is a body.
    call names, or the honest one — a `log-sum-exp` aggregate, since summing logs and
    exponentiating is not the same total.
    What landed is the honest one: `equal(?log, log-sum-exp(?each, <body>))` adds the logs, scaling
-   each to the largest, so a mass far below the smallest double still adds up. There is no `exp`
-   call — nothing a filter needs comes back out of log space — and a file of plain probabilities
-   takes the log itself with `log(?p, e)`, a call shaped like the arithmetic whose second field is a
-   base, the word `e` or a number. Normalising in log space is a `subtract`. A two-slice
+   each to the largest, so a mass far below the smallest double still adds up. Both directions are
+   calls shaped like the arithmetic, their second field a base, the word `e` or a number: a file of
+   plain probabilities takes the log itself with `log(?p, e)`, and `exp(?lp, e)` brings a log back
+   to the probability it stands for, so a posterior is reported as one. Normalising in log space is
+   a `subtract`. A two-slice
    chain built that way answers the filter's own numbers: alphas of 0.333, 0.312 and 0.168 with a
    mass of 0.813, and posteriors of 0.4096, 0.3838 and 0.2066, which add to 1.
    A 400-slice chain is where the fold earns its name: the plain filter's product underflows to
@@ -363,14 +364,15 @@ reads `name(a, b)`.
   naming both, a value worked out per proof, no proof and a non-number; the report naming a max's
   body facts and carrying on past a sum of nothing; a log-sum-exp adding terms whose probabilities
   have already underflowed, the sum of logs beside it, no proof at all, the group by slice and the
-  hour keeping it in log space; a log and its base), `test/knowledge.ms` (the file lines, every
+  hour keeping it in log space; a log and its base, exp and the way back, a power that will not fit
+  a double), `test/knowledge.ms` (the file lines, every
   `and(...)` round trip, the refusals, a max alone in a body, a log-sum-exp read back and refused
   inside a call and a log's base read back), `test/rete.ms` (all three skips),
   `test/session.ms` (a rules file end to end for sum, count and max, one folding both sides of an
   `equal` at the hour a question names, the closure skip, the refused
   typed lines, the fold report at the prompt, a grouped sum asked with its subject free, a
-  log-sum-exp mass read from a rule file, a file of plain probabilities answering one, and a log
-  answered where it is typed). 1865
+  log-sum-exp mass read from a rule file, a file of plain probabilities answering one, a posterior
+  reported as a probability again, and a log or an exp answered where it is typed). 1868
   passing.
 * The group node, for a sum and a count. The names the answer already holds ride down to the body
   (`namesOf`, a `shared` argument on `proveConditions`), and a fold groups its proofs by those the
@@ -628,7 +630,7 @@ search).
   clean lines.
 
 Done in `src/triples.ms`, `src/session.ms` and `src/knowledge.ms`, with checks in `test/display.ms`,
-`test/proofs.ms` and `test/session.ms` — 1865 passing, and one failure about `shellArgs` and path
+`test/proofs.ms` and `test/session.ms` — 1868 passing, and one failure about `shellArgs` and path
 resolution that fails at `HEAD` too, so it is this machine rather than this work.
 
 # Annotations as one algebra (semirings)

@@ -739,8 +739,10 @@ doc-dbn keeps its own steps in log space, so a chain over a document holds its w
 takes a slice's mass this way where the probabilities themselves would have underflowed. A file
 built from CPT cells needs no loader for that: `log(?p, e)` is a call like the arithmetic, so the
 fold's body logs each stored probability before adding it. The total is *not* the sum of the logs,
-since a log of a sum is not the sum of logs; a max over logs is still `max`, and normalising in log
-space is a `subtract`. Over nothing there is no mass to take a log of, so the branch ends.
+since a log of a sum is not the sum of logs; a max over logs is still `max`, normalising in log
+space is a `subtract`, and `exp(?log, e)` is the way back out, so a posterior kept as a log is
+reported as the probability it stands for. Over nothing there is no mass to take a log of, so the
+branch ends.
 
 A max also names the proof it won with, which is what reading a sequence back needs: it keeps only
 the proofs that tie at the top, so the winner's own variables are settled beside the value, and

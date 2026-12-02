@@ -534,6 +534,12 @@ run = function(t, rules, h)
 	h.check("while a log of nothing, or in a base of one, has no value",
 		arithmetic("log", 0, "e") == null and arithmetic("log", 0.5, 1) == null and
 			arithmetic("log", 0.5, "wet") == null)
+	h.check("and exp is the way back out, the log's own base and value",
+		arithmetic("exp", 3, 2) == 8 and arithmetic("exp", 0, "e") == 1 and
+			round(arithmetic("exp", arithmetic("log", 0.3, "e"), "e"), 6) == 0.3)
+	h.check("while a power that will not fit a double has no value to print either",
+		arithmetic("exp", 1000, "e") == null and arithmetic("exp", "wet", "e") == null and
+			arithmetic("exp", 1, 0) == null)
 	// ── A body folded into a value ───────────────────────────────────────
 	// sum(?each, <body>) is a value the way add(a, b) is, so 'equal' is what binds it: the fold is
 	// worked out over every proof of its body, where the facts are.

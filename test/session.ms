@@ -1848,20 +1848,31 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 	writeFile(probabilityPath, [
 		"slice-log-mass(?s, ?log) => equal(?log, log-sum-exp(?each, " +
 			"and(is-to-slice(?edge, ?s), has-probability(?edge, ?p), " +
-			"equal(?each, log(?p, e)))))"])
+			"equal(?each, log(?p, e)))))",
+		"slice-posterior(?edge, ?p) => and(has-probability(?edge, ?raw), " +
+			"equal(?logmass, log-sum-exp(?each, and(has-probability(?other, ?p2), " +
+			"equal(?each, log(?p2, e))))), " +
+			"equal(?p, exp(subtract(log(?raw, e), ?logmass), e)))"])
 	probability = startSession([
 		t.SpoTriple.make("edge-0-to-1", "is-to-slice", 1),
 		t.SpoTriple.make("edge-0-to-1", "has-probability", 0.5),
 		t.SpoTriple.make("edge-1-to-1", "is-to-slice", 1),
 		t.SpoTriple.make("edge-1-to-1", "has-probability", 0.25)],
-		[], ["/load-rules " + quoted(probabilityPath), "slice-log-mass(1, ?log)"], null, 0, null)
+		[], ["/load-rules " + quoted(probabilityPath), "slice-log-mass(1, ?log)",
+			"slice-posterior(edge-0-to-1, ?p)", "slice-posterior(edge-1-to-1, ?p)"], null, 0, null)
 	file.delete(probabilityPath)
 	probabilityLines = []
+	posteriorLines = []
 	for line in probability.answers.lines
 		if line.indexOf("  slice-log-mass(") == 0 then probabilityLines.push(line)
+		if line.indexOf("  slice-posterior(") == 0 then posteriorLines.push(line)
 	end for
 	h.check("a rule file of plain probabilities answers its mass at the prompt",
 		probabilityLines.join("|") == "  slice-log-mass(1, -0.287682)")
+	// The posterior is the same file's second rule: a log over a log mass, brought back out by exp.
+	h.check("and answers what share of the mass each edge carries, as a probability",
+		posteriorLines.join("|") == "  slice-posterior(edge-0-to-1, 0.666667)|" +
+			"  slice-posterior(edge-1-to-1, 0.333333)")
 
 	// A fold is the body that used to conclude nothing about when, so its rule went unheard by a
 	// question naming an hour: the fold's proof carries the readings it counted now, and the answer
@@ -2370,15 +2381,15 @@ run = function(t, rules, host, h, schema, knowledge, library, rete)
 		refusedClock != null and refusedClock.indexOf("reads the clock") != null and
 			clockStored.session.facts.len == 0)
 	// Arithmetic reads no clock, so a line that is only one of its calls has an answer rather than
-	// a refusal: the four basic operations, round and log are worked out where they are typed.
+	// a refusal: the four basic operations, round, log and exp are worked out where they are typed.
 	values = startSession([], [], ["add(3, 5)", "divide(3, 5)", "multiply(3, 6)",
 		"subtract(6, 3)", "round(2.567, 2)", "add(multiply(2, 3), divide(9, 3))",
-		"log(0.25, 2)"], null, 0, {})
+		"log(0.25, 2)", "exp(0, e)"], null, 0, {})
 	h.check("a line that is only arithmetic is answered, the numbers it is given being all it reads",
 		printed(values.answers.lines, "  8") and printed(values.answers.lines, "  0.6") and
 			printed(values.answers.lines, "  18") and printed(values.answers.lines, "  3") and
 			printed(values.answers.lines, "  2.57") and printed(values.answers.lines, "  9") and
-			printed(values.answers.lines, "  -2"))
+			printed(values.answers.lines, "  -2") and printed(values.answers.lines, "  1"))
 	h.check("and none of it is kept as a fact the session holds", values.session.facts.len == 0)
 	noValue = startSession([], [], ["add(?x, 5)", "divide(3, 0)"], null, 0, {})
 	h.check("while a call holding a variable or dividing by zero has no value to give",
