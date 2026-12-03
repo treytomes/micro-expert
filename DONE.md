@@ -852,16 +852,20 @@ mapping above was read. The paper's twelve bullets are facts in `data/dbn/paper/
 either way. The paper's own file is not checked in, since the facts are the network.
 
 **The belief network, drawn.** `--mermaid` prints the paper's chain as a `flowchart LR`, and
-`--svg` writes the same chain to `data/dbn/paper/belief.svg`, one box a slice. A box says what its
-slice is about - the sentence's first six words - and the state the filter settles on with its
-posterior. The words each state is most probable (`TopWords`, doc-dbn's own name for a state's
-characteristic vocabulary) are listed once below the chain, a line a state the chain settles on,
-rather than under every box that settled there: state 0 settled slices 1, 2 and 5 and said the same
-six words three times. Without them a box was only `sentence 3` and `state 1, p=0.4743`, which says
-nothing about the source text. `--svg --check` draws the file again and exits 1 unless `belief.svg`
-is byte for byte what it draws, so the committed diagram is checked against the data rather than
-trusted as a picture; a label that moves fails instead of sitting stale, and `check-dbn.sh` runs
-that check with the suite's dbn cases rather than by hand.
+`--svg` writes it to `data/dbn/paper/belief.svg`, one box a bullet: the folder records a summary
+in `bullets.kb`, so the drawing covers the paper's twelve BAS bullets rather than its first five
+sentences. A box says the bullet's number and the sentence's opening words - the first six - and
+the state the filter settles on with its posterior, and the arrows run bullet to bullet, from
+sentence 3's to sentence 275's: 640 by 1032 pixels. The words each state is most probable
+(`TopWords`, doc-dbn's own name for a state's characteristic vocabulary) are listed once below
+the chain, a line a state, rather than under every box that settled there: all four states
+settled one of the twelve and the legend names each once. Without them a box was only
+`sentence 3` and `state 1, p=0.4743`, which says nothing about the source text. `data/dbn/alt`
+records no summary, so its drawing is still four states over five sentences. `--svg --check`
+draws the file again and exits 1 unless `belief.svg` is byte for byte what it draws, so the
+committed diagram is checked against the data rather than trusted as a picture; a label that
+moves fails instead of sitting stale, and `check-dbn.sh` runs that check with the suite's dbn
+cases rather than by hand.
 
 The slice's sentence is a fact and not a comment: `--words` writes one `has-sentence(t, "...")` a
 slice, and the check reads slice 4's words back out and asserts they are that bullet, so a

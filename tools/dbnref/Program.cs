@@ -31,6 +31,10 @@ using DocDbn.Core.Summarization;
 //                                             hand rather than by a renderer; writes the file
 //   ... --svg --check                          draws it again and says whether <out>/belief.svg
 //                                             is what it draws; exits 1 when it differs
+//
+// A folder that records a summary - a bullets.kb, which --bullets reads - draws one box a
+// bullet rather than a slice, so the drawing is that summary and not the first `slices`
+// sentences: the twelve bullets of a paper's REPL summary, a box a bullet.
 //   ... --words                               each slice's sentence, as a fact of its own
 //   ... --selftest                             the two shapes the writer refuses
 //
@@ -162,17 +166,35 @@ if (bullets)
 	return;
 }
 
+// A folder that records a summary draws one box a bullet rather than a slice: the chain is
+// filtered over the whole document and the bullets are the slices drawn, so the paper's drawing
+// is its summary. One without a summary draws the `slices` sentences the run filtered over.
 var chain = Read(model.ToNetwork(), Emissions(model, sentences));
+IReadOnlyList<int> order = Enumerable.Range(0, chain.Emission.Length).ToList();
+var summaryPath = Path.Combine(outDir, "bullets.kb");
+if ((mermaid || svg) && File.Exists(summaryPath))
+{
+	summary = Summarize(summaryPath);
+	if (summary.Document != Path.GetFileName(document))
+	{
+		throw new ArgumentException("--mermaid and --svg draw the bullets " + summaryPath +
+			" records for " + summary.Document + ", and this is " + Path.GetFileName(document));
+	}
+
+	chain = Read(model.ToNetwork(), Emissions(model, all));
+	order = summary.Slices;
+}
+
 if (mermaid)
 {
-	Console.WriteLine(Mermaid(chain, model, sentences));
+	Console.WriteLine(Mermaid(chain, model, all, order));
 	return;
 }
 
 if (svg)
 {
 	var belief = Path.Combine(outDir, "belief.svg");
-	var drawn = Svg(chain, model, sentences);
+	var drawn = Svg(chain, model, all, order);
 	if (check)
 	{
 		var written = File.Exists(belief) ? File.ReadAllText(belief) : string.Empty;
@@ -654,24 +676,26 @@ static List<int> Settled(Chain chain, IReadOnlyList<CategoricalDistribution> pos
 static string Escaped(string text) => text.Replace("&", "&amp;").Replace("<", "&lt;")
 	.Replace(">", "&gt;").Replace("\"", "'");
 
-// The belief network a chain is, as Mermaid: a node a slice, with the sentence's opening words
-// and the state the filter settles on with its posterior, and the arrow to the slice after it;
-// and a node a state the chain settles on under `subgraph believes`, with the words it believes.
-// It is the walk Read makes, printed rather than written, so a chain of another length or
-// another state count draws this way too.
-static string Mermaid(Chain chain, ContentModel model, IReadOnlyList<IReadOnlyList<string>> sentences)
+// The belief network a chain is, as Mermaid: a node a slice in `order`, with the sentence's
+// opening words and the state the filter settles on with its posterior, and the arrow to the
+// slice after it; and a node a state the chain settles on under `subgraph believes`, with the
+// words it believes. It is the walk Read makes, printed rather than written, so a chain of
+// another length or another state count draws this way too.
+static string Mermaid(Chain chain, ContentModel model,
+	IReadOnlyList<IReadOnlyList<string>> sentences, IReadOnlyList<int> order)
 {
 	var posteriors = new ForwardFilterEngine().Filter(chain.Network, chain.Emission, chain.Variable);
 	var lines = new List<string> { "flowchart LR" };
-	for (var t = 0; t < chain.Emission.Length; t++)
+	for (var at = 0; at < order.Count; at++)
 	{
+		var t = order[at];
 		var best = Best(chain, posteriors, t);
 		var p = Math.Round(posteriors[t][chain.States[best]], 4);
-		lines.Add("    s" + t + "[\"" + (t + 1) + ". " + Escaped(Opening(sentences[t])) +
+		lines.Add("    s" + at + "[\"" + (at + 1) + ". " + Escaped(Opening(sentences[t])) +
 			"<br/>state " + best + ", p=" + N(p) + "\"]");
-		if (t > 0)
+		if (at > 0)
 		{
-			lines.Add("    s" + (t - 1) + " --> s" + t);
+			lines.Add("    s" + (at - 1) + " --> s" + at);
 		}
 	}
 
@@ -693,12 +717,12 @@ static string Mermaid(Chain chain, ContentModel model, IReadOnlyList<IReadOnlyLi
 	return string.Join("\n", lines);
 }
 
-// The same network as SVG, one box a slice with the sentence's opening words, its settled state
-// and posterior, and an arrow between: written by this tool rather than by a renderer, so nothing
-// but a text editor is needed to read it. The words each settled state believes are a line below
-// the chain, once a state, rather than in every box that settled there.
+// The same network as SVG, one box a slice in `order` with the sentence's opening words, its
+// settled state and posterior, and an arrow between: written by this tool rather than by a
+// renderer, so nothing but a text editor is needed to read it. The words each settled state
+// believes are a line below the chain, once a state, rather than in every box that settled there.
 static List<string> Svg(Chain chain, ContentModel model,
-	IReadOnlyList<IReadOnlyList<string>> sentences)
+	IReadOnlyList<IReadOnlyList<string>> sentences, IReadOnlyList<int> order)
 {
 	var posteriors = new ForwardFilterEngine().Filter(chain.Network, chain.Emission, chain.Variable);
 	const int width = 640;
@@ -706,7 +730,7 @@ static List<string> Svg(Chain chain, ContentModel model,
 	const int row = 78;
 	const int box = 58;
 	var settled = Settled(chain, posteriors);
-	var last = top + row * (chain.Emission.Length - 1) + box;
+	var last = top + row * (order.Count - 1) + box;
 	var legend = last + 26;
 	var height = legend + 18 * (settled.Count - 1) + 12;
 	var lines = new List<string>
@@ -718,12 +742,13 @@ static List<string> Svg(Chain chain, ContentModel model,
 			"/marker></defs>",
 	};
 
-	for (var t = 0; t < chain.Emission.Length; t++)
+	for (var at = 0; at < order.Count; at++)
 	{
+		var t = order[at];
 		var best = Best(chain, posteriors, t);
 		var p = Math.Round(posteriors[t][chain.States[best]], 4);
-		var y = top + t * row;
-		if (t > 0)
+		var y = top + at * row;
+		if (at > 0)
 		{
 			lines.Add("  <line x1=\"320\" y1=\"" + (y - 20) + "\" x2=\"320\" y2=\"" + (y - 2) +
 				"\" stroke=\"#333\" marker-end=\"url(#arrow)\"/>");
@@ -732,7 +757,7 @@ static List<string> Svg(Chain chain, ContentModel model,
 		lines.Add("  <rect x=\"20\" y=\"" + y + "\" width=\"600\" height=\"" + box + "\" rx=\"6\"" +
 			" fill=\"#fff\" stroke=\"#333\"/>");
 		lines.Add("  <text x=\"34\" y=\"" + (y + 22) + "\" font-family=\"sans-serif\"" +
-			" font-size=\"13\">" + (t + 1) + ".  " + Escaped(Opening(sentences[t])) + "</text>");
+			" font-size=\"13\">" + (at + 1) + ".  " + Escaped(Opening(sentences[t])) + "</text>");
 		lines.Add("  <text x=\"34\" y=\"" + (y + 42) + "\" font-family=\"sans-serif\"" +
 			" font-size=\"13\">state " + best + ", p=" + N(p) + "</text>");
 	}

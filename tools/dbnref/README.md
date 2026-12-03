@@ -84,11 +84,15 @@ a node of its own under `subgraph believes`, with the words it believes most (`T
 `--svg` writes the same network to `belief.svg` in the output folder, one box a slice and an
 arrow between, drawn by this tool rather than by a renderer: a box says what its slice is about
 and the state it settled on with its posterior, and the words each state believes are a line
-below the chain, once a state rather than in every box that settled there. Adding `--check`
-draws it again and exits non-zero unless `belief.svg` is byte for byte what it draws, so a
-stale diagram fails a run rather than passing as a picture. Neither draws the states
-themselves: a slice is a node because a chain is a sequence of them, and the four states are
-what a node's label says it settled on.
+below the chain, once a state rather than in every box that settled there. A folder that
+records a summary - a `bullets.kb`, which `--bullets` reads - draws one box - a node in
+Mermaid - a bullet instead, over the whole document, so the paper's drawing is its twelve
+bullets rather than its first five sentences: a box is the bullet's number and the sentence's
+opening words with its state and posterior, from sentence 3 to 275. `data/dbn/alt` records no
+summary and still draws its five slices. Adding `--check` draws it again and exits non-zero
+unless `belief.svg` is byte for byte what it draws, so a stale diagram fails a run rather than
+passing as a picture. Neither draws the states themselves: a box is a node because a chain is
+a sequence of them, and the four states are what a node's label says it settled on.
 
 ## Running the check with the suite
 

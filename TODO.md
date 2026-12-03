@@ -215,13 +215,16 @@ because for an aggregate the third field is a body.
       119.54, 4.55 and 0.02, the four-state model's on 5 and 4 by 63.81 and 5.61. The figures are
       the check's own name, so a rerun reports them.
     * **The network, drawn. Done 2026-12-03.** `--mermaid` prints the paper's chain as a
-      `flowchart LR`, and `--svg` writes `data/dbn/paper/belief.svg` with one box a slice: its
-      settled state and posterior, under the sentence's opening words; the words each state
-      believes (`TopWords`) are a line a state below the chain rather than repeated in every
-      box that settled there. `--svg --check` draws it again and exits 1 unless `belief.svg` is
-      byte for byte what it draws, and `check-dbn.sh` runs that with the dbn cases. The twelve
-      bullets are facts in `data/dbn/paper/bullets.kb`, read by `--bullets`, and `--report`
-      prints three lines a bullet with `--tree` adding the derivation. In [DONE.md](DONE.md).
+      `flowchart LR`, and `--svg` writes `data/dbn/paper/belief.svg` with one box a bullet,
+      because the folder records a summary in `bullets.kb`: a box says the bullet's number and
+      the sentence's opening words with its settled state and posterior, from sentence 3 to
+      275. The words each state believes (`TopWords`) are a line a state below the chain
+      rather than repeated in every box that settled there, and a folder without the summary
+      still draws its slices. `--svg --check` draws it again and exits 1 unless `belief.svg`
+      is byte for byte what it draws, and `check-dbn.sh` runs that with the dbn cases. The
+      twelve bullets are facts in `data/dbn/paper/bullets.kb`, read by `--bullets`, and
+      `--report` prints three lines a bullet with `--tree` adding the derivation. In
+      [DONE.md](DONE.md).
 
     All four are checks with their figures in their names, so a rerun reports what they came to
     rather than asking anyone to trust the prose.
