@@ -1,0 +1,53 @@
+// data/dbn/zero/5.kb — doc-dbn's answers with sentence 6 silent.
+//
+// The model in ../facts.kb, and that sentence's emission row set to 0 for every state. A log
+// likelihood of 0 everywhere is a sentence that says nothing, so HmmMath.Forward over this
+// matrix is what test/dbn.ms holds a counterfactual derived there against.
+//
+// Only the slices from the zeroed one on are written: the ones before it are reference.kb's
+// own numbers, because a sentence cannot change what was already read.
+//
+// Written by tools/dbnref/Program.cs --zero 5.
+
+// sentence 6, with no evidence
+has-reference-log-alpha(row-5-state-0, -759.6775966115557)
+has-reference-log-alpha(row-5-state-1, -757.4718140093873)
+has-reference-log-alpha(row-5-state-2, -759.9457548899799)
+has-reference-log-alpha(row-5-state-3, -758.9994698584507)
+has-reference-log-alpha(row-5-state-4, -759.3974517658612)
+has-reference-log-alpha(row-5-state-5, -763.380287868058)
+has-reference-posterior(row-5-state-0, 0.07061996448976139)
+has-reference-posterior(row-5-state-1, 0.6410423284943543)
+has-reference-posterior(row-5-state-2, 0.05400921117003603)
+has-reference-posterior(row-5-state-3, 0.13913429819778805)
+has-reference-posterior(row-5-state-4, 0.09345291563479677)
+has-reference-posterior(row-5-state-5, 0.0017412820132635509)
+
+// sentence 7
+has-reference-log-alpha(row-6-state-0, -835.8331859468951)
+has-reference-log-alpha(row-6-state-1, -804.7654673676782)
+has-reference-log-alpha(row-6-state-2, -812.4211325778059)
+has-reference-log-alpha(row-6-state-3, -817.7453976838201)
+has-reference-log-alpha(row-6-state-4, -819.0041282990304)
+has-reference-log-alpha(row-6-state-5, -820.958338571567)
+has-reference-posterior(row-6-state-0, 3.21554360492782e-14)
+has-reference-posterior(row-6-state-1, 0.9995238180663131)
+has-reference-posterior(row-6-state-2, 0.00047312946078571734)
+has-reference-posterior(row-6-state-3, 2.3050536380419285e-06)
+has-reference-posterior(row-6-state-4, 6.546682444175738e-07)
+has-reference-posterior(row-6-state-5, 9.275098651518688e-08)
+
+// sentence 8
+has-reference-log-alpha(row-7-state-0, -941.4342702341364)
+has-reference-log-alpha(row-7-state-1, -924.4186956052074)
+has-reference-log-alpha(row-7-state-2, -937.0286187519002)
+has-reference-log-alpha(row-7-state-3, -911.6068102444203)
+has-reference-log-alpha(row-7-state-4, -937.4306505404505)
+has-reference-log-alpha(row-7-state-5, -948.2114271006833)
+has-reference-posterior(row-7-state-0, 1.1119814244314533e-13)
+has-reference-posterior(row-7-state-1, 2.728146576732537e-06)
+has-reference-posterior(row-7-state-2, 9.108516730456074e-12)
+has-reference-posterior(row-7-state-3, 0.99999727183811)
+has-reference-posterior(row-7-state-4, 6.0932286164905324e-12)
+has-reference-posterior(row-7-state-5, 1.2671140378395204e-16)
+

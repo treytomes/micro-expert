@@ -11,8 +11,10 @@
 // data/dbn/facts.kb and data/dbn/reference.kb are the model and doc-dbn's answers as facts, and
 // data/dbn/alt/ is a second network - four states over five sentences - written by the same tool
 // and read by the same rules and the same schema, which is what says the bridge walks a network
-// rather than printing one. The bench in DONE.md prices a step; this is the claim itself, on
-// numbers nobody here worked out.
+// rather than printing one. data/dbn/zero/ holds doc-dbn's answers with one sentence carrying no
+// evidence, which is what the counterfactuals below are held against: the knowledge base zeroes
+// that sentence's rows itself and derives the rest of the chain. The bench in DONE.md prices a
+// step; this is the claim itself, on numbers nobody here worked out.
 
 run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 	"Checks the model's schema, its filter against doc-dbn's, and the family line the cells need."
@@ -99,9 +101,10 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 	// One pass over one model: the facts the writer produced, doc-dbn's answers for the same rows,
 	// and the two counts the chain was written at. A second network is another call rather than a
 	// second body, which is what a bridge that walks the network buys - these rules and this
-	// schema file read a four-state model as readily as the six-state one.
+	// schema file read a four-state model as readily as the six-state one. What it returns is the
+	// model as it stepped it, so a counterfactual can start from the slices already derived.
 	parity = function(h, one)
-		"Steps one model's slices, holding each against doc-dbn's answers, and returns the worst."
+		"Steps one model's slices, holding each against doc-dbn's answers, and returns what it did."
 		model = factsLoader.build(one["t"], one["folder"] + "/facts.kb", types)
 		h.check(one["label"] + "the model's facts load under its schema", not (model isa error))
 		if model isa error then return null
@@ -121,6 +124,7 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 
 		states = one["states"]
 		slices = one["slices"]
+		last = slices - 1
 		h.check(one["label"] + "the reference answers every state of every slice",
 			wanted.len == states * slices and answers.len == 2 * states * slices)
 
@@ -130,7 +134,7 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 		// time - a fold adds a term per proof, so the second one would double the cell.
 		chain = []
 		rows = {}
-		started = []
+		start = []
 		sliceOf = {}
 		for fact in model
 			if fact.predicate == "at-slice" then sliceOf[fact.subject] = fact.object
@@ -142,7 +146,7 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 			else if fact.predicate == "is-state" or fact.predicate == "has-log-likelihood" then
 				rows[sliceOf[fact.subject]].push(fact)
 			else if fact.predicate == "has-log-alpha" then
-				started.push(fact)
+				start.push(fact)
 			else
 				chain.push(fact)
 			end if
@@ -158,7 +162,7 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 			return worst
 		end function
 
-		kept = chain + started
+		kept = chain + start
 		for fact in rows[0]
 			if fact.predicate != "has-log-likelihood" then kept.push(fact)
 		end for
@@ -172,7 +176,8 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 
 		worstAlpha = 0
 		worstPosterior = 0
-		for slice in range(1, slices - 1)
+		derived = {}
+		for slice in range(1, last)
 			// This slice's evidence, on top of what the slices before it concluded.
 			held = kept + rows[slice]
 			asked = [spo(v("row"), "at-slice", slice), spo(v("row"), "is-state", v("state")),
@@ -185,7 +190,11 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 			h.check(one["label"] + "slice " + str(slice) + " reaches doc-dbn's log alphas", worst <= 1e-9)
 			if worst > worstAlpha then worstAlpha = worst
 			// What the slice concludes becomes the fact the next one reads.
+			derived[slice] = []
 			for answer in answered
+				derived[slice].push(spo(answer.binds["row"], "at-slice", slice))
+				derived[slice].push(spo(answer.binds["row"], "is-state", answer.binds["state"]))
+				derived[slice].push(spo(answer.binds["row"], "has-log-alpha", answer.binds["log"]))
 				kept.push(spo(answer.binds["row"], "at-slice", slice))
 				kept.push(spo(answer.binds["row"], "is-state", answer.binds["state"]))
 				kept.push(spo(answer.binds["row"], "has-log-alpha", answer.binds["log"]))
@@ -203,8 +212,152 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 
 		h.check(one["label"] + "every log alpha is within 1e-9 of doc-dbn's", worstAlpha <= 1e-9)
 		h.check(one["label"] + "every posterior is within 1e-9 of doc-dbn's", worstPosterior <= 1e-9)
-		return {"alpha": worstAlpha, "posterior": worstPosterior}
+		return {"alpha": worstAlpha, "posterior": worstPosterior, "rows": rows, "start": start,
+			"chain": chain, "derived": derived, "wanted": wanted}
 	end function
+
+	// ── What one sentence's evidence is worth ───────────────────────────────
+	// A sentence that says nothing has an emission row of 0 for every state, which is a walk that
+	// mutates nothing: the slices before it stand as the filter already answered them, and the
+	// rest is derived again. doc-dbn answers the same question through the same model with that
+	// row zeroed, in zero/<t>.kb - a matrix the document never had, which is why the harness can
+	// be asked and the knowledge base cannot be handed it.
+
+	pair = function(number)
+		"A number for a check's name: four places, and a small one said to be small."
+		if number > 0 and number < 0.0001 then return "<1e-4"
+		return str(round(number * 10000) / 10000)
+	end function
+
+	silent = function(facts, quiet)
+		"One slice's rows, with its evidence set to nothing when it is the silent one."
+		out = []
+		for fact in facts
+			if quiet and fact.predicate == "has-log-likelihood" then
+				out.push(spo(fact.subject, "has-log-likelihood", 0))
+			else
+				out.push(fact)
+			end if
+		end for
+		return out
+	end function
+
+	// One sentence at a time, every later slice held against doc-dbn's answer for the same walk.
+	// The sentence before the first is left out on purpose: slice 0's alphas are facts, with its
+	// own evidence already inside them, so the facts hold no starting point without it.
+	counterfactual = function(h, one, base)
+		"Re-derives the chain with one sentence silent, holding every later slice against doc-dbn."
+		states = one["states"]
+		last = one["slices"] - 1
+		moved = {}
+		worst = 0
+		for zeroed in range(1, last)
+			reference = parser.loadFacts(one["t"], here, one["folder"] + "/zero/" + zeroed + ".kb")
+			h.check(one["label"] + "doc-dbn's answers for sentence " + zeroed + " silent load",
+				not (reference isa error))
+			if reference isa error then continue
+			answerOf = {}
+			for fact in reference
+				if not answerOf.hasIndex(fact.subject) then answerOf[fact.subject] = {}
+				if fact.predicate == "has-reference-log-alpha" then
+					answerOf[fact.subject]["alpha"] = fact.object
+				else if fact.predicate == "has-reference-posterior" then
+					answerOf[fact.subject]["posterior"] = fact.object
+				end if
+			end for
+
+			// What the silent sentence cannot have changed: the chain's own facts and the alphas of
+			// the slices before it. A while loop rather than range(1, zeroed - 1), which counts down
+			// when the two ends meet and would ask for a slice nothing derived.
+			prior = base["chain"] + base["start"]
+			for fact in base["rows"][0]
+				if fact.predicate != "has-log-likelihood" then prior.push(fact)
+			end for
+			slice = 1
+			while slice < zeroed
+				prior = prior + base["derived"][slice]
+				slice = slice + 1
+			end while
+
+			for slice in range(zeroed, last)
+				held = prior + silent(base["rows"][slice], slice == zeroed)
+				asked = [spo(v("row"), "at-slice", slice), spo(v("row"), "is-state", v("state")),
+					spo(v("row"), "has-log-alpha", v("log"))]
+				answered = t.proveConditions(asked, held, steps, 4, {})
+				h.check(one["label"] + "sentence " + zeroed + " silent: slice " + slice +
+					" answers a log alpha for every state", answered.len == states)
+				if answered.len != states then break
+				hopeless = 0
+				for answer in answered
+					d = abs(answer.binds["log"] - answerOf[answer.binds["row"]]["alpha"])
+					if d > hopeless then hopeless = d
+					prior.push(spo(answer.binds["row"], "at-slice", slice))
+					prior.push(spo(answer.binds["row"], "is-state", answer.binds["state"]))
+					prior.push(spo(answer.binds["row"], "has-log-alpha", answer.binds["log"]))
+				end for
+				h.check(one["label"] + "sentence " + zeroed + " silent: slice " + slice +
+					" reaches doc-dbn's log alphas", hopeless <= 1e-9)
+				if hopeless > worst then worst = hopeless
+				if slice == last then
+					// How far this silent sentence moves the last slice, in the log alphas rather than
+					// the posteriors: a trained model's posteriors saturate at 1 and 0, so a moved
+					// belief would read as no movement at all. Each vector is taken from its own best
+					// state first, which is the same belief without a mass the slice scale carries.
+					derivedTop = null
+					wantedTop = null
+					for answer in answered
+						here_log = answer.binds["log"]
+						here_wanted = base["wanted"][answer.binds["row"]]["alpha"]
+						if derivedTop == null or here_log > derivedTop then derivedTop = here_log
+						if wantedTop == null or here_wanted > wantedTop then wantedTop = here_wanted
+					end for
+					shift = 0
+					for answer in answered
+						shift = shift + abs((answer.binds["log"] - derivedTop) -
+							(base["wanted"][answer.binds["row"]]["alpha"] - wantedTop))
+					end for
+					moved[zeroed] = shift
+					// The posterior the last slice ends on, which is what a reader is shown.
+					asked = [spo(v("row"), "at-slice", last), spo(v("row"), "is-state", v("state")),
+						spo(v("row"), "has-posterior", v("probability"))]
+					answered = t.proveConditions(asked, prior, steps, 4, {})
+					h.check(one["label"] + "sentence " + zeroed + " silent: the last slice answers a" +
+						" posterior for every state", answered.len == states)
+					if answered.len != states then break
+					slide = 0
+					for answer in answered
+						slide = slide + abs(answer.binds["probability"] -
+							answerOf[answer.binds["row"]]["posterior"])
+					end for
+					h.check(one["label"] + "sentence " + zeroed + " silent: the last slice reaches" +
+						" doc-dbn's posteriors", slide <= 1e-9)
+				end if
+			end for
+		end for
+
+		h.check(one["label"] + "every silent sentence reaches doc-dbn's answers (worst " +
+			str(worst) + ")", worst <= 1e-9)
+
+		// Ranked by how far the last slice's posterior moves, which is the question a reader of a
+		// document has, and the check's own name carries what it came to.
+		rank = []
+		for key in moved.indexes
+			at = 0
+			while at < rank.len and moved[rank[at]] >= moved[key]
+				at = at + 1
+			end while
+			rank.insert(at, key)
+		end for
+		if rank.len >= 3 then
+			text = "the last slice leans on sentences " + (rank[0] + 1) + ", " + (rank[1] + 1) +
+				" and " + (rank[2] + 1) + " (moves " + pair(moved[rank[0]]) + ", " +
+				pair(moved[rank[1]]) + " and " + pair(moved[rank[2]]) + ")"
+			h.check(one["label"] + text, moved[rank[0]] >= moved[rank[1]] and
+				moved[rank[1]] >= moved[rank[2]] and moved[rank[2]] > 0)
+		end if
+		return moved
+	end function
+
 
 	shipped = parity(h, {"label": "", "folder": "../data/dbn", "states": 6, "slices": 8, "t": t})
 	// The second network: four states over five sentences, written by the same tool with no change
@@ -213,4 +366,9 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 		"states": 4, "slices": 5, "t": t})
 	h.check("the second model reaches doc-dbn's answers too", alternate != null and
 		alternate["alpha"] <= 1e-9 and alternate["posterior"] <= 1e-9)
+
+	counterfactual(h, {"label": "", "folder": "../data/dbn", "states": 6, "slices": 8, "t": t},
+		shipped)
+	counterfactual(h, {"label": "the four-state model's ", "folder": "../data/dbn/alt", "states": 4,
+		"slices": 5, "t": t}, alternate)
 end function

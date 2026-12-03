@@ -767,3 +767,46 @@ The figures still come from doc-dbn and nowhere else. What this entry changes is
 them: a network of another size is a command, not a port. What it does not do is make the
 knowledge base *useful* to doc-dbn - that target is TODO item 14, and it starts with a
 counterfactual the harness confirms.
+
+A reproduction answers nothing a reader asks. TODO item 14 wanted the knowledge base to answer a
+question doc-dbn's API does not take, and the first two are one question from two sides: what did
+a single sentence contribute?
+
+The harness gained `--zero <t>`: the same model, with sentence t's emission row set to 0 for every
+state, and the forward pass over that matrix - doc-dbn's answer to "what would the filter have read
+without that sentence". A log likelihood of 0 everywhere is a sentence that says nothing, so the
+zeroed row is not a different model but that model with one sentence silenced. `data/dbn/zero/`
+and `data/dbn/alt/zero/` hold those runs, a file a sentence, and only the slices from the zeroed
+one on: a sentence cannot change what was already read.
+
+The knowledge base answers the same question without being handed the files. Everything before the
+silent slice stands as it was already derived, that slice's `has-log-likelihood` rows become 0, and
+the rest of the chain is derived again by the same two rules. Twenty-eight such derivations over
+the shipped chain - sentences 2 to 8, every later slice of each - and ten over the four-state model
+reach doc-dbn's alphas at a worst difference of **3.4e-13** and **1.1e-13**, and each ends on the
+posteriors doc-dbn reports for the same walk.
+
+Sentence 1 is left out, and that is the design rather than a gap in the check: slice 0's alphas are
+facts with their own evidence already inside them, so the facts hold no starting point without it.
+Silencing it leaves nothing to derive from; the fact would have to be a prior for the first slice
+to be reversible, which is what a model that wanted its opening reading revisable would emit.
+
+**What the last slice leans on.** The same derivations give the ranking: how far the last slice's
+belief moves when each sentence goes quiet. It is measured on the log alphas and not the
+posteriors, because EM leaves this model's posteriors at 1 and 0 where the alphas carry a range of
+hundreds - a moved belief would otherwise read as no movement at all. With each vector taken from
+its own best state, sentence 8 moves the shipped document's last slice by 119.54, sentence 7 by
+4.55 and sentence 6 by 0.02, the rest by nothing measurable; the four-state model moves 63.81 for
+its sentence 5 and 5.61 for 4. That is what a reader wants when asking which sentence put the last
+one where it is, and no doc-dbn entry point takes the question. `test/dbn.ms` carries the ranking in
+its own check name, so a rerun reports it rather than trusting this paragraph.
+
+**The two refusals, run.** The writer refuses a network with more than one variable a slice, and one
+whose transition is parented on anything but its own previous slice. Nothing in this tree can reach
+either, so `tools/dbnref --selftest` builds both and asserts the refusal: exit 0 when each is
+refused by the guard's own message, and non-zero when one is accepted or when the single-variable
+chain every model here builds is refused. With both guards removed it reads 2 and names what got
+through, which is what makes it a check rather than a claim.
+
+What is left of the item is attribution: the proof tree under a derived posterior, naming the
+slices, the cells and the sentences the number stood on.

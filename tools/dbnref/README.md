@@ -57,5 +57,25 @@ variable a slice, and a transition parented on anything but its own previous sli
 one shape (`HiddenChainNetwork`, a single hidden variable), and those two refusals are how that
 limit is said out loud instead of left as a file nothing reads.
 
+`--selftest` is what runs those two refusals, since no network in this tree can reach them: it
+builds a two-variable network and a one-variable network whose transition is parented on another
+variable, and exits non-zero if either is accepted or if the chain every model here builds is
+refused.
+
+## Asking doc-dbn a counterfactual
+
+    dotnet run -c Release -- $DOC 8 --zero 3
+    dotnet run -c Release -- $DOC 5 --states 4 --out ../../data/dbn/alt --zero 3
+
+`--zero t` writes `zero/t.kb` instead of the two files: the same model, with sentence `t`'s
+emission row set to 0 for every state, and the forward pass over that matrix. A log likelihood of
+0 everywhere is a sentence that says nothing, so it is doc-dbn's answer to "what would the filter
+have read without that sentence". `data/dbn/zero/` and `data/dbn/alt/zero/` are those runs, one
+file a sentence, and `test/dbn.ms` derives each counterfactual itself and holds it against them.
+
+Only the slices from the zeroed one on are written, because a sentence cannot change what was
+already read. Sentence 1 has no file: slice 0's alphas are facts with that sentence's evidence
+already inside them, so there is no starting point in the facts without it.
+
 What the check then reports is in [DONE.md](../../DONE.md), under "The filter, on doc-dbn's own
-model" and "A bridge that walks the network".
+model", "A bridge that walks the network" and "One sentence's worth of evidence".

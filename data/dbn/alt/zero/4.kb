@@ -1,0 +1,21 @@
+// data/dbn/alt/zero/4.kb — doc-dbn's answers with sentence 5 silent.
+//
+// The model in ../facts.kb, and that sentence's emission row set to 0 for every state. A log
+// likelihood of 0 everywhere is a sentence that says nothing, so HmmMath.Forward over this
+// matrix is what test/dbn.ms holds a counterfactual derived there against.
+//
+// Only the slices from the zeroed one on are written: the ones before it are reference.kb's
+// own numbers, because a sentence cannot change what was already read.
+//
+// Written by tools/dbnref/Program.cs --zero 4.
+
+// sentence 5, with no evidence
+has-reference-log-alpha(row-4-state-0, -710.3663412153015)
+has-reference-log-alpha(row-4-state-1, -708.2910876855162)
+has-reference-log-alpha(row-4-state-2, -706.6478395698185)
+has-reference-log-alpha(row-4-state-3, -707.5069927146795)
+has-reference-posterior(row-4-state-0, 0.014788670166434459)
+has-reference-posterior(row-4-state-1, 0.11781491641227644)
+has-reference-posterior(row-4-state-2, 0.6093318346462918)
+has-reference-posterior(row-4-state-3, 0.2580645787749974)
+

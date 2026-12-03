@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using DocDbn.Core.Inference;
 using DocDbn.Core.Network;
+using DocDbn.Core.Probability;
 using DocDbn.Core.Sequence;
 using DocDbn.Core.Summarization;
 
@@ -9,15 +10,22 @@ using DocDbn.Core.Summarization;
 // printed by hand: this walks the DynamicBayesianNetwork a model returns, so a model with another
 // state count, another state name or another length needs no edit here.
 //
-//   dotnet run -c Release -- <document> [slices] [--states k] [--out dir]
+//   dotnet run -c Release -- <document> [slices] [--states k] [--out dir] [--zero t]
 //
 //   ... tests/data/dbn, 8 sentences, 6 states
 //   ... --states 4 --out ../../data/dbn/alt   the second model the checks run
+//   ... --zero 3                              one sentence's evidence set to nothing
+//   ... --selftest                             the two shapes the writer refuses
 //
 // It writes two files into the output folder: facts.kb, the network as facts, and reference.kb,
 // what doc-dbn's own engine answers over the same numbers. data/dbn/schema.kb and data/dbn/rules.kb
 // are hand-written and shared by every chain, because the vocabulary below does not vary with the
 // network - only the rows do.
+//
+// `--zero t` writes zero/t.kb instead: the same answers with sentence t's emission row set to 0 for
+// every state, which is that sentence carrying no evidence at all. It is what a counterfactual in
+// test/dbn.ms is held against - the knowledge base zeroes the row itself and derives the rest of
+// the chain, and doc-dbn says what that should come to.
 //
 // What makes the walk generic is doc-dbn's own boundary: a 2-TBN plus a per-slice emission matrix,
 // which is exactly what IInferenceEngine is handed. Everything model-specific is above that line
@@ -25,12 +33,20 @@ using DocDbn.Core.Summarization;
 // prior CPT and a transition CPT, and a state's name is read out of the variable rather than
 // assumed to be its index.
 
+if (args.Length > 0 && args[0] == "--selftest")
+{
+	SelfTest();
+	return;
+}
+
 var document = args.Length > 0
 	? args[0]
-	: throw new ArgumentException("usage: dbnref <document> [slices] [--states k] [--out dir]");
+	: throw new ArgumentException(
+		"usage: dbnref <document> [slices] [--states k] [--out dir] [--zero t]");
 var slices = 8;
 var states = 6;
 var outDir = "../../data/dbn";
+var zero = -1;
 for (var at = 1; at < args.Length; at++)
 {
 	switch (args[at])
@@ -40,6 +56,9 @@ for (var at = 1; at < args.Length; at++)
 			break;
 		case "--out":
 			outDir = args[++at];
+			break;
+		case "--zero":
+			zero = int.Parse(args[++at], CultureInfo.InvariantCulture);
 			break;
 		default:
 			slices = int.Parse(args[at], CultureInfo.InvariantCulture);
@@ -82,6 +101,12 @@ var source = new Provenance(Label(outDir), Path.GetFileName(document), all.Count
 	options);
 
 Directory.CreateDirectory(outDir);
+if (zero >= 0)
+{
+	WriteZero(chain, Path.Combine(outDir, "zero"), source, zero);
+	return;
+}
+
 WriteFacts(chain, Path.Combine(outDir, "facts.kb"), source);
 WriteReference(chain, Path.Combine(outDir, "reference.kb"), source);
 Console.WriteLine(source.Label + ": " + chain.States.Count + " states over " + sentences.Count +
@@ -339,6 +364,158 @@ static void WriteReference(Chain chain, string path, Provenance source)
 	}
 
 	Write(path, lines);
+}
+
+// One sentence carrying no evidence at all: its emission row is 0 for every state, so the forward
+// pass is the answer a counterfactual has to reach. Only the slices from the zeroed one on are
+// written - the ones before it are reference.kb's own numbers, since a sentence cannot change what
+// was already read.
+static void WriteZero(Chain chain, string folder, Provenance source, int zero)
+{
+	if (zero < 0 || zero >= chain.Emission.Length)
+	{
+		throw new ArgumentException("--zero names a sentence, and this run filtered " +
+			chain.Emission.Length);
+	}
+
+	var emission = chain.Emission.Select(row => (double[])row.Clone()).ToArray();
+	for (var s = 0; s < emission[zero].Length; s++)
+	{
+		emission[zero][s] = 0.0;
+	}
+
+	var lines = new List<string>
+	{
+		"// " + source.Label + "/zero/" + zero + ".kb — doc-dbn's answers with sentence " +
+			(zero + 1) + " silent.",
+		"//",
+		"// The model in ../facts.kb, and that sentence's emission row set to 0 for every state. A log",
+		"// likelihood of 0 everywhere is a sentence that says nothing, so HmmMath.Forward over this",
+		"// matrix is what test/dbn.ms holds a counterfactual derived there against.",
+		"//",
+		"// Only the slices from the zeroed one on are written: the ones before it are reference.kb's",
+		"// own numbers, because a sentence cannot change what was already read.",
+		"//",
+		"// Written by tools/dbnref/Program.cs --zero " + zero + ".",
+		"",
+	};
+
+	var (alpha, _) = HmmMath.Forward(chain.LogInitial, chain.LogTransition, emission);
+	var posteriors = new ForwardFilterEngine().Filter(chain.Network, emission, chain.Variable);
+
+	for (var t = zero; t < emission.Length; t++)
+	{
+		lines.Add("// sentence " + (t + 1) + (t == zero ? ", with no evidence" : string.Empty));
+		for (var s = 0; s < chain.States.Count; s++)
+		{
+			lines.Add("has-reference-log-alpha(" + Row(t, s) + ", " + N(alpha[t][s]) + ")");
+		}
+
+		for (var s = 0; s < chain.States.Count; s++)
+		{
+			lines.Add("has-reference-posterior(" + Row(t, s) + ", " +
+				N(posteriors[t][chain.States[s]]) + ")");
+		}
+
+		lines.Add("");
+	}
+
+	Directory.CreateDirectory(folder);
+	Write(Path.Combine(folder, zero + ".kb"), lines);
+}
+
+// The writer takes a chain and refuses the two shapes doc-dbn does not build. No network in this
+// tree can reach either refusal, so this is what runs them: --selftest exits non-zero if a shape
+// is accepted, or if the chain every model here does build is refused.
+static void SelfTest()
+{
+	var wellFormed = HiddenChainNetwork.Build([0.5, 0.5], [[0.9, 0.1], [0.2, 0.8]]);
+	Read(wellFormed, [[0.0, 0.0]]);
+	Console.WriteLine("accepted: the single-variable chain HiddenChainNetwork builds");
+
+	var state = new RandomVariable("state", ["0", "1"]);
+	var other = new RandomVariable("other", ["0", "1"]);
+	var failures = 0;
+
+	var two = new DynamicBayesianNetwork(
+		new Dictionary<string, RandomVariable>(StringComparer.Ordinal)
+		{
+			["state"] = state,
+			["other"] = other,
+		},
+		new Dictionary<string, ConditionalProbabilityTable>(StringComparer.Ordinal)
+		{
+			["state"] = Table(state, null),
+			["other"] = Table(other, null),
+		},
+		new Dictionary<string, ConditionalProbabilityTable>(StringComparer.Ordinal)
+		{
+			["state"] = Table(state, state),
+			["other"] = Table(other, state),
+		});
+	failures += Refuses(two, "two variables a slice", "writes out as facts");
+
+	var across = new DynamicBayesianNetwork(
+		new Dictionary<string, RandomVariable>(StringComparer.Ordinal) { ["state"] = state },
+		new Dictionary<string, ConditionalProbabilityTable>(StringComparer.Ordinal)
+		{
+			["state"] = Table(state, null),
+		},
+		new Dictionary<string, ConditionalProbabilityTable>(StringComparer.Ordinal)
+		{
+			["state"] = Table(state, other),
+		});
+	failures += Refuses(across, "a transition parented on another variable", "parented on the slice");
+
+	Environment.ExitCode = failures;
+}
+
+// Refused by the writer's own guard, not by doc-dbn throwing somewhere further in: the message has
+// to be the one the guard writes, which is what makes this exercise the guard rather than a
+// KeyNotFoundException that happens to be an ArgumentException too.
+static int Refuses(DynamicBayesianNetwork network, string what, string guard)
+{
+	try
+	{
+		Read(network, [[0.0, 0.0]]);
+		Console.WriteLine("NOT REFUSED: " + what);
+		return 1;
+	}
+	catch (ArgumentException error) when (error.Message.Contains(guard, StringComparison.Ordinal))
+	{
+		Console.WriteLine("refused, " + what + ": " + error.Message);
+		return 0;
+	}
+	catch (Exception error)
+	{
+		Console.WriteLine("refused for the wrong reason, " + what + ": " + error.GetType().Name +
+			": " + error.Message);
+		return 1;
+	}
+}
+
+static ConditionalProbabilityTable Table(RandomVariable child, RandomVariable? parent)
+{
+	var values = new Dictionary<string, double>(StringComparer.Ordinal);
+	foreach (var name in child.States)
+	{
+		values[name] = 1.0 / child.Cardinality;
+	}
+
+	var rows = new Dictionary<string, CategoricalDistribution>(StringComparer.Ordinal);
+	if (parent == null)
+	{
+		rows[string.Empty] = new CategoricalDistribution(values);
+	}
+	else
+	{
+		foreach (var name in parent.States)
+		{
+			rows[parent.Name + "=" + name] = new CategoricalDistribution(values);
+		}
+	}
+
+	return new ConditionalProbabilityTable(child, parent == null ? [] : [parent], rows);
 }
 
 static void Write(string path, List<string> lines)

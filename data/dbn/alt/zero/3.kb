@@ -1,0 +1,31 @@
+// data/dbn/alt/zero/3.kb — doc-dbn's answers with sentence 4 silent.
+//
+// The model in ../facts.kb, and that sentence's emission row set to 0 for every state. A log
+// likelihood of 0 everywhere is a sentence that says nothing, so HmmMath.Forward over this
+// matrix is what test/dbn.ms holds a counterfactual derived there against.
+//
+// Only the slices from the zeroed one on are written: the ones before it are reference.kb's
+// own numbers, because a sentence cannot change what was already read.
+//
+// Written by tools/dbnref/Program.cs --zero 3.
+
+// sentence 4, with no evidence
+has-reference-log-alpha(row-3-state-0, -615.6114886873911)
+has-reference-log-alpha(row-3-state-1, -615.8050815386136)
+has-reference-log-alpha(row-3-state-2, -616.233817010855)
+has-reference-log-alpha(row-3-state-3, -617.1922726759892)
+has-reference-posterior(row-3-state-0, 0.38963563155077163)
+has-reference-posterior(row-3-state-1, 0.3210571591340739)
+has-reference-posterior(row-3-state-2, 0.2091148663759599)
+has-reference-posterior(row-3-state-3, 0.08019234293919444)
+
+// sentence 5
+has-reference-log-alpha(row-4-state-0, -690.292304138688)
+has-reference-log-alpha(row-4-state-1, -682.8135151012723)
+has-reference-log-alpha(row-4-state-2, -664.5592419287207)
+has-reference-log-alpha(row-4-state-3, -684.9964499683927)
+has-reference-posterior(row-4-state-0, 6.672261732724183e-12)
+has-reference-posterior(row-4-state-1, 1.1810543520955164e-08)
+has-reference-posterior(row-4-state-2, 0.999999986851615)
+has-reference-posterior(row-4-state-3, 1.3311693734888013e-09)
+

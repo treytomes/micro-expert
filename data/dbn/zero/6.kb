@@ -1,0 +1,39 @@
+// data/dbn/zero/6.kb — doc-dbn's answers with sentence 7 silent.
+//
+// The model in ../facts.kb, and that sentence's emission row set to 0 for every state. A log
+// likelihood of 0 everywhere is a sentence that says nothing, so HmmMath.Forward over this
+// matrix is what test/dbn.ms holds a counterfactual derived there against.
+//
+// Only the slices from the zeroed one on are written: the ones before it are reference.kb's
+// own numbers, because a sentence cannot change what was already read.
+//
+// Written by tools/dbnref/Program.cs --zero 6.
+
+// sentence 7, with no evidence
+has-reference-log-alpha(row-6-state-0, -806.0741029388978)
+has-reference-log-alpha(row-6-state-1, -803.8683176810468)
+has-reference-log-alpha(row-6-state-2, -806.3422587706563)
+has-reference-log-alpha(row-6-state-3, -805.3959734268386)
+has-reference-log-alpha(row-6-state-4, -805.7939560721895)
+has-reference-log-alpha(row-6-state-5, -809.7767932023772)
+has-reference-posterior(row-6-state-0, 0.07061979436565446)
+has-reference-posterior(row-6-state-1, 0.6410424866209288)
+has-reference-posterior(row-6-state-2, 0.05400921320370512)
+has-reference-posterior(row-6-state-3, 0.13913434688680573)
+has-reference-posterior(row-6-state-4, 0.09345287937527644)
+has-reference-posterior(row-6-state-5, 0.001741279547629528)
+
+// sentence 8
+has-reference-log-alpha(row-7-state-0, -939.7737869492996)
+has-reference-log-alpha(row-7-state-1, -923.3571996412545)
+has-reference-log-alpha(row-7-state-2, -935.1280183214637)
+has-reference-log-alpha(row-7-state-3, -910.262321159245)
+has-reference-log-alpha(row-7-state-4, -935.6072213629616)
+has-reference-log-alpha(row-7-state-5, -943.9689615500879)
+has-reference-posterior(row-7-state-0, 1.525219544206874e-13)
+has-reference-posterior(row-7-state-1, 2.055727952877671e-06)
+has-reference-posterior(row-7-state-2, 1.588415224386309e-11)
+has-reference-posterior(row-7-state-3, 0.9999979442461716)
+has-reference-posterior(row-7-state-4, 9.83668590887019e-12)
+has-reference-posterior(row-7-state-5, 2.2982177892179175e-15)
+

@@ -1,0 +1,95 @@
+// data/dbn/zero/2.kb — doc-dbn's answers with sentence 3 silent.
+//
+// The model in ../facts.kb, and that sentence's emission row set to 0 for every state. A log
+// likelihood of 0 everywhere is a sentence that says nothing, so HmmMath.Forward over this
+// matrix is what test/dbn.ms holds a counterfactual derived there against.
+//
+// Only the slices from the zeroed one on are written: the ones before it are reference.kb's
+// own numbers, because a sentence cannot change what was already read.
+//
+// Written by tools/dbnref/Program.cs --zero 2.
+
+// sentence 3, with no evidence
+has-reference-log-alpha(row-2-state-0, -523.1071953678867)
+has-reference-log-alpha(row-2-state-1, -524.0636606879923)
+has-reference-log-alpha(row-2-state-2, -525.565823237945)
+has-reference-log-alpha(row-2-state-3, -527.9799271261473)
+has-reference-log-alpha(row-2-state-4, -524.1766556166804)
+has-reference-log-alpha(row-2-state-5, -527.8792075463123)
+has-reference-posterior(row-2-state-0, 0.546713851357512)
+has-reference-posterior(row-2-state-1, 0.21007407818542326)
+has-reference-posterior(row-2-state-2, 0.04677260516567388)
+has-reference-posterior(row-2-state-3, 0.004183690633343975)
+has-reference-posterior(row-2-state-4, 0.18762875312609614)
+has-reference-posterior(row-2-state-5, 0.004627021531950739)
+
+// sentence 4
+has-reference-log-alpha(row-3-state-0, -634.3345135394359)
+has-reference-log-alpha(row-3-state-1, -608.3969593105895)
+has-reference-log-alpha(row-3-state-2, -637.4340925768746)
+has-reference-log-alpha(row-3-state-3, -644.4849726504747)
+has-reference-log-alpha(row-3-state-4, -634.7898581044494)
+has-reference-log-alpha(row-3-state-5, -644.2497154219027)
+has-reference-posterior(row-3-state-0, 5.4383020395995115e-12)
+has-reference-posterior(row-3-state-1, 0.9999999999908669)
+has-reference-posterior(row-3-state-2, 2.4509432307974155e-13)
+has-reference-posterior(row-3-state-3, 2.1240999251461743e-16)
+has-reference-posterior(row-3-state-4, 3.449131023462147e-12)
+has-reference-posterior(row-3-state-5, 2.687483829706886e-16)
+
+// sentence 5
+has-reference-log-alpha(row-4-state-0, -670.7087380796728)
+has-reference-log-alpha(row-4-state-1, -655.8701142656522)
+has-reference-log-alpha(row-4-state-2, -679.8776641325428)
+has-reference-log-alpha(row-4-state-3, -680.3841612472576)
+has-reference-log-alpha(row-4-state-4, -673.4758876727731)
+has-reference-log-alpha(row-4-state-5, -687.4543660689897)
+has-reference-posterior(row-4-state-0, 3.5947392412467544e-07)
+has-reference-posterior(row-4-state-1, 0.9999996178763566)
+has-reference-posterior(row-4-state-2, 3.7467386712584695e-11)
+has-reference-posterior(row-4-state-3, 2.257794968182476e-11)
+has-reference-posterior(row-4-state-4, 2.2589654764681222e-08)
+has-reference-posterior(row-4-state-5, 1.9192588894676226e-14)
+
+// sentence 6
+has-reference-log-alpha(row-5-state-0, -721.9349482914595)
+has-reference-log-alpha(row-5-state-1, -702.2666178174625)
+has-reference-log-alpha(row-5-state-2, -728.1871630385565)
+has-reference-log-alpha(row-5-state-3, -725.8197693253386)
+has-reference-log-alpha(row-5-state-4, -720.4508730217024)
+has-reference-log-alpha(row-5-state-5, -734.0861802265051)
+has-reference-posterior(row-5-state-0, 2.8717894790874455e-09)
+has-reference-posterior(row-5-state-1, 0.999999984396512)
+has-reference-posterior(row-5-state-2, 5.531593221706955e-12)
+has-reference-posterior(row-5-state-3, 5.901960001892851e-11)
+has-reference-posterior(row-5-state-4, 1.2667132125118758e-08)
+has-reference-posterior(row-5-state-5, 1.5168394748573184e-14)
+
+// sentence 7
+has-reference-log-alpha(row-6-state-0, -781.3916079373056)
+has-reference-log-alpha(row-6-state-1, -749.7247583288371)
+has-reference-log-alpha(row-6-state-2, -758.2241638679133)
+has-reference-log-alpha(row-6-state-3, -762.9875593370319)
+has-reference-log-alpha(row-6-state-4, -764.7257320063808)
+has-reference-log-alpha(row-6-state-5, -769.1303093551409)
+has-reference-posterior(row-6-state-0, 1.76674006620296e-14)
+has-reference-posterior(row-6-state-1, 0.9997944056235452)
+has-reference-posterior(row-6-state-2, 0.00020354750213628228)
+has-reference-posterior(row-6-state-3, 1.737598407486964e-06)
+has-reference-posterior(row-6-state-4, 3.0554178464946027e-07)
+has-reference-posterior(row-6-state-5, 3.7341088477208805e-09)
+
+// sentence 8
+has-reference-log-alpha(row-7-state-0, -886.393722665124)
+has-reference-log-alpha(row-7-state-1, -869.3780665357533)
+has-reference-log-alpha(row-7-state-2, -881.9906273950048)
+has-reference-log-alpha(row-7-state-3, -856.5661101154788)
+has-reference-log-alpha(row-7-state-4, -882.3902356321139)
+has-reference-log-alpha(row-7-state-5, -893.1887238888528)
+has-reference-posterior(row-7-state-0, 1.1118117937794833e-13)
+has-reference-posterior(row-7-state-1, 2.7279527234515733e-06)
+has-reference-posterior(row-7-state-2, 9.083877223188362e-12)
+has-reference-posterior(row-7-state-3, 0.9999972720319897)
+has-reference-posterior(row-7-state-4, 6.091490951140381e-12)
+has-reference-posterior(row-7-state-5, 1.2445138684535498e-16)
+

@@ -1,0 +1,41 @@
+// data/dbn/alt/zero/2.kb — doc-dbn's answers with sentence 3 silent.
+//
+// The model in ../facts.kb, and that sentence's emission row set to 0 for every state. A log
+// likelihood of 0 everywhere is a sentence that says nothing, so HmmMath.Forward over this
+// matrix is what test/dbn.ms holds a counterfactual derived there against.
+//
+// Only the slices from the zeroed one on are written: the ones before it are reference.kb's
+// own numbers, because a sentence cannot change what was already read.
+//
+// Written by tools/dbnref/Program.cs --zero 2.
+
+// sentence 3, with no evidence
+has-reference-log-alpha(row-2-state-0, -509.629187640563)
+has-reference-log-alpha(row-2-state-1, -509.8227804942946)
+has-reference-log-alpha(row-2-state-2, -510.25151596269245)
+has-reference-log-alpha(row-2-state-3, -511.20997163385266)
+has-reference-posterior(row-2-state-0, 0.38963563190251127)
+has-reference-posterior(row-2-state-1, 0.32105715861835066)
+has-reference-posterior(row-2-state-2, 0.20911486684377897)
+has-reference-posterior(row-2-state-3, 0.08019234263535917)
+
+// sentence 4
+has-reference-log-alpha(row-3-state-0, -631.9965975413879)
+has-reference-log-alpha(row-3-state-1, -621.099466558067)
+has-reference-log-alpha(row-3-state-2, -599.8694257922685)
+has-reference-log-alpha(row-3-state-3, -624.6089936601769)
+has-reference-posterior(row-3-state-0, 1.1151841544060286e-14)
+has-reference-posterior(row-3-state-1, 6.024353456665439e-10)
+has-reference-posterior(row-3-state-2, 0.999999999379534)
+has-reference-posterior(row-3-state-3, 1.8019477341435718e-11)
+
+// sentence 5
+has-reference-log-alpha(row-4-state-0, -678.3641947055024)
+has-reference-log-alpha(row-4-state-1, -668.9539875371197)
+has-reference-log-alpha(row-4-state-2, -648.9909634415853)
+has-reference-log-alpha(row-4-state-3, -669.6853587231711)
+has-reference-posterior(row-4-state-0, 1.7513290237311329e-13)
+has-reference-posterior(row-4-state-1, 2.138793186117755e-09)
+has-reference-posterior(row-4-state-2, 0.9999999968317403)
+has-reference-posterior(row-4-state-3, 1.0292913463427635e-09)
+

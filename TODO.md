@@ -182,29 +182,32 @@ because for an aggregate the third field is a body.
     its own log alphas. The naming trap is a schema with a hole at that size, so the cells are
     declared by one family line, `has-log-transition-to-*(number, unique(number))`.
 
-14. **What the knowledge base adds to a doc-dbn result. Set 2026-12-03, not started.** Parity says
-    this engine *reproduces* doc-dbn; it does not yet say the reproduction is worth having, and
-    the case for the work is provenance and interrogation rather than throughput (below, *What
-    this buys*). The target is one demonstration, on `data/dbn/` and on the four-state model
-    beside it, of a question doc-dbn's API cannot answer and this knowledge base answers by
-    derivation:
+14. **What the knowledge base adds to a doc-dbn result. Set 2026-12-03, two thirds done.**
+    Parity says this engine *reproduces* doc-dbn; it does not yet say the reproduction is worth
+    having, and the case for the work is provenance and interrogation rather than throughput
+    (below, *What this buys*). The target is one demonstration, on `data/dbn/` and on the
+    four-state model beside it, of a question doc-dbn's API cannot answer and this knowledge base
+    answers by derivation:
 
-    * **Attribution.** `/why` on a derived posterior names the slices and the CPT cells it stood
-      on, down to the sentences' evidence - which is the thing `ForwardFilterEngine` returns no
-      handle on.
-    * **A counterfactual.** Set one sentence's evidence to "no evidence" (its
-      `has-log-likelihood` rows at 0) and derive the rest of the chain again: the knowledge base
-      answers "slice 7 would read p' instead of p". doc-dbn confirms it by being handed the same
-      zeroed row, because `HmmMath.Forward` takes an emission matrix the document never had. The
-      tool gains a `--zero <slice>` flag so that confirmation is a command, not a hand edit.
-    * **A ranking.** For one slice, the sentence whose removal moves its posterior most, by
-      deriving the counterfactual once per sentence. That is the question a reader of a document
-      actually has, and no doc-dbn entry point takes it.
+    * **Attribution. Not started.** `/why` on a derived posterior names the slices and the CPT
+      cells it stood on, down to the sentences' evidence - which is the thing
+      `ForwardFilterEngine` returns no handle on.
+    * **A counterfactual. Done 2026-12-03.** `tools/dbnref --zero <t>` writes doc-dbn's answer for
+      a sentence carrying no evidence (an emission row of 0 everywhere), and `test/dbn.ms` derives
+      the same answer here - the slices before it stand, the rest is derived again - for sentences
+      2 to 8 of the shipped chain and 2 to 5 of the four-state one. Every slice of every one of
+      those 28 + 10 derivations is within 3.4e-13 and 1.1e-13 of doc-dbn's. Sentence 1 is out of
+      reach on purpose: slice 0's alphas are facts with that evidence already inside them. In
+      [DONE.md](DONE.md).
+    * **A ranking. Done 2026-12-03.** The same derivations say how far each silent sentence moves
+      the last slice's belief, measured on the log alphas because a saturated posterior would read
+      as no movement at all: the shipped document's last slice leans on sentences 8, 7 and 6 by
+      119.54, 4.55 and 0.02, the four-state model's on 5 and 4 by 63.81 and 5.61. The figures are
+      the check's own name, so a rerun reports them.
 
-    Done when `test/dbn.ms` derives every single-sentence counterfactual of the eight-slice chain
-    (56 of them: one per sentence and later slice) and holds each against the harness's zeroed-row
-    answer within 1e-9, the same runs on the four-state model, and DONE.md then carries the
-    ranking for one slice of the shipped document with the three sentences it names.
+    What is left is attribution, and it is the one a reader asks for first: a proof tree under
+    `has-posterior(row-7-state-3, p)` that names the slices, the cells and the sentences the number
+    stood on.
 
 The folds' design, and what landed, are in [DONE.md](DONE.md).
 
