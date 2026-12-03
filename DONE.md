@@ -835,3 +835,15 @@ lines** - four cells and four sentences to a slice - and its stitched trace with
 the 12 sentences of its slices 2 to 4 and its 16 cells. The tree is a walk of the network
 asked, not of the shipped chain: nothing in the derivations is steadier than the rules every
 model here shares.
+
+**A published bullet, named.** doc-dbn's REPL writes a summary as bullet points and nothing behind
+them, so a bullet is the question to take to these facts. `data/dbn/paper/` is one of those papers:
+arXiv 2110.04480v1, 282 sentences to doc-dbn's reader, written out by the same tool from its HTML -
+the writer reads through doc-dbn's own document readers now, so a `.html` is extracted by its
+`HtmlTextExtractor` rather than by a regex here. Across the twelve bullets the REPL prints, the
+slices are 3, 4, 20, 21, 45, 70, 156, 173, 222, 268, 269 and 275, and the fifth sentence - "We
+introduce Bayesian Active Summarization (BAS), as a method of combining active learning methods with
+state-of-the-art summarization models" - carries a **126-line** tree over four states and five
+slices that names the row, the words it read, the four cells that state names and the alphas it
+moved from. `--report` prints that ledger a line a sentence, which is how the mapping above was
+read; the paper's own file is not checked in, since the facts are the network.

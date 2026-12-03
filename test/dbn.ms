@@ -14,7 +14,10 @@
 // rather than printing one. data/dbn/zero/ holds doc-dbn's answers with one sentence carrying no
 // evidence, which is what the counterfactuals below are held against: the knowledge base zeroes
 // that sentence's rows itself and derives the rest of the chain. The bench in DONE.md prices a
-// step; this is the claim itself, on numbers nobody here worked out.
+// step; this is the claim itself, on numbers nobody here worked out. data/dbn/paper/ is a paper's
+// own chain - four states over the first five sentences of arXiv 2110.04480v1, written by the same
+// tool from its HTML - and it is here so one check can ask a bullet of doc-dbn's summary what it
+// stood on.
 
 run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 	"Checks the model's schema, its filter against doc-dbn's, and the family line the cells need."
@@ -501,4 +504,17 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 	// this chain than the counterfactuals are: it is a walk over a network, whichever one.
 	attribution(h, {"label": "the four-state model's ", "folder": "../data/dbn/alt", "states": 4,
 		"slices": 5, "t": t}, alternate)
+
+	// ── One of a paper's summary bullets ───────────────────────────────────
+	// doc-dbn's REPL writes a summary as bullet points and nothing behind them, so a bullet is
+	// what these facts get asked about instead. 2110.04480v1's "We introduce Bayesian Active
+	// Summarization (BAS), as a method of combining active learning methods with state-of-the-art
+	// summarization models" is one of them - the fifth sentence the reader finds in the paper -
+	// and the tree under its posterior names the row, the words that row read and the cells it
+	// moved through. The chain is doc-dbn's own, written by tools/dbnref from the paper's text
+	// rather than from a sample written for the purpose.
+	paper = {"label": "the paper's BAS bullet: ", "folder": "../data/dbn/paper", "states": 4,
+		"slices": 5, "t": t}
+	bullets = parity(h, paper)
+	attribution(h, paper, bullets)
 end function

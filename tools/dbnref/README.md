@@ -27,6 +27,28 @@ trained on the whole document — 179 sentences for the sample here — and filt
 The run is deterministic — a fixed seed, no clock, no network — so a regenerated file that diffs
 clean against the one before it is the check that it still is.
 
+## Reading a paper
+
+    PAPER=../../../doc-dbn/samples/bayesian_networking/2110.04480v1.html
+    dotnet run -c Release -- $PAPER 400 --states 4 --report
+
+`--report` writes nothing: it prints one line a sentence — the slice, the state the filter settles
+on, its posterior and the sentence's words — which is how a reader finds a summary bullet in the
+document and sees which slice it is. 2110.04480v1 is 282 sentences to doc-dbn's reader, and the
+twelve bullets its REPL prints fall on slices 3, 4, 20, 21, 45, 70, 156, 173, 222, 268, 269 and
+275.
+
+The document is read by the reader doc-dbn selects, so a `.html` is extracted by its own
+`HtmlTextExtractor` and a `.md` is plain text. `data/dbn/paper/` is that paper's chain — four
+states over its first five sentences, written by
+
+    dotnet run -c Release -- $PAPER 5 --states 4 --out ../../data/dbn/paper
+
+— and it earns its place by one check: the fifth sentence is the paper's BAS bullet, and
+`test/dbn.ms` holds the proof tree under its posterior to what a bullet leaves out. The paper's
+own file is not checked in, because the facts are the network and the network is what a check
+reads.
+
 ## What it writes, and what it does not
 
 Two files. `facts.kb` is the network: a row a slice with its evidence, the transition CPT as cells

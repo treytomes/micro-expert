@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using DocDbn.Core.Documents;
 using DocDbn.Core.Inference;
 using DocDbn.Core.Network;
 using DocDbn.Core.Probability;
@@ -11,10 +12,12 @@ using DocDbn.Core.Summarization;
 // state count, another state name or another length needs no edit here.
 //
 //   dotnet run -c Release -- <document> [slices] [--states k] [--out dir] [--zero t]
+//                          [--report]
 //
 //   ... tests/data/dbn, 8 sentences, 6 states
 //   ... --states 4 --out ../../data/dbn/alt   the second model the checks run
 //   ... --zero 3                              one sentence's evidence set to nothing
+//   ... --report                              one line a sentence, with its state and how sure
 //   ... --selftest                             the two shapes the writer refuses
 //
 // It writes two files into the output folder: facts.kb, the network as facts, and reference.kb,
@@ -42,11 +45,12 @@ if (args.Length > 0 && args[0] == "--selftest")
 var document = args.Length > 0
 	? args[0]
 	: throw new ArgumentException(
-		"usage: dbnref <document> [slices] [--states k] [--out dir] [--zero t]");
+		"usage: dbnref <document> [slices] [--states k] [--out dir] [--zero t] [--report]");
 var slices = 8;
 var states = 6;
 var outDir = "../../data/dbn";
 var zero = -1;
+var report = false;
 for (var at = 1; at < args.Length; at++)
 {
 	switch (args[at])
@@ -60,13 +64,18 @@ for (var at = 1; at < args.Length; at++)
 		case "--zero":
 			zero = int.Parse(args[++at], CultureInfo.InvariantCulture);
 			break;
+		case "--report":
+			report = true;
+			break;
 		default:
 			slices = int.Parse(args[at], CultureInfo.InvariantCulture);
 			break;
 	}
 }
 
-var text = File.ReadAllText(document);
+// The document is read by the reader doc-dbn itself selects, so a paper's .html is extracted by
+// its own HtmlTextExtractor rather than by a regex here, and a .md is plain text.
+var text = DocumentReaders.SelectFor(document).ReadAsync(document).GetAwaiter().GetResult().Text;
 var all = SentenceReader.FromText(text)
 	.Select(s => (IReadOnlyList<string>)s.Words)
 	.ToList();
@@ -97,6 +106,12 @@ for (var t = 0; t < sentences.Count; t++)
 }
 
 var chain = Read(model.ToNetwork(), emission);
+if (report)
+{
+	Say(chain, all, Path.GetFileName(document));
+	return;
+}
+
 var source = new Provenance(Label(outDir), Path.GetFileName(document), all.Count, sentences.Count,
 	options);
 
@@ -364,6 +379,29 @@ static void WriteReference(Chain chain, string path, Provenance source)
 	}
 
 	Write(path, lines);
+}
+
+// A human-readable ledger of the chain: one line a sentence, with the state the filter settles
+// on and how sure it is, so a reader can find a summary bullet and see which slice it is.
+static void Say(Chain chain, List<IReadOnlyList<string>> all, string name)
+{
+	var posteriors = new ForwardFilterEngine().Filter(chain.Network, chain.Emission, chain.Variable);
+	Console.WriteLine(name + ": " + chain.States.Count + " states over the first " +
+		chain.Emission.Length + " of its " + all.Count + " sentences");
+	for (var t = 0; t < chain.Emission.Length; t++)
+	{
+		var best = 0;
+		for (var s = 1; s < chain.States.Count; s++)
+		{
+			if (posteriors[t][chain.States[s]] > posteriors[t][chain.States[best]])
+			{
+				best = s;
+			}
+		}
+
+		Console.WriteLine(t + ".  state " + best + "  p=" + N(posteriors[t][chain.States[best]]) +
+			"  " + string.Join(" ", all[t]));
+	}
 }
 
 // One sentence carrying no evidence at all: its emission row is 0 for every state, so the forward

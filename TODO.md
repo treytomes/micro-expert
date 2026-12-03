@@ -197,7 +197,9 @@ because for an aggregate the third field is a body.
       sentences of slices 2 to 7 and all 36 CPT cells, which is the thing
       `ForwardFilterEngine` returns no handle on. The four-state model answers the same
       question on its own chain: 126 lines, the 12 sentences of its slices 2 to 4 and its 16
-      cells. In [DONE.md](DONE.md).
+      cells. `data/dbn/paper/` is the check on a real summary: arXiv 2110.04480v1's twelve
+      bullets fall on slices 3, 4, 20, 21, 45, 70, 156, 173, 222, 268, 269 and 275, and the tree
+      under the BAS bullet names the row, its words and its cells. In [DONE.md](DONE.md).
     * **A counterfactual. Done 2026-12-03.** `tools/dbnref --zero <t>` writes doc-dbn's answer for
       a sentence carrying no evidence (an emission row of 0 everywhere), and `test/dbn.ms` derives
       the same answer here - the slices before it stand, the rest is derived again - for sentences
