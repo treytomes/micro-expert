@@ -443,7 +443,7 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 			not names("has-log-likelihood(row-" + (last - 1) + "-state-"))
 
 		h.check(one["label"] + "its tree is a walk and not one line (" + lines.len + " lines)",
-			lines.len > 100)
+			lines.len > 10 * one["states"])
 
 		// The walk continues past the facts the first tree stopped at by asking each slice the same
 		// way: the trees parity kept while it stepped the chain, stitched, read back to sentence 2.
@@ -497,4 +497,8 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 
 	attribution(h, {"label": "", "folder": "../data/dbn", "states": 6, "slices": 8, "t": t},
 		shipped)
+	// The four-state model gets the same question, because a proof tree is no more a property of
+	// this chain than the counterfactuals are: it is a walk over a network, whichever one.
+	attribution(h, {"label": "the four-state model's ", "folder": "../data/dbn/alt", "states": 4,
+		"slices": 5, "t": t}, alternate)
 end function

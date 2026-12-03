@@ -829,3 +829,9 @@ six sentences each - and all 36 cells of the CPT; with slice 8's six in the tree
 sentence but the first is named, and the first is out of reach for the reason the counterfactuals
 leave it out. Both live in `test/dbn.ms`, and the line counts are checks too, so a proof that
 quietly lost a branch fails rather than passing as a shorter tree.
+
+**The four-state model too.** The same question over `data/dbn/alt` comes back with **126
+lines** - four cells and four sentences to a slice - and its stitched trace with **416 lines**,
+the 12 sentences of its slices 2 to 4 and its 16 cells. The tree is a walk of the network
+asked, not of the shipped chain: nothing in the derivations is steadier than the rules every
+model here shares.

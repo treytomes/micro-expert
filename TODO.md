@@ -193,9 +193,11 @@ because for an aggregate the third field is a body.
       the shipped chain is 246 lines: the row and its slice, the words all six rows of that slice
       read, the transition name and the six cells it names with the alphas they moved from. The
       walk stops at those alphas because a slice is what the filter derives at a time and slice 6
-      is a fact by then. Stepped back a slice at a time and stitched, the trees name all 42
-      sentence-evidence facts of the document and all 36 CPT cells, which is the thing
-      `ForwardFilterEngine` returns no handle on. In [DONE.md](DONE.md).
+      is a fact by then. Stepped back a slice at a time and stitched, the trees name the 36
+      sentences of slices 2 to 7 and all 36 CPT cells, which is the thing
+      `ForwardFilterEngine` returns no handle on. The four-state model answers the same
+      question on its own chain: 126 lines, the 12 sentences of its slices 2 to 4 and its 16
+      cells. In [DONE.md](DONE.md).
     * **A counterfactual. Done 2026-12-03.** `tools/dbnref --zero <t>` writes doc-dbn's answer for
       a sentence carrying no evidence (an emission row of 0 everywhere), and `test/dbn.ms` derives
       the same answer here - the slices before it stand, the rest is derived again - for sentences
