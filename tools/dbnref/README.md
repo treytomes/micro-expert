@@ -32,11 +32,16 @@ clean against the one before it is the check that it still is.
     PAPER=../../../doc-dbn/samples/bayesian_networking/2110.04480v1.html
     dotnet run -c Release -- $PAPER 400 --states 4 --report
 
-`--report` writes nothing: it prints one line a sentence — the slice, the state the filter settles
-on, its posterior and the sentence's words — which is how a reader finds a summary bullet in the
-document and sees which slice it is. 2110.04480v1 is 282 sentences to doc-dbn's reader, and the
-twelve bullets its REPL prints fall on slices 3, 4, 20, 21, 45, 70, 156, 173, 222, 268, 269 and
-275.
+`--report` writes nothing, and it prints one block a sentence: the sentence's words, read back out
+of the `has-sentence` fact the writer would write so a bullet is named the way the facts name it;
+the state the filter settles on with its posterior to four places; and the tree under that
+posterior — the filter's own step, one slice deep. The step is the posterior, its row's alpha
+(the state, the evidence it read, and each cell a predecessor came through) and the slice before
+as facts, whose own step is the block above, so a reader follows the whole derivation down the
+blocks without running `test/dbn.ms`. The alphas beside the posterior agree with
+`has-reference-log-alpha` to the last digit, and the posteriors with `has-reference-posterior` to
+four places. 2110.04480v1 is 282 sentences to doc-dbn's reader, and the twelve bullets its REPL
+prints fall on slices 3, 4, 20, 21, 45, 70, 156, 173, 222, 268, 269 and 275.
 
 The document is read by the reader doc-dbn selects, so a `.html` is extracted by its own
 `HtmlTextExtractor` and a `.md` is plain text. `data/dbn/paper/` is that paper's chain — four
@@ -50,9 +55,9 @@ own file is not checked in, because the facts are the network and the network is
 reads.
 
 `--words` writes one `has-sentence(t, "...")` fact a slice: no rule reads it, and it is there so
-the check can read the sentence back out of the facts and say slice 4 is the bullet, rather than
-saying so in a comment. A document whose sentences move fails it, which is the difference between
-a check and a claim.
+the report and the check read the sentence back out of the facts rather than out of the document.
+The check says slice 4 is the bullet from that fact, so a document whose sentences move fails it,
+which is the difference between a check and a claim.
 
 ## What it writes, and what it does not
 

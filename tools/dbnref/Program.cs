@@ -17,7 +17,8 @@ using DocDbn.Core.Summarization;
 //   ... tests/data/dbn, 8 sentences, 6 states
 //   ... --states 4 --out ../../data/dbn/alt   the second model the checks run
 //   ... --zero 3                              one sentence's evidence set to nothing
-//   ... --report                              one line a sentence, with its state and how sure
+//   ... --report                              one block a sentence: its words, the posterior
+//                                             it settles on and the tree under it; writes nothing
 //   ... --words                               each slice's sentence, as a fact of its own
 //   ... --selftest                             the two shapes the writer refuses
 //
@@ -113,7 +114,7 @@ for (var t = 0; t < sentences.Count; t++)
 var chain = Read(model.ToNetwork(), emission);
 if (report)
 {
-	Say(chain, all, Path.GetFileName(document));
+	Say(chain, all, SentenceFacts(sentences), Path.GetFileName(document));
 	return;
 }
 
@@ -128,7 +129,7 @@ if (zero >= 0)
 }
 
 WriteFacts(chain, Path.Combine(outDir, "facts.kb"), source,
-	words ? sentences.Select(s => string.Join(" ", s).Replace("\"", string.Empty)).ToList() : null);
+	words ? SentenceFacts(sentences) : null);
 WriteReference(chain, Path.Combine(outDir, "reference.kb"), source);
 Console.WriteLine(source.Label + ": " + chain.States.Count + " states over " + sentences.Count +
 	" sentences, " + chain.Emission.Length + " rows");
@@ -247,6 +248,26 @@ static string N(double value)
 
 static string Row(int slice, int state) => "row-" + slice + "-state-" + state;
 
+// The sentence a slice is, as the fact that says so: doc-dbn's own reader's words, quoted because
+// a sentence holds spaces. No rule reads it; it is there so the report - and a check - can read the
+// sentence back out of the facts rather than out of the document.
+static List<string> SentenceFacts(IReadOnlyList<IReadOnlyList<string>> sentences)
+{
+	var facts = new List<string>(sentences.Count);
+	for (var t = 0; t < sentences.Count; t++)
+	{
+		var words = string.Join(" ", sentences[t]).Replace("\"", string.Empty);
+		facts.Add("has-sentence(" + t + ", \"" + words + "\")");
+	}
+
+	return facts;
+}
+
+// The words a sentence's fact carries: the fact is has-sentence(t, "words"), and the report reads
+// the sentence back out of it rather than out of the document again.
+static string Sentence(string fact) =>
+	fact[(fact.IndexOf(", \"", StringComparison.Ordinal) + 3)..^2];
+
 static string[] Header(Chain chain, Provenance source)
 {
 	var states = chain.States.Count;
@@ -282,7 +303,8 @@ static string[] Header(Chain chain, Provenance source)
 	return [.. lines];
 }
 
-static void WriteFacts(Chain chain, string path, Provenance source, IReadOnlyList<string>? words)
+static void WriteFacts(Chain chain, string path, Provenance source,
+	IReadOnlyList<string>? sentences)
 {
 	var lines = new List<string>(Header(chain, source))
 	{
@@ -296,9 +318,9 @@ static void WriteFacts(Chain chain, string path, Provenance source, IReadOnlyLis
 		lines.Add("// sentence " + (t + 1) + " of the document");
 		// The words, when --words asks for them: inertia under these rules, but the fact is what
 		// lets a check say which sentence an answer came from rather than saying so in a comment.
-		if (words != null)
+		if (sentences != null)
 		{
-			lines.Add("has-sentence(" + t + ", \"" + words[t] + "\")");
+			lines.Add(sentences[t]);
 		}
 		for (var s = 0; s < chain.States.Count; s++)
 		{
@@ -395,15 +417,24 @@ static void WriteReference(Chain chain, string path, Provenance source)
 
 // A human-readable ledger of the chain: one line a sentence, with the state the filter settles
 // on and how sure it is, so a reader can find a summary bullet and see which slice it is.
-static void Say(Chain chain, List<IReadOnlyList<string>> all, string name)
+// The report, one block a slice: the words, read back out of the sentence's fact rather than out
+// of the document a second time, the state the filter settles on with its posterior to four places,
+// and the step that posterior stood on. The step is the filter's own tree, one slice deep: the
+// posterior, its row's alpha, the facts the alpha reads and the cells it moved through, then the
+// slice before as facts - whose own step is the block above, so the whole derivation is read by
+// reading the blocks in order rather than printed a second time under every slice.
+static void Say(Chain chain, IReadOnlyList<IReadOnlyList<string>> all,
+	IReadOnlyList<string> sentences, string name)
 {
+	var states = chain.States.Count;
 	var posteriors = new ForwardFilterEngine().Filter(chain.Network, chain.Emission, chain.Variable);
-	Console.WriteLine(name + ": " + chain.States.Count + " states over the first " +
-		chain.Emission.Length + " of its " + all.Count + " sentences");
+	var alphas = Alphas(chain);
+	Console.WriteLine(name + ": " + states + " states over the first " + chain.Emission.Length +
+		" of its " + all.Count + " sentences");
 	for (var t = 0; t < chain.Emission.Length; t++)
 	{
 		var best = 0;
-		for (var s = 1; s < chain.States.Count; s++)
+		for (var s = 1; s < states; s++)
 		{
 			if (posteriors[t][chain.States[s]] > posteriors[t][chain.States[best]])
 			{
@@ -411,9 +442,96 @@ static void Say(Chain chain, List<IReadOnlyList<string>> all, string name)
 			}
 		}
 
-		Console.WriteLine(t + ".  state " + best + "  p=" +
-			N(Math.Round(posteriors[t][chain.States[best]], 4)) + "  " + string.Join(" ", all[t]));
+		var p = posteriors[t][chain.States[best]];
+		Console.WriteLine();
+		Console.WriteLine((t + 1) + ".  state " + best + "  p=" + N(Math.Round(p, 4)));
+		Console.WriteLine("    " + Sentence(sentences[t]));
+		Console.WriteLine("    has-posterior(" + Row(t, best) + ", " + N(Math.Round(p, 4)) + ")");
+		Console.WriteLine("      at-slice(" + Row(t, best) + ", " + t + ")");
+		Console.WriteLine("      has-log-alpha(" + Row(t, best) + ", " + N(alphas[t][best]) +
+			")" + (t == 0 ? "  (a fact)" : string.Empty));
+		if (t > 0)
+		{
+			Alpha(chain, alphas, t, best);
+		}
+
+		for (var s = 0; s < states; s++)
+		{
+			if (s == best) continue;
+			Console.WriteLine("      has-log-alpha(" + Row(t, s) + ", " + N(alphas[t][s]) +
+				")  (the slice's mass)");
+		}
 	}
+}
+
+// One row's alpha, spelled out: the state it is, the evidence it read and the cell each
+// predecessor came through. The slice before is derived in the block above rather than under this
+// one, and each line there says so instead of calling a derivation a fact.
+static void Alpha(Chain chain, double[][] alphas, int t, int best)
+{
+	const string indent = "        ";
+	var states = chain.States.Count;
+	Console.WriteLine(indent + "is-state(" + Row(t, best) + ", " + best + ")");
+	Console.WriteLine(indent + "has-log-likelihood(" + Row(t, best) + ", " +
+		N(chain.Emission[t][best]) + ")");
+	for (var from = 0; from < states; from++)
+	{
+		Console.WriteLine(indent + "has-log-transition-to-" + best + "(" + from + ", " +
+			N(chain.LogTransition[from][best]) + ")");
+		Console.WriteLine(indent + "  has-log-alpha(" + Row(t - 1, from) + ", " +
+			N(alphas[t - 1][from]) + ")  (its own step is above)");
+	}
+}
+
+// The chain's alphas, by the recurrence data/dbn/rules.kb proves: slice 0's is its prior times
+// its evidence, and a later one is its evidence over the mass the slice before hands on through
+// the cell its state names. Used to print the tree, not to answer anything: the posteriors beside
+// the numbers come from doc-dbn's engine, and the alphas are what that answer was built from.
+static double[][] Alphas(Chain chain)
+{
+	var states = chain.States.Count;
+	var alphas = new double[chain.Emission.Length][];
+	alphas[0] = new double[states];
+	for (var s = 0; s < states; s++)
+	{
+		alphas[0][s] = chain.LogInitial[s] + chain.Emission[0][s];
+	}
+
+	for (var t = 1; t < chain.Emission.Length; t++)
+	{
+		alphas[t] = new double[states];
+		for (var to = 0; to < states; to++)
+		{
+			var carried = new double[states];
+			for (var from = 0; from < states; from++)
+			{
+				carried[from] = alphas[t - 1][from] + chain.LogTransition[from][to];
+			}
+
+			alphas[t][to] = chain.Emission[t][to] + LogSumExp(carried);
+		}
+	}
+
+	return alphas;
+}
+
+// log(sum(exp(v))) over the rows a state carries, shifted by the largest so a row far below it
+// contributes nothing rather than underflowing to zero.
+static double LogSumExp(IReadOnlyList<double> values)
+{
+	var most = double.NegativeInfinity;
+	foreach (var value in values)
+	{
+		if (value > most) most = value;
+	}
+
+	var total = 0.0;
+	foreach (var value in values)
+	{
+		total += Math.Exp(value - most);
+	}
+
+	return most + Math.Log(total);
 }
 
 // One sentence carrying no evidence at all: its emission row is 0 for every state, so the forward
