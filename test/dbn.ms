@@ -166,6 +166,15 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 		end function
 
 		kept = chain + start
+		// Slice 0's alphas are facts rather than a derivation, so they are held here: the writer
+		// writes them from the prior times that slice's evidence, and doc-dbn's answers carry the
+		// same four numbers.
+		worstStart = 0
+		for fact in start
+			d = abs(fact.object - wanted[fact.subject]["alpha"])
+			if d > worstStart then worstStart = d
+		end for
+		h.check(one["label"] + "slice 0's alphas are doc-dbn's", worstStart <= 1e-9)
 		for fact in rows[0]
 			if fact.predicate != "has-log-likelihood" then kept.push(fact)
 		end for

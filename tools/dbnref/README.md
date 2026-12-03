@@ -43,6 +43,16 @@ blocks without running `test/dbn.ms`. The alphas beside the posterior agree with
 four places. 2110.04480v1 is 282 sentences to doc-dbn's reader, and the twelve bullets its REPL
 prints fall on slices 3, 4, 20, 21, 45, 70, 156, 173, 222, 268, 269 and 275.
 
+`--bullets` prints that block once a bullet rather than once a slice: doc-dbn's own **Summarize**
+action selects the sentences, with the settings `appsettings.yaml` ships, reading the document
+through the same paragraph-aware, hygiene-filtered reader its REPL uses, and each bullet is matched
+back to the sentence the facts are, so its slice is a slice of the chain. The chain is filtered
+over every sentence rather than the first five, because a bullet can fall anywhere in the document.
+Each block is the bullet's sentence verbatim, then the state the filter settles on and the tree
+under it, and it writes nothing. The twelve slices recorded above were read from a REPL run with
+its NLP lemmatization on, which a selection over surface words does not reproduce, so `--bullets`
+may name a different twelve.
+
 The document is read by the reader doc-dbn selects, so a `.html` is extracted by its own
 `HtmlTextExtractor` and a `.md` is plain text. `data/dbn/paper/` is that paper's chain — four
 states over its first five sentences, written by

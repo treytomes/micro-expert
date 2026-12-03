@@ -19,6 +19,9 @@ using DocDbn.Core.Summarization;
 //   ... --zero 3                              one sentence's evidence set to nothing
 //   ... --report                              one block a sentence: its words, the posterior
 //                                             it settles on and the tree under it; writes nothing
+//   ... --bullets                             doc-dbn's own summary: its bullets, each with the
+//                                             posterior it settles on and the tree under it;
+//                                             writes nothing
 //   ... --words                               each slice's sentence, as a fact of its own
 //   ... --selftest                             the two shapes the writer refuses
 //
@@ -47,12 +50,14 @@ if (args.Length > 0 && args[0] == "--selftest")
 var document = args.Length > 0
 	? args[0]
 	: throw new ArgumentException(
-		"usage: dbnref <document> [slices] [--states k] [--out dir] [--zero t] [--report] [--words]");
+		"usage: dbnref <document> [slices] [--states k] [--out dir] [--zero t] [--report]" +
+			" [--bullets] [--words]");
 var slices = 8;
 var states = 6;
 var outDir = "../../data/dbn";
 var zero = -1;
 var report = false;
+var bullets = false;
 var words = false;
 for (var at = 1; at < args.Length; at++)
 {
@@ -70,6 +75,9 @@ for (var at = 1; at < args.Length; at++)
 		case "--report":
 			report = true;
 			break;
+		case "--bullets":
+			bullets = true;
+			break;
 		case "--words":
 			words = true;
 			break;
@@ -82,9 +90,8 @@ for (var at = 1; at < args.Length; at++)
 // The document is read by the reader doc-dbn itself selects, so a paper's .html is extracted by
 // its own HtmlTextExtractor rather than by a regex here, and a .md is plain text.
 var text = DocumentReaders.SelectFor(document).ReadAsync(document).GetAwaiter().GetResult().Text;
-var all = SentenceReader.FromText(text)
-	.Select(s => (IReadOnlyList<string>)s.Words)
-	.ToList();
+var read = SentenceReader.FromText(text);
+var all = read.Select(s => (IReadOnlyList<string>)s.Words).ToList();
 var sentences = all.Take(slices).ToList();
 
 var options = new ContentModelOptions
@@ -101,20 +108,38 @@ var options = new ContentModelOptions
 // Trained on the whole document and filtered over the first `slices`, which is what makes slice 0's
 // evidence a real sentence's rather than a corpus's.
 var model = ContentModel.Train(all, options);
-var emission = new double[sentences.Count][];
-for (var t = 0; t < sentences.Count; t++)
+if (bullets)
 {
-	emission[t] = new double[model.StateCount];
-	for (var s = 0; s < model.StateCount; s++)
+	// The bullets doc-dbn's own Summarize action selects, with the settings its appsettings.yaml
+	// ships, read the way its REPL reads a document: paragraph-aware, with the hygiene filter that
+	// drops headings and dangling fragments. The facts are written from the raw split, so each bullet
+	// is matched back to the sentence it is before its block is printed - a bullet is a sentence, not
+	// an index into a different spine.
+	var origin = SentenceExtraction.ReadSentences(text);
+	var picks = ExtractiveSummarizer.SelectIndices(origin, SummaryMethod.Hmm, true,
+		SummarizerSettings(), SummaryModelSettings());
+	var where = new List<int>(picks.Count);
+	foreach (var pick in picks)
 	{
-		emission[t][s] = model.EmissionLogProbability(sentences[t], s);
+		for (var t = 0; t < all.Count; t++)
+		{
+			if (all[t].SequenceEqual(origin[pick].Words) && !where.Contains(t))
+			{
+				where.Add(t);
+				break;
+			}
+		}
 	}
+
+	Say(Read(model.ToNetwork(), Emissions(model, all)), all, SentenceFacts(all),
+		read.Select(s => s.Text).ToList(), Path.GetFileName(document), where);
+	return;
 }
 
-var chain = Read(model.ToNetwork(), emission);
+var chain = Read(model.ToNetwork(), Emissions(model, sentences));
 if (report)
 {
-	Say(chain, all, SentenceFacts(sentences), Path.GetFileName(document));
+	Say(chain, all, SentenceFacts(sentences), null, Path.GetFileName(document), null);
 	return;
 }
 
@@ -415,6 +440,45 @@ static void WriteReference(Chain chain, string path, Provenance source)
 	Write(path, lines);
 }
 
+// A chain's emission rows, one a sentence: the log of doc-dbn's per-state probability for it.
+static double[][] Emissions(ContentModel model, IReadOnlyList<IReadOnlyList<string>> sentences)
+{
+	var emission = new double[sentences.Count][];
+	for (var t = 0; t < sentences.Count; t++)
+	{
+		emission[t] = new double[model.StateCount];
+		for (var s = 0; s < model.StateCount; s++)
+		{
+			emission[t][s] = model.EmissionLogProbability(sentences[t], s);
+		}
+	}
+
+	return emission;
+}
+
+// What doc-dbn's appsettings.yaml ships for its Summarize action, so --bullets prints the bullets
+// its own run prints rather than a selection this tool chose.
+static SummarizerOptions SummarizerSettings() => new()
+{
+	Ratio = 0.2,
+	MinSentences = 3,
+	MaxSentences = 12,
+	Diversity = 0.3,
+	MinWords = 5,
+	PositionWeight = 0.25,
+};
+
+// The content-model settings the REPL's Summarize action trains with: its own clamp to six states
+// and two restarts, over the segmentation settings above.
+static ContentModelOptions SummaryModelSettings() => new()
+{
+	States = 6,
+	EmIterations = 40,
+	RandomRestarts = 2,
+	Seed = 1,
+	TopicWeight = 1.0,
+};
+
 // A human-readable ledger of the chain: one line a sentence, with the state the filter settles
 // on and how sure it is, so a reader can find a summary bullet and see which slice it is.
 // The report, one block a slice: the words, read back out of the sentence's fact rather than out
@@ -424,15 +488,19 @@ static void WriteReference(Chain chain, string path, Provenance source)
 // slice before as facts - whose own step is the block above, so the whole derivation is read by
 // reading the blocks in order rather than printed a second time under every slice.
 static void Say(Chain chain, IReadOnlyList<IReadOnlyList<string>> all,
-	IReadOnlyList<string> sentences, string name)
+	IReadOnlyList<string> sentences, IReadOnlyList<string>? texts, string name,
+	IReadOnlyList<int>? bullets)
 {
 	var states = chain.States.Count;
+	var order = bullets ?? Enumerable.Range(0, chain.Emission.Length).ToList();
 	var posteriors = new ForwardFilterEngine().Filter(chain.Network, chain.Emission, chain.Variable);
 	var alphas = Alphas(chain);
-	Console.WriteLine(name + ": " + states + " states over the first " + chain.Emission.Length +
+	Console.WriteLine(name + ": " + states + " states over " +
+		(bullets == null ? "the first " + order.Count : order.Count + " bullets") +
 		" of its " + all.Count + " sentences");
-	for (var t = 0; t < chain.Emission.Length; t++)
+	for (var at = 0; at < order.Count; at++)
 	{
+		var t = order[at];
 		var best = 0;
 		for (var s = 1; s < states; s++)
 		{
@@ -444,8 +512,9 @@ static void Say(Chain chain, IReadOnlyList<IReadOnlyList<string>> all,
 
 		var p = posteriors[t][chain.States[best]];
 		Console.WriteLine();
-		Console.WriteLine((t + 1) + ".  state " + best + "  p=" + N(Math.Round(p, 4)));
-		Console.WriteLine("    " + Sentence(sentences[t]));
+		Console.WriteLine((at + 1) + ".  " + (bullets == null ? "" : "sentence " + t + "  ") +
+			"state " + best + "  p=" + N(Math.Round(p, 4)));
+		Console.WriteLine("    " + (texts == null ? Sentence(sentences[t]) : texts[t]));
 		Console.WriteLine("    has-posterior(" + Row(t, best) + ", " + N(Math.Round(p, 4)) + ")");
 		Console.WriteLine("      at-slice(" + Row(t, best) + ", " + t + ")");
 		Console.WriteLine("      has-log-alpha(" + Row(t, best) + ", " + N(alphas[t][best]) +
