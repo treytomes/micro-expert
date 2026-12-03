@@ -182,16 +182,20 @@ because for an aggregate the third field is a body.
     its own log alphas. The naming trap is a schema with a hole at that size, so the cells are
     declared by one family line, `has-log-transition-to-*(number, unique(number))`.
 
-14. **What the knowledge base adds to a doc-dbn result. Set 2026-12-03, two thirds done.**
+14. **What the knowledge base adds to a doc-dbn result. Set 2026-12-03, done.**
     Parity says this engine *reproduces* doc-dbn; it does not yet say the reproduction is worth
     having, and the case for the work is provenance and interrogation rather than throughput
     (below, *What this buys*). The target is one demonstration, on `data/dbn/` and on the
     four-state model beside it, of a question doc-dbn's API cannot answer and this knowledge base
     answers by derivation:
 
-    * **Attribution. Not started.** `/why` on a derived posterior names the slices and the CPT
-      cells it stood on, down to the sentences' evidence - which is the thing
-      `ForwardFilterEngine` returns no handle on.
+    * **Attribution. Done 2026-12-03.** The proof tree under `has-posterior(row-7-state-3, ?p)` of
+      the shipped chain is 246 lines: the row and its slice, the words all six rows of that slice
+      read, the transition name and the six cells it names with the alphas they moved from. The
+      walk stops at those alphas because a slice is what the filter derives at a time and slice 6
+      is a fact by then. Stepped back a slice at a time and stitched, the trees name all 42
+      sentence-evidence facts of the document and all 36 CPT cells, which is the thing
+      `ForwardFilterEngine` returns no handle on. In [DONE.md](DONE.md).
     * **A counterfactual. Done 2026-12-03.** `tools/dbnref --zero <t>` writes doc-dbn's answer for
       a sentence carrying no evidence (an emission row of 0 everywhere), and `test/dbn.ms` derives
       the same answer here - the slices before it stand, the rest is derived again - for sentences
@@ -205,9 +209,8 @@ because for an aggregate the third field is a body.
       119.54, 4.55 and 0.02, the four-state model's on 5 and 4 by 63.81 and 5.61. The figures are
       the check's own name, so a rerun reports them.
 
-    What is left is attribution, and it is the one a reader asks for first: a proof tree under
-    `has-posterior(row-7-state-3, p)` that names the slices, the cells and the sentences the number
-    stood on.
+    All three are checks with their figures in their names, so a rerun reports what they came to
+    rather than asking anyone to trust the prose.
 
 The folds' design, and what landed, are in [DONE.md](DONE.md).
 

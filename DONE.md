@@ -808,5 +808,24 @@ refused by the guard's own message, and non-zero when one is accepted or when th
 chain every model here builds is refused. With both guards removed it reads 2 and names what got
 through, which is what makes it a check rather than a claim.
 
-What is left of the item is attribution: the proof tree under a derived posterior, naming the
-slices, the cells and the sentences the number stood on.
+**What the number stood on.** Attribution is the proof tree, which is the thing `ForwardFilterEngine`
+returns no handle on: it hands back a posterior and nothing that says which sentence or which cell
+moved it. Proved as a goal rather than as a condition, `has-posterior(row-7-state-3, ?p)` comes back
+with **246 lines** of reasons over the facts the filter stepped: the row and its slice, the words
+that row read (`has-log-likelihood(row-7-state-3, -104.869046)`) and the other five rows' words
+beside it, because a posterior needs its whole slice's mass; the name `has-transition-name(3,
+has-log-transition-to-3)` and the six cells that name reads, one per predecessor, each with the
+alpha it moved from.
+
+The walk stops at those alphas on purpose. A slice is what this filter derives at a time, so slice 6
+is a fact by the time slice 7 is asked, and the tree says `=> fact` there instead of pretending to a
+walk it did not take. Asking for all eight slices in one query was tried and did not finish in five
+minutes: each slice's alpha is proved once per predecessor and the branches multiply.
+
+The walk past that boundary is the same question asked at each slice, and parity keeps those trees
+as it steps the chain. Stitched, **1512 lines** name the 36 sentence-evidence facts of slices 2 to 7
+-
+six sentences each - and all 36 cells of the CPT; with slice 8's six in the tree above, every
+sentence but the first is named, and the first is out of reach for the reason the counterfactuals
+leave it out. Both live in `test/dbn.ms`, and the line counts are checks too, so a proof that
+quietly lost a branch fails rather than passing as a shorter tree.

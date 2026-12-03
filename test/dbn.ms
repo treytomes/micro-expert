@@ -177,6 +177,10 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 		worstAlpha = 0
 		worstPosterior = 0
 		derived = {}
+		// The proofs of what each slice answered, as they are made: a slice's query proves every row,
+		// so the trees collected here name every sentence of the document and every cell of the CPT,
+		// and collecting them costs the tree walk rather than a second proof search.
+		trace = []
 		for slice in range(1, last)
 			// This slice's evidence, on top of what the slices before it concluded.
 			held = kept + rows[slice]
@@ -189,6 +193,11 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 			worst = sliceWorst(answered, "log", "alpha")
 			h.check(one["label"] + "slice " + str(slice) + " reaches doc-dbn's log alphas", worst <= 1e-9)
 			if worst > worstAlpha then worstAlpha = worst
+			for answer in answered
+				for proof in answer.proofs
+					trace = trace + t.proofLines(proof)
+				end for
+			end for
 			// What the slice concludes becomes the fact the next one reads.
 			derived[slice] = []
 			for answer in answered
@@ -213,7 +222,7 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 		h.check(one["label"] + "every log alpha is within 1e-9 of doc-dbn's", worstAlpha <= 1e-9)
 		h.check(one["label"] + "every posterior is within 1e-9 of doc-dbn's", worstPosterior <= 1e-9)
 		return {"alpha": worstAlpha, "posterior": worstPosterior, "rows": rows, "start": start,
-			"chain": chain, "derived": derived, "wanted": wanted}
+			"chain": chain, "derived": derived, "wanted": wanted, "trace": trace}
 	end function
 
 	// ── What one sentence's evidence is worth ───────────────────────────────
@@ -359,6 +368,120 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 	end function
 
 
+	// ── What the last slice's posterior stood on ─────────────────────────────
+	// The attribution the item is for: doc-dbn returns the number and nothing behind it, and a
+	// posterior's proof tree here names the row, the words that row read, the cell every
+	// predecessor moved through and the alphas those cells moved from. It is one slice deep on
+	// purpose. A slice is what this filter derives at a time, so the slice before the last is a
+	// fact by the time the last is asked, and the tree says so rather than claiming a walk it did
+	// not take: all eight slices in one query was tried and does not finish, because a slice's
+	// alpha is proved once per predecessor and the branches multiply.
+	attribution = function(h, one, base)
+		"Proves one posterior of the last slice and says what its tree names."
+		last = one["slices"] - 1
+		state = 3
+		held = base["chain"] + base["start"]
+		for fact in base["rows"][0]
+			if fact.predicate != "has-log-likelihood" then held.push(fact)
+		end for
+		slice = 1
+		while slice < last
+			held = held + base["derived"][slice]
+			slice = slice + 1
+		end while
+		held = held + base["rows"][last]
+
+		found = t.proveGoals(spo("row-" + last + "-state-" + state, "has-posterior",
+			v("probability")), held, steps, 4)
+		if found isa map then found = found.list
+		h.check(one["label"] + "the last slice's posterior has one proof tree", found.len == 1)
+		if found.len != 1 then return
+		lines = t.proofLines(found[0])
+
+		names = function(wanted)
+			"Says whether any line of the tree names this text."
+			for line in lines
+				if line.indexOf(wanted) != null then return true
+			end for
+			return false
+		end function
+
+		// The words every row of the slice read: a posterior needs the whole slice's mass, so all
+		// six rows' evidence is in the tree, not only the row the question named.
+		read = 0
+		for fact in base["rows"][last]
+			if fact.predicate == "has-log-likelihood" and names(fact.text) then read = read + 1
+		end for
+		h.check(one["label"] + "its tree names the " + read + " sentences the slice read",
+			read == one["states"])
+
+		// The CPT row the asked state names - a cell for every predecessor - and the alphas those
+		// cells moved from.
+		cells = 0
+		named = 0
+		for fact in base["chain"]
+			if fact.predicate == "has-log-transition-to-" + state then
+				cells = cells + 1
+				if names(fact.text) then named = named + 1
+			end if
+		end for
+		h.check(one["label"] + "its tree names all " + named + " of the " + cells +
+			" cells that state names", cells == one["states"] and named == cells)
+
+		anchored = 0
+		for fact in base["derived"][last - 1]
+			if fact.predicate == "has-log-alpha" and names(fact.text) then anchored = anchored + 1
+		end for
+		h.check(one["label"] + "and the " + anchored + " alphas it moved from",
+			anchored == one["states"])
+		h.check(one["label"] + "the name the cells are read by is named too",
+			names("has-transition-name(" + state + ", has-log-transition-to-" + state + ")"))
+
+		// Where the walk stops is part of the claim, so it is checked: the slice before this one is
+		// a fact here, which is why its own evidence is not in this tree.
+		h.check(one["label"] + "the walk stops at the slice before it, which is a fact",
+			not names("has-log-likelihood(row-" + (last - 1) + "-state-"))
+
+		h.check(one["label"] + "its tree is a walk and not one line (" + lines.len + " lines)",
+			lines.len > 100)
+
+		// The walk continues past the facts the first tree stopped at by asking each slice the same
+		// way: the trees parity kept while it stepped the chain, stitched, read back to sentence 2.
+		trace = base["trace"]
+
+		seen = function(wanted)
+			"Says whether the stitched trace names this text anywhere."
+			for line in trace
+				if line.indexOf(wanted) != null then return true
+			end for
+			return false
+		end function
+
+		// Every sentence the slices stepped read, each naming its own six. Slice 1's six are facts by
+		// the time the trace starts, the same boundary the counterfactuals stop at, and slice 7's six
+		// are in the tree above.
+		read = 0
+		at = 0
+		while at < last
+			for fact in base["rows"][at]
+				if fact.predicate == "has-log-likelihood" and seen(fact.text) then read = read + 1
+			end for
+			at = at + 1
+		end while
+		h.check(one["label"] + "the trace names the " + read + " sentences of slices 2 to " + last,
+			read == one["states"] * (last - 1))
+
+		cells = 0
+		for fact in base["chain"]
+			if fact.predicate.indexOf("has-log-transition-to-") == 0 and seen(fact.text) then
+				cells = cells + 1
+			end if
+		end for
+		h.check(one["label"] + "and " + cells + " of the CPT's cells",
+			cells == one["states"] * one["states"])
+		h.check(one["label"] + "stitched over " + trace.len + " lines", trace.len > lines.len)
+	end function
+
 	shipped = parity(h, {"label": "", "folder": "../data/dbn", "states": 6, "slices": 8, "t": t})
 	// The second network: four states over five sentences, written by the same tool with no change
 	// to it, and filtered by the same rules and the same schema file.
@@ -371,4 +494,7 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 		shipped)
 	counterfactual(h, {"label": "the four-state model's ", "folder": "../data/dbn/alt", "states": 4,
 		"slices": 5, "t": t}, alternate)
+
+	attribution(h, {"label": "", "folder": "../data/dbn", "states": 6, "slices": 8, "t": t},
+		shipped)
 end function
