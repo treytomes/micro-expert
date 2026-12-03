@@ -1,0 +1,133 @@
+// data/dbn/alt/facts.kb — one of doc-dbn's own networks, written out as facts.
+//
+// doc-dbn/src/DocDbn.Core/Sequence/ContentModel.cs trained on bayesian_network.md with the
+// settings appsettings.yaml ships: 4 latent states, seed 1, 40 EM iterations, 4 restarts,
+// smoothing 0.1, topicWeight 1; filtered over the first 5 of its 179 sentences.
+// The network below is not written by hand: it is the DynamicBayesianNetwork ToNetwork()
+// returns, walked variable by variable, so a model with another state count, another state
+// name or another length writes out this way too. What is kept is its log space form, because
+// a chain's product underflows: the cell has-log-transition-to-<state> holds is
+// log P(s | the slice before), the prior is log P(state_0), and a row's has-log-likelihood
+// is the log of the emission for the words of one sentence.
+//
+// A state names its own cells rather than joining them through an edge, which is one fact a
+// predecessor where the joined shape asks three: has-transition-name says which predicate a
+// destination state's cells live under, so one rule answers every state of a slice. data/dbn/
+// schema.kb declares the whole family in one line, and its '*' is what DONE.md's entry on what
+// a chain slice costs calls the cost of the naming.
+//
+// Slice 0's alphas are facts, the prior times that slice's evidence, exactly as doc-dbn's
+// first forward step answers them. Every later slice is derived by data/dbn/rules.kb.
+//
+// Written by tools/dbnref/Program.cs, which walks the network rather than printing one model's
+// numbers: nothing here is this repository's arithmetic.
+
+// ── The chain: one row a sentence, one alpha a row ──────────────────────────
+
+// sentence 1 of the document
+at-slice(row-0-state-0, 0)
+at-slice(row-0-state-1, 0)
+at-slice(row-0-state-2, 0)
+at-slice(row-0-state-3, 0)
+is-state(row-0-state-0, 0)
+is-state(row-0-state-1, 1)
+is-state(row-0-state-2, 2)
+is-state(row-0-state-3, 3)
+has-log-likelihood(row-0-state-0, -191.29313110688133)
+has-log-likelihood(row-0-state-1, -147.10073603273705)
+has-log-likelihood(row-0-state-2, -187.46378398366764)
+has-log-likelihood(row-0-state-3, -195.8106815925895)
+
+// sentence 2 of the document
+at-slice(row-1-state-0, 1)
+at-slice(row-1-state-1, 1)
+at-slice(row-1-state-2, 1)
+at-slice(row-1-state-3, 1)
+is-state(row-1-state-0, 0)
+is-state(row-1-state-1, 1)
+is-state(row-1-state-2, 2)
+is-state(row-1-state-3, 3)
+has-log-likelihood(row-1-state-0, -415.491900842134)
+has-log-likelihood(row-1-state-1, -360.4497722466134)
+has-log-likelihood(row-1-state-2, -469.43480349275984)
+has-log-likelihood(row-1-state-3, -441.2890509612194)
+
+// sentence 3 of the document
+at-slice(row-2-state-0, 2)
+at-slice(row-2-state-1, 2)
+at-slice(row-2-state-2, 2)
+at-slice(row-2-state-3, 2)
+is-state(row-2-state-0, 0)
+is-state(row-2-state-1, 1)
+is-state(row-2-state-2, 2)
+is-state(row-2-state-3, 3)
+has-log-likelihood(row-2-state-0, -123.93774705051257)
+has-log-likelihood(row-2-state-1, -104.84616494478654)
+has-log-likelihood(row-2-state-2, -127.19210558660004)
+has-log-likelihood(row-2-state-3, -133.8685460111732)
+
+// sentence 4 of the document
+at-slice(row-3-state-0, 3)
+at-slice(row-3-state-1, 3)
+at-slice(row-3-state-2, 3)
+at-slice(row-3-state-3, 3)
+is-state(row-3-state-0, 0)
+is-state(row-3-state-1, 1)
+is-state(row-3-state-2, 2)
+is-state(row-3-state-3, 3)
+has-log-likelihood(row-3-state-0, -121.96746943482542)
+has-log-likelihood(row-3-state-1, -111.2141738567754)
+has-log-likelihood(row-3-state-2, -89.91863028465131)
+has-log-likelihood(row-3-state-3, -114.05623224952237)
+
+// sentence 5 of the document
+at-slice(row-4-state-0, 4)
+at-slice(row-4-state-1, 4)
+at-slice(row-4-state-2, 4)
+at-slice(row-4-state-3, 4)
+is-state(row-4-state-0, 0)
+is-state(row-4-state-1, 1)
+is-state(row-4-state-2, 2)
+is-state(row-4-state-3, 3)
+has-log-likelihood(row-4-state-0, -74.28087498648779)
+has-log-likelihood(row-4-state-1, -66.94592135413069)
+has-log-likelihood(row-4-state-2, -48.62614537491828)
+has-log-likelihood(row-4-state-3, -68.46138751165415)
+
+// ── The CPT, as the cells a destination state names ────────────────────────
+
+has-transition-name(0, has-log-transition-to-0)
+has-transition-name(1, has-log-transition-to-1)
+has-transition-name(2, has-log-transition-to-2)
+has-transition-name(3, has-log-transition-to-3)
+
+// P(state = 0 | state before)
+has-log-transition-to-0(0, -1.0767117229426222)
+has-log-transition-to-0(1, -0.9425432537404351)
+has-log-transition-to-0(2, -4.213893942622488)
+has-log-transition-to-0(3, -5.755040472722807)
+
+// P(state = 1 | state before)
+has-log-transition-to-1(0, -0.895528814797621)
+has-log-transition-to-1(1, -1.136136107472046)
+has-log-transition-to-1(2, -2.138640392390502)
+has-log-transition-to-1(3, -1.6922940337697019)
+
+// P(state = 2 | state before)
+has-log-transition-to-2(0, -2.076092354217425)
+has-log-transition-to-2(1, -1.5648715758699325)
+has-log-transition-to-2(2, -0.49539227461970164)
+has-log-transition-to-2(3, -0.7195091888548079)
+
+// P(state = 3 | state before)
+has-log-transition-to-3(0, -2.0756485531176927)
+has-log-transition-to-3(1, -2.523327247030111)
+has-log-transition-to-3(2, -1.354545419458364)
+has-log-transition-to-3(3, -1.1216395269295287)
+
+// ── Where the filter starts: the prior, times the first sentence's evidence ──
+
+has-log-alpha(row-0-state-0, -388.89386548934897)
+has-log-alpha(row-0-state-1, -147.10073603273705)
+has-log-alpha(row-0-state-2, -361.0414132882896)
+has-log-alpha(row-0-state-3, -391.405875106244)

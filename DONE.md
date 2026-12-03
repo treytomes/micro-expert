@@ -734,3 +734,36 @@ the model's facts load under the line it declares - while the eight slices still
 alphas, because the fold reads the cell by the name a state gives it and does not consult the
 schema to do it. The family line is what makes a second cell impossible rather than merely
 unlikely.
+
+The reference could be regenerated, but only through two programs in two languages: a C# printer
+that knew this model's shape, and a Python script that parsed what it printed. A different
+network - another state count, a model that names its states, another length - meant editing both.
+Both are gone. `tools/dbnref/Program.cs` writes `data/dbn/facts.kb` and `data/dbn/reference.kb`
+itself, from a walk over the network doc-dbn hands inference.
+
+The walk is over doc-dbn's own boundary: a `DynamicBayesianNetwork` - a variable template, a prior
+CPT, a transition CPT - and the per-slice emission matrix `IInferenceEngine` is handed. The state
+count and each state's name come from the `RandomVariable` rather than from a loop bound of six,
+the cells come from the CPT's rows, and a state's cells are named after the state, so the shipped
+model still writes `has-log-transition-to-3` while a model that called its states `sports` would
+write `has-log-transition-to-sports` under the same family line. Two shapes are refused out loud
+rather than written as facts no rule reads: more than one variable a slice, and a transition
+parented on anything but its own previous slice. doc-dbn builds one shape and says so itself
+(`HiddenChainNetwork`).
+
+What did not move is the vocabulary. `schema.kb` and `rules.kb` stay checked in, one copy serving
+every chain, because a row, its evidence, a cell per destination state, an alpha and a posterior
+are the same facts whatever the model's size. That is what the second model tests:
+`data/dbn/alt/`, four states over five sentences, written by the same command with `--states 4`
+and read by the same schema, the same two rules and the same checks. It reaches doc-dbn's own
+alphas and posteriors within the same 1e-9, and `test/dbn.ms` went from 56 checks to 80 by calling
+the parity pass a second time rather than by adding a body.
+
+Regenerating the shipped model leaves every number byte for byte as it was - the whole diff is two
+headers - which is the check that this writer is the arithmetic the old printer did, read out of
+the network instead of assumed.
+
+The figures still come from doc-dbn and nowhere else. What this entry changes is who can ask for
+them: a network of another size is a command, not a port. What it does not do is make the
+knowledge base *useful* to doc-dbn - that target is TODO item 14, and it starts with a
+counterfactual the harness confirms.

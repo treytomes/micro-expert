@@ -8,8 +8,11 @@
 // in one family line and this module checks that the line does what a line per state would:
 // type the cell, make it one per pair, and refuse a second one by name.
 //
-// data/dbn/facts.kb and data/dbn/reference.kb are the model and doc-dbn's answers as facts. The
-// bench in DONE.md prices a step; this is the claim itself, on numbers nobody here worked out.
+// data/dbn/facts.kb and data/dbn/reference.kb are the model and doc-dbn's answers as facts, and
+// data/dbn/alt/ is a second network - four states over five sentences - written by the same tool
+// and read by the same rules and the same schema, which is what says the bridge walks a network
+// rather than printing one. The bench in DONE.md prices a step; this is the claim itself, on
+// numbers nobody here worked out.
 
 run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 	"Checks the model's schema, its filter against doc-dbn's, and the family line the cells need."
@@ -87,107 +90,127 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 
 	// ── The filter, against doc-dbn's own ───────────────────────────────────
 
-	model = factsLoader.build(t, "../data/dbn/facts.kb", types)
-	h.check("the model's facts load under its schema", not (model isa error))
-	if model isa error then return
+	// Where this module is, so a reference file's path resolves from the module rather than the cwd.
+	here = info(@run).sourceLoc
 	steps = rulesLoader.build(t, "../data/dbn/rules.kb")
 	h.check("the model's rules load", not (steps isa error))
 	if steps isa error then return
-	answers = parser.loadFacts(t, info(@run).sourceLoc, "../data/dbn/reference.kb")
-	h.check("doc-dbn's answers load", not (answers isa error))
-	if answers isa error then return
 
-	wanted = {}
-	for fact in answers
-		if not wanted.hasIndex(fact.subject) then wanted[fact.subject] = {}
-		if fact.predicate == "has-reference-log-alpha" then
-			wanted[fact.subject]["alpha"] = fact.object
-		else if fact.predicate == "has-reference-posterior" then
-			wanted[fact.subject]["posterior"] = fact.object
-		end if
-	end for
+	// One pass over one model: the facts the writer produced, doc-dbn's answers for the same rows,
+	// and the two counts the chain was written at. A second network is another call rather than a
+	// second body, which is what a bridge that walks the network buys - these rules and this
+	// schema file read a four-state model as readily as the six-state one.
+	parity = function(h, one)
+		"Steps one model's slices, holding each against doc-dbn's answers, and returns the worst."
+		model = factsLoader.build(one["t"], one["folder"] + "/facts.kb", types)
+		h.check(one["label"] + "the model's facts load under its schema", not (model isa error))
+		if model isa error then return null
+		answers = parser.loadFacts(one["t"], here, one["folder"] + "/reference.kb")
+		h.check(one["label"] + "doc-dbn's answers load", not (answers isa error))
+		if answers isa error then return null
 
-	states = 6
-	slices = 8
-	h.check("the reference answers every state of every slice",
-		wanted.len == states * slices and answers.len == 2 * states * slices)
-
-	// The CPT and the names are the same for every slice, so they are held apart from the rows.
-	// A row's evidence is only held for the slice it is about: once that slice is derived, its
-	// alpha is a fact, and a filter that kept the evidence could derive the same alpha a second
-	// time - a fold adds a term per proof, so the second one would double the cell.
-	chain = []
-	rows = {}
-	started = []
-	sliceOf = {}
-	for fact in model
-		if fact.predicate == "at-slice" then sliceOf[fact.subject] = fact.object
-	end for
-	for fact in model
-		if fact.predicate == "at-slice" then
-			if not rows.hasIndex(fact.object) then rows[fact.object] = []
-			rows[fact.object].push(fact)
-		else if fact.predicate == "is-state" or fact.predicate == "has-log-likelihood" then
-			rows[sliceOf[fact.subject]].push(fact)
-		else if fact.predicate == "has-log-alpha" then
-			started.push(fact)
-		else
-			chain.push(fact)
-		end if
-	end for
-
-	sliceWorst = function(answerList, slot, reference)
-		"The worst a slice's answers sit from doc-dbn's, as an absolute difference."
-		worst = 0
-		for answer in answerList
-			d = abs(answer.binds[slot] - wanted[answer.binds["row"]][reference])
-			if d > worst then worst = d
+		wanted = {}
+		for fact in answers
+			if not wanted.hasIndex(fact.subject) then wanted[fact.subject] = {}
+			if fact.predicate == "has-reference-log-alpha" then
+				wanted[fact.subject]["alpha"] = fact.object
+			else if fact.predicate == "has-reference-posterior" then
+				wanted[fact.subject]["posterior"] = fact.object
+			end if
 		end for
-		return worst
-	end function
 
-	kept = chain + started
-	for fact in rows[0]
-		if fact.predicate != "has-log-likelihood" then kept.push(fact)
-	end for
+		states = one["states"]
+		slices = one["slices"]
+		h.check(one["label"] + "the reference answers every state of every slice",
+			wanted.len == states * slices and answers.len == 2 * states * slices)
 
-	asked = [spo(v("row"), "at-slice", 0), spo(v("row"), "is-state", v("state")),
-		spo(v("row"), "has-posterior", v("probability"))]
-	answered = t.proveConditions(asked, kept, steps, 4, {})
-	h.check("slice 0 answers a posterior for every state", answered.len == states)
-	h.check("slice 0's posteriors are doc-dbn's", sliceWorst(answered, "probability", "posterior") <= 1e-9)
-
-	worstAlpha = 0
-	worstPosterior = 0
-	for slice in range(1, slices - 1)
-		// This slice's evidence, on top of what the slices before it concluded.
-		held = kept + rows[slice]
-		asked = [spo(v("row"), "at-slice", slice), spo(v("row"), "is-state", v("state")),
-			spo(v("row"), "has-log-alpha", v("log"))]
-		answered = t.proveConditions(asked, held, steps, 4, {})
-		h.check("slice " + str(slice) + " answers a log alpha for every state",
-			answered.len == states)
-		if answered.len != states then continue
-		worst = sliceWorst(answered, "log", "alpha")
-		h.check("slice " + str(slice) + " reaches doc-dbn's log alphas", worst <= 1e-9)
-		if worst > worstAlpha then worstAlpha = worst
-		// What the slice concludes becomes the fact the next one reads.
-		for answer in answered
-			kept.push(spo(answer.binds["row"], "at-slice", slice))
-			kept.push(spo(answer.binds["row"], "is-state", answer.binds["state"]))
-			kept.push(spo(answer.binds["row"], "has-log-alpha", answer.binds["log"]))
+		// The CPT and the names are the same for every slice, so they are held apart from the rows.
+		// A row's evidence is only held for the slice it is about: once that slice is derived, its
+		// alpha is a fact, and a filter that kept the evidence could derive the same alpha a second
+		// time - a fold adds a term per proof, so the second one would double the cell.
+		chain = []
+		rows = {}
+		started = []
+		sliceOf = {}
+		for fact in model
+			if fact.predicate == "at-slice" then sliceOf[fact.subject] = fact.object
 		end for
-		asked = [spo(v("row"), "at-slice", slice), spo(v("row"), "is-state", v("state")),
+		for fact in model
+			if fact.predicate == "at-slice" then
+				if not rows.hasIndex(fact.object) then rows[fact.object] = []
+				rows[fact.object].push(fact)
+			else if fact.predicate == "is-state" or fact.predicate == "has-log-likelihood" then
+				rows[sliceOf[fact.subject]].push(fact)
+			else if fact.predicate == "has-log-alpha" then
+				started.push(fact)
+			else
+				chain.push(fact)
+			end if
+		end for
+
+		sliceWorst = function(answerList, slot, reference)
+			"The worst a slice's answers sit from doc-dbn's, as an absolute difference."
+			worst = 0
+			for answer in answerList
+				d = abs(answer.binds[slot] - wanted[answer.binds["row"]][reference])
+				if d > worst then worst = d
+			end for
+			return worst
+		end function
+
+		kept = chain + started
+		for fact in rows[0]
+			if fact.predicate != "has-log-likelihood" then kept.push(fact)
+		end for
+
+		asked = [spo(v("row"), "at-slice", 0), spo(v("row"), "is-state", v("state")),
 			spo(v("row"), "has-posterior", v("probability"))]
 		answered = t.proveConditions(asked, kept, steps, 4, {})
-		h.check("slice " + str(slice) + " answers a posterior for every state",
-			answered.len == states)
-		if answered.len != states then continue
-		worst = sliceWorst(answered, "probability", "posterior")
-		h.check("slice " + str(slice) + " reaches doc-dbn's posteriors", worst <= 1e-9)
-		if worst > worstPosterior then worstPosterior = worst
-	end for
+		h.check(one["label"] + "slice 0 answers a posterior for every state", answered.len == states)
+		h.check(one["label"] + "slice 0's posteriors are doc-dbn's",
+			sliceWorst(answered, "probability", "posterior") <= 1e-9)
 
-	h.check("every log alpha is within 1e-9 of doc-dbn's", worstAlpha <= 1e-9)
-	h.check("every posterior is within 1e-9 of doc-dbn's", worstPosterior <= 1e-9)
+		worstAlpha = 0
+		worstPosterior = 0
+		for slice in range(1, slices - 1)
+			// This slice's evidence, on top of what the slices before it concluded.
+			held = kept + rows[slice]
+			asked = [spo(v("row"), "at-slice", slice), spo(v("row"), "is-state", v("state")),
+				spo(v("row"), "has-log-alpha", v("log"))]
+			answered = t.proveConditions(asked, held, steps, 4, {})
+			h.check(one["label"] + "slice " + str(slice) + " answers a log alpha for every state",
+				answered.len == states)
+			if answered.len != states then continue
+			worst = sliceWorst(answered, "log", "alpha")
+			h.check(one["label"] + "slice " + str(slice) + " reaches doc-dbn's log alphas", worst <= 1e-9)
+			if worst > worstAlpha then worstAlpha = worst
+			// What the slice concludes becomes the fact the next one reads.
+			for answer in answered
+				kept.push(spo(answer.binds["row"], "at-slice", slice))
+				kept.push(spo(answer.binds["row"], "is-state", answer.binds["state"]))
+				kept.push(spo(answer.binds["row"], "has-log-alpha", answer.binds["log"]))
+			end for
+			asked = [spo(v("row"), "at-slice", slice), spo(v("row"), "is-state", v("state")),
+				spo(v("row"), "has-posterior", v("probability"))]
+			answered = t.proveConditions(asked, kept, steps, 4, {})
+			h.check(one["label"] + "slice " + str(slice) + " answers a posterior for every state",
+				answered.len == states)
+			if answered.len != states then continue
+			worst = sliceWorst(answered, "probability", "posterior")
+			h.check(one["label"] + "slice " + str(slice) + " reaches doc-dbn's posteriors", worst <= 1e-9)
+			if worst > worstPosterior then worstPosterior = worst
+		end for
+
+		h.check(one["label"] + "every log alpha is within 1e-9 of doc-dbn's", worstAlpha <= 1e-9)
+		h.check(one["label"] + "every posterior is within 1e-9 of doc-dbn's", worstPosterior <= 1e-9)
+		return {"alpha": worstAlpha, "posterior": worstPosterior}
+	end function
+
+	shipped = parity(h, {"label": "", "folder": "../data/dbn", "states": 6, "slices": 8, "t": t})
+	// The second network: four states over five sentences, written by the same tool with no change
+	// to it, and filtered by the same rules and the same schema file.
+	alternate = parity(h, {"label": "the four-state model's ", "folder": "../data/dbn/alt",
+		"states": 4, "slices": 5, "t": t})
+	h.check("the second model reaches doc-dbn's answers too", alternate != null and
+		alternate["alpha"] <= 1e-9 and alternate["posterior"] <= 1e-9)
 end function

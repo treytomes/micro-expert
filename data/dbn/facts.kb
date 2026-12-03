@@ -1,13 +1,14 @@
 // data/dbn/facts.kb — one of doc-dbn's own networks, written out as facts.
 //
-// doc-dbn/src/DocDbn.Core/Sequence/ContentModel.cs trained on
-// samples/bayesian_networking/bayesian_network.md with the settings appsettings.yaml ships:
-// 6 latent states, seed 1, 40 EM iterations, 4 restarts, smoothing 0.1, topicWeight 1. It is a
-// hidden chain - the transition CPT its ToNetwork() builds plus a per-sentence word emission -
-// and what is kept here is its log space form, because a chain's product underflows: the cell
-// that has-log-transition-to-N holds is log P(state_t = N | state_{t-1} = from), the prior is
-// log P(state_0), and a row's has-log-likelihood is the log of the emission for the words of
-// one sentence.
+// doc-dbn/src/DocDbn.Core/Sequence/ContentModel.cs trained on bayesian_network.md with the
+// settings appsettings.yaml ships: 6 latent states, seed 1, 40 EM iterations, 4 restarts,
+// smoothing 0.1, topicWeight 1; filtered over the first 8 of its 179 sentences.
+// The network below is not written by hand: it is the DynamicBayesianNetwork ToNetwork()
+// returns, walked variable by variable, so a model with another state count, another state
+// name or another length writes out this way too. What is kept is its log space form, because
+// a chain's product underflows: the cell has-log-transition-to-<state> holds is
+// log P(s | the slice before), the prior is log P(state_0), and a row's has-log-likelihood
+// is the log of the emission for the words of one sentence.
 //
 // A state names its own cells rather than joining them through an edge, which is one fact a
 // predecessor where the joined shape asks three: has-transition-name says which predicate a
@@ -18,8 +19,8 @@
 // Slice 0's alphas are facts, the prior times that slice's evidence, exactly as doc-dbn's
 // first forward step answers them. Every later slice is derived by data/dbn/rules.kb.
 //
-// Written by tools/dbnref/mkdata.py from tools/dbnref/Program.cs's dump, which is the only
-// thing here that is doc-dbn's arithmetic rather than this repository's.
+// Written by tools/dbnref/Program.cs, which walks the network rather than printing one model's
+// numbers: nothing here is this repository's arithmetic.
 
 // ── The chain: one row a sentence, one alpha a row ──────────────────────────
 

@@ -1,4 +1,4 @@
-// data/dbn/rules.kb — the chain's two steps, over the model in data/dbn/facts.kb.
+// data/dbn/rules.kb — the chain's two steps, over the models under data/dbn/.
 //
 // A slice's forward message is the evidence it carries times the mass the slice before hands on:
 // every predecessor's alpha, moved through the cell this state names. The cells live under a
@@ -6,6 +6,9 @@
 // calls it - one rule for any number of states, and the caller of a predicate the schema declares
 // as a family. data/dbn/schema.kb makes those cells unique(number), so a predecessor contributes
 // one cell and a corrected one cannot stand beside the one it corrects.
+//
+// One rule set for any chain: state counts and state names are read out of the facts, so the
+// four-state data/dbn/alt/ needs nothing here that the six-state data/dbn/ does not.
 //
 // Slice 0 is a fact rather than a conclusion: its rows have no predecessor, and subtract asks for
 // slice -1, which no row holds, so this rule adds nothing there and the fact stands alone.

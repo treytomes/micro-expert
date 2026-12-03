@@ -182,6 +182,30 @@ because for an aggregate the third field is a body.
     its own log alphas. The naming trap is a schema with a hole at that size, so the cells are
     declared by one family line, `has-log-transition-to-*(number, unique(number))`.
 
+14. **What the knowledge base adds to a doc-dbn result. Set 2026-12-03, not started.** Parity says
+    this engine *reproduces* doc-dbn; it does not yet say the reproduction is worth having, and
+    the case for the work is provenance and interrogation rather than throughput (below, *What
+    this buys*). The target is one demonstration, on `data/dbn/` and on the four-state model
+    beside it, of a question doc-dbn's API cannot answer and this knowledge base answers by
+    derivation:
+
+    * **Attribution.** `/why` on a derived posterior names the slices and the CPT cells it stood
+      on, down to the sentences' evidence - which is the thing `ForwardFilterEngine` returns no
+      handle on.
+    * **A counterfactual.** Set one sentence's evidence to "no evidence" (its
+      `has-log-likelihood` rows at 0) and derive the rest of the chain again: the knowledge base
+      answers "slice 7 would read p' instead of p". doc-dbn confirms it by being handed the same
+      zeroed row, because `HmmMath.Forward` takes an emission matrix the document never had. The
+      tool gains a `--zero <slice>` flag so that confirmation is a command, not a hand edit.
+    * **A ranking.** For one slice, the sentence whose removal moves its posterior most, by
+      deriving the counterfactual once per sentence. That is the question a reader of a document
+      actually has, and no doc-dbn entry point takes it.
+
+    Done when `test/dbn.ms` derives every single-sentence counterfactual of the eight-slice chain
+    (56 of them: one per sentence and later slice) and holds each against the harness's zeroed-row
+    answer within 1e-9, the same runs on the four-state model, and DONE.md then carries the
+    ranking for one slice of the shipped document with the three sentences it names.
+
 The folds' design, and what landed, are in [DONE.md](DONE.md).
 
 
