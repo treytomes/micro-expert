@@ -847,3 +847,8 @@ state-of-the-art summarization models" - carries a **126-line** tree over four s
 slices that names the row, the words it read, the four cells that state names and the alphas it
 moved from. `--report` prints that ledger a line a sentence, which is how the mapping above was
 read; the paper's own file is not checked in, since the facts are the network.
+
+The slice's sentence is a fact and not a comment: `--words` writes one `has-sentence(t, "...")` a
+slice, and the check reads slice 4's words back out and asserts they are that bullet, so a
+document whose sentences move fails the check instead of passing under a stale comment. Neither
+fact is read by a rule - they are there to be asked about.

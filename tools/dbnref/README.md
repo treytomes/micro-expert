@@ -42,12 +42,17 @@ The document is read by the reader doc-dbn selects, so a `.html` is extracted by
 `HtmlTextExtractor` and a `.md` is plain text. `data/dbn/paper/` is that paper's chain — four
 states over its first five sentences, written by
 
-    dotnet run -c Release -- $PAPER 5 --states 4 --out ../../data/dbn/paper
+    dotnet run -c Release -- $PAPER 5 --states 4 --out ../../data/dbn/paper --words
 
 — and it earns its place by one check: the fifth sentence is the paper's BAS bullet, and
 `test/dbn.ms` holds the proof tree under its posterior to what a bullet leaves out. The paper's
 own file is not checked in, because the facts are the network and the network is what a check
 reads.
+
+`--words` writes one `has-sentence(t, "...")` fact a slice: no rule reads it, and it is there so
+the check can read the sentence back out of the facts and say slice 4 is the bullet, rather than
+saying so in a comment. A document whose sentences move fails it, which is the difference between
+a check and a claim.
 
 ## What it writes, and what it does not
 

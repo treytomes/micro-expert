@@ -18,6 +18,7 @@ using DocDbn.Core.Summarization;
 //   ... --states 4 --out ../../data/dbn/alt   the second model the checks run
 //   ... --zero 3                              one sentence's evidence set to nothing
 //   ... --report                              one line a sentence, with its state and how sure
+//   ... --words                               each slice's sentence, as a fact of its own
 //   ... --selftest                             the two shapes the writer refuses
 //
 // It writes two files into the output folder: facts.kb, the network as facts, and reference.kb,
@@ -45,12 +46,13 @@ if (args.Length > 0 && args[0] == "--selftest")
 var document = args.Length > 0
 	? args[0]
 	: throw new ArgumentException(
-		"usage: dbnref <document> [slices] [--states k] [--out dir] [--zero t] [--report]");
+		"usage: dbnref <document> [slices] [--states k] [--out dir] [--zero t] [--report] [--words]");
 var slices = 8;
 var states = 6;
 var outDir = "../../data/dbn";
 var zero = -1;
 var report = false;
+var words = false;
 for (var at = 1; at < args.Length; at++)
 {
 	switch (args[at])
@@ -66,6 +68,9 @@ for (var at = 1; at < args.Length; at++)
 			break;
 		case "--report":
 			report = true;
+			break;
+		case "--words":
+			words = true;
 			break;
 		default:
 			slices = int.Parse(args[at], CultureInfo.InvariantCulture);
@@ -122,7 +127,8 @@ if (zero >= 0)
 	return;
 }
 
-WriteFacts(chain, Path.Combine(outDir, "facts.kb"), source);
+WriteFacts(chain, Path.Combine(outDir, "facts.kb"), source,
+	words ? sentences.Select(s => string.Join(" ", s).Replace("\"", string.Empty)).ToList() : null);
 WriteReference(chain, Path.Combine(outDir, "reference.kb"), source);
 Console.WriteLine(source.Label + ": " + chain.States.Count + " states over " + sentences.Count +
 	" sentences, " + chain.Emission.Length + " rows");
@@ -276,7 +282,7 @@ static string[] Header(Chain chain, Provenance source)
 	return [.. lines];
 }
 
-static void WriteFacts(Chain chain, string path, Provenance source)
+static void WriteFacts(Chain chain, string path, Provenance source, IReadOnlyList<string>? words)
 {
 	var lines = new List<string>(Header(chain, source))
 	{
@@ -288,6 +294,12 @@ static void WriteFacts(Chain chain, string path, Provenance source)
 	for (var t = 0; t < chain.Emission.Length; t++)
 	{
 		lines.Add("// sentence " + (t + 1) + " of the document");
+		// The words, when --words asks for them: inertia under these rules, but the fact is what
+		// lets a check say which sentence an answer came from rather than saying so in a comment.
+		if (words != null)
+		{
+			lines.Add("has-sentence(" + t + ", \"" + words[t] + "\")");
+		}
 		for (var s = 0; s < chain.States.Count; s++)
 		{
 			lines.Add("at-slice(" + Row(t, s) + ", " + t + ")");
@@ -399,8 +411,8 @@ static void Say(Chain chain, List<IReadOnlyList<string>> all, string name)
 			}
 		}
 
-		Console.WriteLine(t + ".  state " + best + "  p=" + N(posteriors[t][chain.States[best]]) +
-			"  " + string.Join(" ", all[t]));
+		Console.WriteLine(t + ".  state " + best + "  p=" +
+			N(Math.Round(posteriors[t][chain.States[best]], 4)) + "  " + string.Join(" ", all[t]));
 	}
 }
 

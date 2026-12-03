@@ -39,7 +39,7 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 	// One line for the whole CPT rather than one per destination state: six here, and any number
 	// a model of its own training arrives with.
 	h.check("the cells are declared by one family line",
-		types.hasIndex("has-log-transition-to-*") and types.indexes.len == 7)
+		types.hasIndex("has-log-transition-to-*") and types.indexes.len == 8)
 	h.check("and the family line says one cell per pair",
 		types["has-log-transition-to-*"][1] == "unique(number)")
 
@@ -516,5 +516,16 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 	paper = {"label": "the paper's BAS bullet: ", "folder": "../data/dbn/paper", "states": 4,
 		"slices": 5, "t": t}
 	bullets = parity(h, paper)
+
+	// Which sentence the slice is, read back out of the facts rather than assumed: the writer was
+	// asked for the words with --words, so a document whose sentences move fails here.
+	said = "nothing"
+	for fact in bullets["chain"]
+		if fact.predicate == "has-sentence" and fact.subject == 4 then said = fact.object
+	end for
+	h.check(paper["label"] + "slice 4 is the BAS bullet the summary prints: " + said,
+		said.indexOf("introduce bayesian active summarization bas") != null and
+			said.indexOf("combining active learning methods") != null)
+
 	attribution(h, paper, bullets)
 end function

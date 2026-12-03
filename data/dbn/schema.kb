@@ -22,5 +22,9 @@ at-slice(text, number)
 is-state(text, number)
 has-log-likelihood(text, number)
 
+// The sentence a slice is, when the writer was asked for it with --words. No rule reads it: it is
+// there so a check can hold an answer to the words it came from, rather than to an index.
+has-sentence(number, text)
+
 has-log-alpha(text, number)
 has-posterior(text, number)

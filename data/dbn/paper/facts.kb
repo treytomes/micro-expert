@@ -25,6 +25,7 @@
 // ── The chain: one row a sentence, one alpha a row ──────────────────────────
 
 // sentence 1 of the document
+has-sentence(0, "bayesian active summarization")
 at-slice(row-0-state-0, 0)
 at-slice(row-0-state-1, 0)
 at-slice(row-0-state-2, 0)
@@ -39,6 +40,7 @@ has-log-likelihood(row-0-state-2, -14.468509437312266)
 has-log-likelihood(row-0-state-3, -20.88047268077345)
 
 // sentence 2 of the document
+has-sentence(1, "alexios gidiotis affiliation school informatics affiliation aristotle university thessaloniki affiliation thessaloniki greece email gidiotis csd auth gr grigorios tsoumakas affiliation school informatics affiliation aristotle university thessaloniki affiliation thessaloniki greece email greg csd auth gr")
 at-slice(row-1-state-0, 1)
 at-slice(row-1-state-1, 1)
 at-slice(row-1-state-2, 1)
@@ -53,6 +55,7 @@ has-log-likelihood(row-1-state-2, -314.6334708306835)
 has-log-likelihood(row-1-state-3, -306.57931729499654)
 
 // sentence 3 of the document
+has-sentence(2, "abstract")
 at-slice(row-2-state-0, 2)
 at-slice(row-2-state-1, 2)
 at-slice(row-2-state-2, 2)
@@ -67,6 +70,7 @@ has-log-likelihood(row-2-state-2, -8.9915577667925)
 has-log-likelihood(row-2-state-3, -8.560159901360407)
 
 // sentence 4 of the document
+has-sentence(3, "bayesian active learning significant impact various nlp problems nevertheless application text summarization explored very little")
 at-slice(row-3-state-0, 3)
 at-slice(row-3-state-1, 3)
 at-slice(row-3-state-2, 3)
@@ -81,6 +85,7 @@ has-log-likelihood(row-3-state-2, -100.21664066322342)
 has-log-likelihood(row-3-state-3, -119.69111769940854)
 
 // sentence 5 of the document
+has-sentence(4, "introduce bayesian active summarization bas method combining active learning methods state-of-the-art summarization models")
 at-slice(row-4-state-0, 4)
 at-slice(row-4-state-1, 4)
 at-slice(row-4-state-2, 4)
