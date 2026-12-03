@@ -692,8 +692,10 @@ sentences.
 
 `data/dbn/facts.kb` holds the trained transition CPT as cells and one sentence's evidence a row;
 `data/dbn/reference.kb` holds what doc-dbn's own `HmmMath.Forward` and `ForwardFilterEngine`
-answered from the same numbers, dumped by a harness outside this repository built against
-`DocDbn.Core`. Every one of the eight slices is derived here by `data/dbn/rules.kb` - one rule for
+answered from the same numbers, dumped by the harness in `tools/dbnref/` - a small .NET program
+built against `DocDbn.Core`, with a README that says how to run it and what it prints, so those
+figures regenerate rather than rest on a file this repository cannot rebuild. Every one of the
+eight slices is derived here by `data/dbn/rules.kb` - one rule for
 any number of states, the CPT cell reached by the name its destination state declares - and held
 against those answers:
 

@@ -2,5 +2,9 @@
 .freebuff
 logs/
 3rd-party
+tools/dbnref/bin/
+tools/dbnref/obj/
+# the harness's dump is a build product, not data
+tools/dbnref/dbnref.txt
 vscode-knowledge/out/
 .grfon-render.png

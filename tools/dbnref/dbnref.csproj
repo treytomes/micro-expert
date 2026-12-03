@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>dbnref</AssemblyName>
+    <RootNamespace>DbnRef</RootNamespace>
+    <!-- doc-dbn is a sibling checkout by default: pass -p:DocDbnCore=<path> for another. -->
+    <DocDbnCore Condition="'$(DocDbnCore)' == ''">$(MSBuildThisFileDirectory)../../../doc-dbn/src/DocDbn.Core/DocDbn.Core.csproj</DocDbnCore>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(DocDbnCore)" />
+  </ItemGroup>
+</Project>

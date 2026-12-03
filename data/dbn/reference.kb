@@ -6,7 +6,7 @@
 // filter's P(state_t | sentences 1..t). The two are one answer in two forms, kept as doc-dbn
 // printed them so a check can hold the knowledge base's own derivation against them.
 //
-// Written by a harness outside this repository, built against DocDbn.Core:
+// Written by tools/dbnref/Program.cs, built against DocDbn.Core:
 // ContentModel.Train(all 179 sentences, the settings above), then HmmMath.Forward over the
 // first eight sentences' emissions. Nothing here is a knowledge base's arithmetic.
 

@@ -17,6 +17,9 @@
 //
 // Slice 0's alphas are facts, the prior times that slice's evidence, exactly as doc-dbn's
 // first forward step answers them. Every later slice is derived by data/dbn/rules.kb.
+//
+// Written by tools/dbnref/mkdata.py from tools/dbnref/Program.cs's dump, which is the only
+// thing here that is doc-dbn's arithmetic rather than this repository's.
 
 // ── The chain: one row a sentence, one alpha a row ──────────────────────────
 
