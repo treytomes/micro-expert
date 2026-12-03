@@ -124,7 +124,7 @@ what is still open.
    to 1e-13, and posteriors of 0.2381, 0.4286 and 0.3333 that a normalized probability filter
    agrees with to the last digit. The mass itself is below a double by then, so only its log
    carries it, which is the point. Cost: 16.9s for the 400 slices asked one row at a
-   time, about 42ms a slice; item 10 measures a slice a query.
+   time, about 42ms a slice; the entry below on what a chain slice costs measures one a query.
 
 8. **Argmax, for decoding. Settled 2026-12-02, with `max`.** `max` keeps only the proofs that tie
    at the top, so the winning proof's own bindings are settled beside the score and a traceback is
@@ -567,6 +567,81 @@ for.
 
 `docs/wiki/kb-grammar.md`, under "How confident a fact is", now says it plainly. No check:
 nothing in the engine changed.
+
+# What a chain slice costs (2026-12-02)
+
+Parity's tenth question, priced by `bench/logchain.ms`. doc-dbn's forward filter and its Viterbi
+step take a few hundred microseconds a slice in C#; here a slice is one query - the slice's rows
+joined to the alphas before them, the log-sum-exp between - and it costs tens of milliseconds. One
+stand of five timed runs after a warm-up, 200 slices of a three-state chain, microseconds a slice:
+
+| Row | A slice | Fastest to slowest |
+|---|---|---|
+| the chain through the search | 35,874 | 34,961 to 38,882 |
+| the search with named cells | 24,880 | 23,723 to 25,949 |
+| the same arithmetic alone | 12 | 11 to 16 |
+| the chain through the network | 7,431 | 7,322 to 8,100 |
+
+All four stand the same chain up from the same alphas, and all four end on the same number: the
+last slice's log alpha for state 1 is -461.364316 four times over, and the search and the
+arithmetic alone agree on it to 1.1e-13, which is the filter's own answer. A fast chain that
+answered a different number would not be a measurement.
+
+**The figure is flat as the chain grows**, because a slice's body reads exactly one slice back: 80
+slices cost 31.5 ms a slice on an earlier stand of the same session, 200 cost 30.4 on that stand
+and 35.9 on this one, 400 cost 29.2.
+
+**Where a row goes**, measured on the stand that first carried the named-cell row, with a
+throwaway probe: the search proves the slice over 48 facts and builds 75 proof records for it - an
+answer each, with its goal, its bindings and its key - at about 98 microseconds a record, so the
+records are 2.4 ms of a 14 ms row. The fold is about half of it: the step with the fold runs
+21.7 ms a slice more than the same step written with one predecessor's add, 7.2 ms a row, of which
+its twelve extra records a row are 1.2 ms; the rest is the three predecessor branches, which the
+fold's own body takes 5.7 ms a row to prove. So the arithmetic is not the bill - 15 microseconds a
+slice, one part in three thousand - but proving the fold's body is, at about half the row.
+
+What that 6 ms is made of, counted by wrapping the module's globals: 22 goal evaluations a row, and
+the CPT cell the fold adds is three of the six predicates - `is-to` once, `is-from` nine times, six
+of them failing, and `has-log-transition` three - 15 of the 22 and 2.3 ms of the 3.5 ms they come
+to, 0.7 of it in the eight visits that answer nothing. A visit costs 70 to 300 microseconds by
+shape - 296 for the three edges `is-to` returns, 205 for one `has-log-transition`, 127 for one
+`has-log-alpha`, 72 for an `is-from` that fails - where the answer record is 57, the loop guard's
+`enterGoal` 20, and the three adds the fold evaluates are under a tenth of a millisecond between
+them.
+
+One cell fact a predecessor was tried, and the fold's own body does get cheaper - 5.7 ms a row to
+1.9, with three of the six predicates gone - but it does not pay: a two-field fact cannot name a
+cell by two keys, so that shape needs a rule per destination state, and three rules with one head
+make every `has-log-alpha` goal, the fold's lookup of the previous slice's alpha included, copy
+three rules apart. `standardizeApart` goes from 12 a slice to 36 at 250 microseconds, goal
+evaluations from 154 to 166, and the chain from 33.9 ms a slice to 44.5, both answering the same
+alphas.
+
+**The cell can be named, and naming it collects the saving.** A state's cells take a predicate of
+their own - `has-log-transition-to-1` - and one fact a state says which:
+`has-transition-name(1, has-log-transition-to-1)`. The fold body then reads `?name(?from,
+?transition)` with `?name` bound, so one rule answers the whole slice. A variable predicate costs
+nothing, because `candidateFacts` and `predicatesMeet` deref it before looking, so the index still
+answers the goal. On this stand it is 11.0 ms a slice - 35.9 through the search against 24.9 with
+named cells - and on the stand that first carried the row, 7.5 ms either way: 33.2 to 25.6 at 200
+slices, 36.7 to 29.2 at 400, with the alphas equal to the last digit, the fold's body down from
+4.6 ms a row to 2.2 and a query's facts from 48 to 33.
+
+What it costs is the naming: the CPT's predicates become one per destination state, which a schema
+that declares its predicates has to declare, or the cells read as a predicate it does not know and
+so take any number of values at one moment.
+
+**What the clock does to a stand.** The 200-slice stand taken first in this session put the two
+searches level - 30.4 against 31.0 - which is what prompted the re-run: the same size, run clean,
+reads 35.9 against 24.9 with no overlap between their five runs, so the level stand was the
+machine's clock. A stand taken while the machine was busy shows how far that reaches: the search at
+87.9 ms a slice, its five runs spanning 36 to 146, and at 80 slices the named row behind the
+search - 33.8 against 31.0 - with the network's five runs spanning 11.8 to 26.3. Between stands
+the same step moves from 31.5 to 35.9. So the direction every quiet stand agrees on is the saving;
+its size moves with the clock, **5 to 11 ms a slice**.
+
+Parity therefore holds for what is answered and not for what it costs: about 150 times doc-dbn's
+step, compiled C# against an interpreter, and the log space adds none of it.
 
 # The family's forward closure, timed (2026-12-02)
 

@@ -23,12 +23,13 @@
 // file of CPT cells holds them; what the search, the fold and the proof records add is the
 // difference. The third is the search with its CPT's cells named by destination instead of joined
 // through an edge - one fact a predecessor where the first asks three - which is the fold body
-// TODO.md item 10 records. The fourth steps the same chain through the network instead, a slice
-// added at a time and the slice behind it closed, which is what the forward chain's fold node and
-// a caller closing a slice cost: DONE.md's group-node entry carries the figure it had when the
-// node fired on every reading, and this row is what compares that with what it costs now. All four
-// stand the same chain up from the same alphas, and the last slice's log alpha is printed for
-// each, because a fast chain that answers the wrong number is not a measurement.
+// DONE.md's entry on what a slice costs records. The fourth steps the same chain through the
+// network instead, a slice added at a time and the slice behind it closed, which is what the
+// forward chain's fold node and a caller closing a slice cost: DONE.md's group-node entry carries
+// the figure it had when the node fired on every reading, and this row is what compares that with
+// what it costs now. All four stand the same chain up from the same alphas, and the last slice's
+// log alpha is printed for each, because a fast chain that answers the wrong number is not a
+// measurement.
 //
 // The facts for one slice are built inside the timed loop, since a filter builds them too. One
 // untimed warm-up runs first and then `benchRuns` timed runs, and the median is quoted - this
@@ -37,8 +38,8 @@
 //
 // The comparison this exists for is doc-dbn's: its forward filter and its Viterbi step take a few
 // hundred microseconds a slice in C# over a K-state chain, where the search here takes tens of
-// milliseconds one, and the network row a fraction of that. TODO.md item 10 carries the figures
-// and says which is which.
+// milliseconds one, and the network row a fraction of that. DONE.md's entry on what a slice
+// costs carries the figures and says which is which.
 
 env["MS_IMPORT_PATH"] = "src"
 

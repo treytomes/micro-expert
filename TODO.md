@@ -160,56 +160,11 @@ because for an aggregate the third field is a body.
    a group that has to add up is written as facts and divided, which
    [docs/wiki/kb-grammar.md](docs/wiki/kb-grammar.md) now says in as many words.
 
-10. **Measured 2026-12-02, by `bench/logchain.ms`.** doc-dbn's forward filter and Viterbi over a
-    K-state chain take a few hundred microseconds a slice in C#. Here a slice is one query - the
-    slice's rows joined to the alphas before them, the log-sum-exp between - and a three-state
-    chain costs **33 to 37 ms a slice**: the medians over 200 and 400 slices were 33.2 and
-    36.7 ms, five runs each after a warm-up, the fastest 31.2 and the slowest 38.4, and a 400-slice
-    run takes about 15 s. An earlier stand of the same bench, before it carried the third row,
-    gave 41 to 57 ms with the fastest 44 and the slowest 77 for the same slice - the same 48 facts
-    and the same records - so that spread is this machine's clock, which swings by tens of percent
-    between stands, rather than a cheaper chain since. The figure is flat as the chain grows,
-    because a slice's body reads exactly one slice back, and the last slice's log alpha matches the
-    same filter written out in
-    probabilities and logs to 1e-13, so what is measured is a step and not a wrong answer.
-    Where a row goes, measured with the same step and a throwaway probe: the search proves the
-    slice over 48 facts and builds 75 proof records for it - an answer each, with its goal, its
-    bindings and its key - at about 98 microseconds a record, so the records are 2.4 ms of a
-    14 ms row. The fold is about half of it: the step with the fold runs 21.7 ms a slice more
-    than the same step written with one predecessor's add, 7.2 ms a row, of which its twelve
-    extra records a row are 1.2 ms; the rest is the three predecessor branches, which the fold's
-    own body takes 5.7 ms a row to prove. So the arithmetic is not the bill - 15 microseconds a
-    slice, one part in three thousand - but proving the fold's body is, at about half the row.
-    What that 6 ms is made of, counted by wrapping the module's globals: 22 goal evaluations a
-    row, and the CPT cell the fold adds is three of the six predicates - `is-to` once, `is-from`
-    nine times, six of them failing, and `has-log-transition` three - 15 of the 22 and 2.3 ms of
-    the 3.5 ms they come to, 0.7 of it in the eight visits that answer nothing. A visit costs 70
-    to 300 microseconds by shape - 296 for the three edges `is-to` returns, 205 for one
-    `has-log-transition`, 127 for one `has-log-alpha`, 72 for an `is-from` that fails - where the
-    answer record is 57, the loop guard's `enterGoal` 20, and the three adds the fold evaluates
-    are under a tenth of a millisecond between them.
-    One cell fact a predecessor was tried and the fold's own body does get cheaper - 5.7 ms a row
-    to 1.9, with three of the six predicates gone - but it does not pay: a two-field fact cannot
-    name a cell by two keys, so the shape needs a rule per destination state, and three rules
-    with one head make every `has-log-alpha` goal, the fold's lookup of the previous slice's
-    alpha included, copy three rules apart. `standardizeApart` goes from 12 a slice to 36 at 250
-    microseconds, goal evaluations from 154 to 166, and the chain from 33.9 ms a slice to 44.5,
-    both answering the same alphas. The saving is real and cannot be collected until the cell
-    can be named from `(?from, ?to)`.
-    It can be named, and that collects it. A state's cells take a predicate of their own -
-    `has-log-transition-to-1` - and one fact a state says which, `has-transition-name(1,
-    has-log-transition-to-1)`, so the fold body reads `?name(?from, ?transition)` with `?name`
-    bound and one rule answers the whole slice. A variable predicate costs nothing here, because
-    `candidateFacts` and `predicatesMeet` deref it before looking, so the index still answers the
-    goal. `bench/logchain.ms` now measures it beside the chain it came from: 33.2 ms a slice to
-    25.6 at 200 slices, and 36.7 to 29.2 at 400 - medians of five runs - so 7.5 ms a slice either
-    way, with the alphas equal to the last digit, the fold's body down from 4.6 ms a row to 2.2
-    and a query's facts from 48 to 33.
-    What it costs is the naming: the CPT's predicates become one per destination state, which a
-    schema that declares its predicates has to declare, or the cells read as a predicate it does
-    not know and so take any number of values at one moment.
-    Parity therefore holds for what is answered and not for what it costs: about 150 times
-    doc-dbn's step, compiled C# against an interpreter, and the log space adds none of it.
+10. **What a chain slice costs. Settled 2026-12-02.** Done; in [DONE.md](DONE.md). Four rows -
+    the search, the same step with its CPT cells named by destination, the arithmetic alone and
+    the step through the network - stand the same chain up from the same alphas and end on the
+    filter's own number. The named cells save 5 to 11 ms a slice on a stand whose runs are tight,
+    and `bench/logchain.ms` carries the rows.
 
 11. **The fold node's refiring. Settled 2026-12-02.** Done; in [DONE.md](DONE.md). The node
     fires once a pass instead of once a reading, and `bench/logchain.ms` carries the row that says
@@ -326,7 +281,7 @@ being able to ask a model questions in its own vocabulary — which variables fe
 the same slice, which slices a reading stands on — is the reason to do this at all.
 
 What it is not: a replacement for the C# inference. A K-state chain is a nested loop; the KB is a
-join, a fold and a proof tree, and it will be slower by whatever the numbers in task 10 say. The
+join, a fold and a proof tree, and it will be slower by whatever the numbers in the entry on what a slice costs say. The
 case for it is provenance and interrogation, not throughput. Leaves the doc-dbn side untouched
 whichever way this goes.
 
