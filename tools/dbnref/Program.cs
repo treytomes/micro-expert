@@ -17,8 +17,10 @@ using DocDbn.Core.Summarization;
 //   ... tests/data/dbn, 8 sentences, 6 states
 //   ... --states 4 --out ../../data/dbn/alt   the second model the checks run
 //   ... --zero 3                              one sentence's evidence set to nothing
-//   ... --report                              one block a sentence: its words, the posterior
-//                                             it settles on and the tree under it; writes nothing
+//   ... --report                              three lines a sentence: the state it settles on,
+//                                             its words and its posterior; writes nothing
+//   ... --report --tree                        ... and the tree under that posterior, which is
+//                                             the filter's own step, one slice deep
 //   ... --bullets                             a paper's bullets, read from <out>/bullets.kb:
 //                                             each with the posterior its sentence settles on
 //                                             and the tree under it; writes nothing
@@ -66,6 +68,7 @@ var bullets = false;
 var words = false;
 var mermaid = false;
 var svg = false;
+var tree = false;
 for (var at = 1; at < args.Length; at++)
 {
 	switch (args[at])
@@ -90,6 +93,9 @@ for (var at = 1; at < args.Length; at++)
 			break;
 		case "--svg":
 			svg = true;
+			break;
+		case "--tree":
+			tree = true;
 			break;
 		case "--words":
 			words = true;
@@ -141,7 +147,7 @@ var model = ContentModel.Train(all, options);
 if (bullets)
 {
 	Say(Read(model.ToNetwork(), Emissions(model, all)), all, SentenceFacts(all),
-		read.Select(s => s.Text).ToList(), Path.GetFileName(document), summary!.Slices);
+		read.Select(s => s.Text).ToList(), Path.GetFileName(document), summary!.Slices, false);
 	return;
 }
 
@@ -163,7 +169,7 @@ if (svg)
 
 if (report)
 {
-	Say(chain, all, SentenceFacts(sentences), null, Path.GetFileName(document), null);
+	Say(chain, all, SentenceFacts(sentences), null, Path.GetFileName(document), null, tree);
 	return;
 }
 
@@ -190,7 +196,8 @@ static Summary Summarize(string path)
 {
 	if (!File.Exists(path))
 	{
-		throw new ArgumentException("--bullets reads " + path + ", and no run has written it");
+		throw new ArgumentException("--bullets reads " + path + ", and no run has written it;" +
+			" pass --out with the folder that holds one");
 	}
 
 	const string documentPrefix = "has-summary-document(\"";
@@ -518,15 +525,18 @@ static double[][] Emissions(ContentModel model, IReadOnlyList<IReadOnlyList<stri
 // on and how sure it is, so a reader can find a summary bullet and see which slice it is.
 // The report, one block a slice: the words, read back out of the sentence's fact rather than out
 // of the document a second time, the state the filter settles on with its posterior to four places,
-// and the step that posterior stood on. The step is the filter's own tree, one slice deep: the
-// posterior, its row's alpha, the facts the alpha reads and the cells it moved through, then the
-// slice before as facts - whose own step is the block above, so the whole derivation is read by
-// reading the blocks in order rather than printed a second time under every slice.
+// and, with --tree, the step that posterior stood on. The step is the filter's own tree, one slice
+// deep: the posterior, its row's alpha, the facts the alpha reads and the cells it moved through,
+// then the slice before as facts - whose own step is the block above, so the whole derivation is
+// read by reading the blocks in order rather than printed again under every slice. A bullet's
+// block keeps its tree because a summary is read by following it, so `bullets` prints one whether
+// --tree is asked for or not.
 static void Say(Chain chain, IReadOnlyList<IReadOnlyList<string>> all,
 	IReadOnlyList<string> sentences, IReadOnlyList<string>? texts, string name,
-	IReadOnlyList<int>? bullets)
+	IReadOnlyList<int>? bullets, bool tree)
 {
 	var states = chain.States.Count;
+	var verbose = tree || bullets != null;
 	var order = bullets ?? Enumerable.Range(0, chain.Emission.Length).ToList();
 	var posteriors = new ForwardFilterEngine().Filter(chain.Network, chain.Emission, chain.Variable);
 	var alphas = Alphas(chain);
@@ -543,6 +553,11 @@ static void Say(Chain chain, IReadOnlyList<IReadOnlyList<string>> all,
 			"state " + best + "  p=" + N(Math.Round(p, 4)));
 		Console.WriteLine("    " + (texts == null ? Sentence(sentences[t]) : texts[t]));
 		Console.WriteLine("    has-posterior(" + Row(t, best) + ", " + N(Math.Round(p, 4)) + ")");
+		if (!verbose)
+		{
+			continue;
+		}
+
 		Console.WriteLine("      at-slice(" + Row(t, best) + ", " + t + ")");
 		Console.WriteLine("      has-log-alpha(" + Row(t, best) + ", " + N(alphas[t][best]) +
 			")" + (t == 0 ? "  (a fact)" : string.Empty));

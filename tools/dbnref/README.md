@@ -30,18 +30,20 @@ clean against the one before it is the check that it still is.
 ## Reading a paper
 
     PAPER=../../../doc-dbn/samples/bayesian_networking/2110.04480v1.html
-    dotnet run -c Release -- $PAPER 400 --states 4 --report
+    dotnet run -c Release -- $PAPER 5 --states 4 --report
+    dotnet run -c Release -- $PAPER 5 --states 4 --report --tree
 
-`--report` writes nothing, and it prints one block a sentence: the sentence's words, read back out
-of the `has-sentence` fact the writer would write so a bullet is named the way the facts name it;
-the state the filter settles on with its posterior to four places; and the tree under that
-posterior — the filter's own step, one slice deep. The step is the posterior, its row's alpha
-(the state, the evidence it read, and each cell a predecessor came through) and the slice before
-as facts, whose own step is the block above, so a reader follows the whole derivation down the
-blocks without running `test/dbn.ms`. The alphas beside the posterior agree with
-`has-reference-log-alpha` to the last digit, and the posteriors with `has-reference-posterior` to
-four places. 2110.04480v1 is 282 sentences to doc-dbn's reader, and the twelve bullets its REPL
-prints fall on slices 3, 4, 20, 21, 45, 70, 156, 173, 222, 268, 269 and 275.
+`--report` writes nothing, and by default it prints three lines a sentence: the state the filter
+settles on with its posterior to four places, the sentence's words (read back out of the
+`has-sentence` fact the writer would write, so a bullet is named the way the facts name it), and
+its `has-posterior`. `--tree` adds the tree under that posterior — the filter's own step, one
+slice deep. The step is the posterior, its row's alpha (the state, the evidence it read, and each
+cell a predecessor came through) and the slice before as facts, whose own step is the block
+above, so a reader follows the whole derivation down the blocks without running `test/dbn.ms`. The
+alphas beside the posterior agree with `has-reference-log-alpha` to the last digit, and the
+posteriors with `has-reference-posterior` to four places. 2110.04480v1 is 282 sentences to
+doc-dbn's reader, and the twelve bullets its REPL prints fall on slices 3, 4, 20, 21, 45, 70, 156,
+173, 222, 268, 269 and 275.
 
 `--bullets` prints that block for exactly those twelve bullets, in that order: the slices
 recorded above from the REPL's run, now facts in `data/dbn/paper/bullets.kb` rather than a choice
