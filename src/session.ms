@@ -90,6 +90,9 @@ import "mermaid"
 // registry a session is handed is read through it, and there is nothing for two copies to
 // disagree about.
 import "providers"
+// A schema line may declare a family of predicates, so the type a variable stands in is read
+// through family.ms rather than off the exact name.
+import "family"
 
 repl = globals["repl/repl"]
 
@@ -2140,8 +2143,8 @@ fieldType = function(session, triple, variable)
 	if session.types == null then return null
 	// A variable predicate names no schema line, so there is nothing to look up.
 	if not (triple.predicate isa string) then return null
-	if session.types.hasIndex(triple.predicate) == 0 then return null
-	fields = session.types[triple.predicate]
+	fields = family.fieldTypes(session.types, triple.predicate)
+	if fields == null then return null
 	// unique(...) says how many values the field takes, not which, so the prompt asks for
 	// the type inside it and a wrapped enum is still the list it wraps.
 	if standsIn(session, triple.subject, variable) then return session.schema.plainType(fields[0])

@@ -29,6 +29,9 @@
 
 import "knowledge"
 import "temporal"
+// A line may declare a family of predicates rather than one, and then its name ends in '*',
+// which is not part of the name a predicate has. family.ms says where that star may stand.
+import "family"
 
 build = function(path=null)
 	"Reads the schema file at path - data/schema.kb when none is named - and returns {predicate: [field type, field type]}, or an error."
@@ -39,7 +42,16 @@ end function
 misnamed = function(triples, types)
 	"Says a schema line names a predicate that is not a name, as an error naming it, or null when every name is one."
 	for predicate in types.indexes
-		problem = triples.predicateProblem(predicate)
+		problem = null
+		if family.isFamily(predicate) then
+			// The star stands where a section of each covered name begins, so the prefix with a
+			// section on its end is the name this line is held to - has-log-transition-to- is a
+			// prefix and not a name of its own, since its last section is the one still to come.
+			problem = family.shape(predicate)
+			if problem == null then problem = triples.predicateProblem(predicate[:-1] + "0")
+		else
+			problem = triples.predicateProblem(predicate)
+		end if
 		if problem != null then return err(problem + ": " + predicate)
 	end for
 	return null

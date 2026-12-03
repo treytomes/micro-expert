@@ -104,6 +104,7 @@ import "geocoder"
 import "openmeteo"
 import "providers"
 import "notebook"
+import "dbn"
 
 // shellArgs[0] is this script, so the options start at index 1.
 wanted = {"json": 0, "filters": [], "files": []}
@@ -356,5 +357,7 @@ providersCases.run(providersModule, declaredModule, apiClient, triples, uidModul
 	geocodeDecl, openmeteoDecl, sessionModule, rules, engineModule, cliLibrary, optionsModule, parser,
 	harness)
 notebookCases.run(notebookModule, engineModule, sessionModule, triples, rules, cliLibrary, optionsModule, harness)
+// The filter over doc-dbn's own network, and the family line its cells need.
+globals["dbn"].run(triples, factsLoader, rulesLoader, schemaLoader, parser, harness)
 
 harness.summary()

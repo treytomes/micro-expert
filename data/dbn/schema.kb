@@ -1,0 +1,22 @@
+// data/dbn/schema.kb — the field types the model in data/dbn/facts.kb is held to.
+//
+// The CPT is one predicate per destination state, so that a fold body can ask for a cell by the
+// two keys it has - the predecessor and the destination - without a rule per state or a join
+// through an edge. The family line declares all of them at once: a name ending in '*' is every
+// predicate that begins with the prefix before it, so has-log-transition-to-* covers
+// has-log-transition-to-0 through -to-5 here and any state count a model adds.
+//
+// unique(number) is the half that matters. Without a declaration, a predicate takes any number of
+// values at one moment, so a corrected cell would stand beside the one it corrects and the fold
+// would add both - a wrong alpha with nothing reported. The family line says one cell per row, and
+// has-posterior and has-log-alpha are concluded by data/dbn/rules.kb, so neither can carry it.
+
+has-log-transition-to-*(number, unique(number))
+has-transition-name(number, text)
+
+at-slice(text, number)
+is-state(text, number)
+has-log-likelihood(text, number)
+
+has-log-alpha(text, number)
+has-posterior(text, number)

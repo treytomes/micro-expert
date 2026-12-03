@@ -1,5 +1,10 @@
 // mermaid.ms — a knowledge base's facts as a Mermaid flowchart, or as a picture of it.
 //
+// A schema line may declare a family of predicates rather than one, so a fact's fields are read
+// through family.ms; a predicate covered by such a line is typed like any other.
+//
+import "family"
+//
 // A facts file is a graph already, so nothing here decides what a fact means: it decides
 // only what shape to draw it as. A fact whose object field the schema types as text names
 // another entity - is-parent-of, married-to - so it is an edge between two nodes. Any other
@@ -128,8 +133,7 @@ end function
 isEntity = function(types, predicate)
 	"Says whether a fact of this predicate relates two things, rather than giving its subject a value."
 	if types == null then return true
-	if types.hasIndex(predicate) == 0 then return true
-	fields = types[predicate]
+	fields = family.fieldTypes(types, predicate)
 	if not (fields isa list) or fields.len < 2 then return true
 	return plainType(fields[1]) == "text"
 end function

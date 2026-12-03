@@ -81,6 +81,10 @@
 // reaches it through schema.receive, which hands the reader on.
 
 import "temporal"
+// A schema line may name a family of predicates rather than one, and a predicate covered by such
+// a line is typed by it. family.ms holds that reading; both checks below go through it so a cell
+// the file declares once is still typed, and still unique, where it is used.
+import "family"
 
 parseRules = function(triples, lines)
 	"Reads the lines of a rules document into {head, body} pieces, or an error naming the line."
@@ -213,8 +217,8 @@ end function
 schemaMisfit = function(types, triple)
 	"How the triple misses the schema, as 'the object should be a number', or null when it fits."
 	if types == null then return null
-	if types.hasIndex(triple.predicate) == 0 then return null
-	fields = types[triple.predicate]
+	fields = family.fieldTypes(types, triple.predicate)
+	if fields == null then return null
 	problem = fieldProblem("subject", triple.subject, fields[0])
 	if problem != null then return problem
 	return fieldProblem("object", triple.object, fields[1])
@@ -277,11 +281,11 @@ uniqueTaken = function(types, facts, triple)
 	"The fact a triple would take the place of, as {at, held, message}, or null when the pair is free."
 	if types == null then return null
 	if not (triple.predicate isa string) then return null
-	if types.hasIndex(triple.predicate) == 0 then return null
+	fields = family.fieldTypes(types, triple.predicate)
+	if fields == null then return null
 	// range(0, -1) counts down here rather than being empty, so the empty case is said out
 	// loud instead of being asked of the loop.
 	if facts.len == 0 then return null
-	fields = types[triple.predicate]
 	for slot in [0, 1]
 		if not isUniqueField(fields[slot]) then continue
 		for at in range(0, facts.len - 1)

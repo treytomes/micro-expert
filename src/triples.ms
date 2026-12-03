@@ -19,6 +19,10 @@
 // constraint makes of one: whether a value is a date at all, which its reader is what says.
 
 import "temporal"
+// A schema may declare a family of predicates - has-log-transition-to-* - in one line, and one
+// of those is a predicate a fold can call by name. The rule for reading a line that way is
+// family.ms's, so this module asks it rather than keeping a second copy of the answer.
+import "family"
 
 // ── List combinators ─────────────────────────────────────────────────────────
 // Small list operations, so the functions below can say what they do with a list
@@ -423,8 +427,7 @@ singleValued = function(types, predicate)
 	"Says what the schema says about how many values a predicate's object takes at one moment: 1 when its value field is unique(...), 0 when it is declared without, and null when no schema declares it."
 	if types == null then return null
 	if not (predicate isa string) then return null
-	if not types.hasIndex(predicate) then return null
-	fields = types[predicate]
+	fields = family.fieldTypes(types, predicate)
 	if not (fields isa list) or fields.len < 2 then return null
 	type = fields[1]
 	if not (type isa string) then return 0

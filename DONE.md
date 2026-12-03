@@ -682,3 +682,53 @@ spanned 736 to 2,108 ms. What did move is the network's own rows, which is the i
 79.5 ms to close the family at that commit against 45.5 ms today, and 6.0 ms for the arriving
 fact against 2.8 - and that, not the search, is why the ten-copy closure is 889 ms where the
 README had 4.3 s.
+# The filter, on doc-dbn's own model (2026-12-03)
+
+Parity's last question was whether the claim survives a real network rather than a two-slice toy:
+doc-dbn's `ContentModel`, trained on `samples/bayesian_networking/bayesian_network.md` with the
+settings `appsettings.yaml` ships - six latent states, seed 1, 40 EM iterations, four restarts,
+smoothing 0.1, topicWeight 1 - written out as facts and filtered here over the first eight
+sentences.
+
+`data/dbn/facts.kb` holds the trained transition CPT as cells and one sentence's evidence a row;
+`data/dbn/reference.kb` holds what doc-dbn's own `HmmMath.Forward` and `ForwardFilterEngine`
+answered from the same numbers, dumped by a harness outside this repository built against
+`DocDbn.Core`. Every one of the eight slices is derived here by `data/dbn/rules.kb` - one rule for
+any number of states, the CPT cell reached by the name its destination state declares - and held
+against those answers:
+
+| Against doc-dbn | Worst difference, 8 slices of 6 states |
+|---|---|
+| log alphas | 2.3e-13 |
+| posteriors | 1.4e-13 |
+
+Both are below the 1e-9 the suite asks for, and the alphas are the range that matters: EM on this
+model gives near-deterministic emissions, so the posteriors saturate - slice 2 answers
+0.999999999992 and 3e-12 in one breath - and only the log alphas carry the spread, from -149 to
+-994. `test/dbn.ms` is the check, a slice a query, stepped the way `bench/logchain.ms` steps one.
+
+**The naming trap at that size.** The entry on what a chain slice costs named each cell by its
+destination state and priced the shape. What three states cannot show is that the cost is a
+schema with a hole: a line per destination state is a line an author can forget, and a predicate
+no line declares takes any number of values at one moment. A corrected cell would then stand
+beside the one it corrects, and a fold would add both - no refusal, and a number that looks like
+an answer. Six states make that a real risk, and a model whose state count comes out of training
+makes it a certainty.
+
+So the schema declares the family instead: `has-log-transition-to-*(number, unique(number))` types
+every predicate under that prefix, and a predicate with a line of its own keeps that line, since
+the narrower declaration is the one written for it. `src/family.ms` is the one rule for reading a
+line that way, and everything that reads the schema map goes through it - `schemaMisfit` and
+`uniqueTaken` in `src/knowledge.ms`, `singleValued` in `src/triples.ms`, `misnamed` in
+`src/schema.ms`, and the two that read the map for the prompt and for the drawing - so there is
+one answer about what a predicate's fields are. The star ends the line's name rather than naming
+anything, so the prefix with a section on its end is what `predicateProblem` is asked, and
+`has-*-to-1` and `has-*-to-1*` are both refused.
+
+What fails without it, which is what makes the checks worth having: two cells for one pair
+contradict under the family line and do not without a schema at all, the loader refuses the second
+one by name, a word where a cell's log belongs is refused as `the object should be a number`, and
+the model's facts load under the line it declares - while the eight slices still reach doc-dbn's
+alphas, because the fold reads the cell by the name a state gives it and does not consult the
+schema to do it. The family line is what makes a second cell impossible rather than merely
+unlikely.

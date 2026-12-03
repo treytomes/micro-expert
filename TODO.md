@@ -176,6 +176,12 @@ because for an aggregate the third field is a body.
     carries the row that says what a slice costs once they are: 4,317 to 102 joins a slice at every
     length, and a fifth of the search's own time.
 
+13. **The claim, on doc-dbn's own model. Settled 2026-12-03.** Done; in [DONE.md](DONE.md).
+    doc-dbn's six-state `ContentModel`, trained on the bayesian-networking sample, written out as
+    facts under `data/dbn/` and filtered here over eight sentences: every slice within 2.3e-13 of
+    its own log alphas. The naming trap is a schema with a hole at that size, so the cells are
+    declared by one family line, `has-log-transition-to-*(number, unique(number))`.
+
 The folds' design, and what landed, are in [DONE.md](DONE.md).
 
 

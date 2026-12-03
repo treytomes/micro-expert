@@ -24,6 +24,13 @@
 // only kind that can carry it, since a fact a rule concludes is never added, and a
 // schema line that puts one on a derived predicate is refused when the program starts.
 //
+// A line whose name ends in '*' declares a family: every predicate whose name begins with what
+// stands before the star, and nothing else. has-log-transition-to-*(number, unique(number)) is a
+// hidden chain's whole CPT, six cells or six hundred, and a predicate with a line of its own
+// keeps it, since the narrower declaration is the one written for it. The star stands where a
+// section of each covered name begins - the prefix with a section on its end is the name the
+// line is held to - and src/family.ms is the reader.
+//
 // Both stored and derived predicates are listed, because both can be written and asked at
 // the prompt. A stored predicate's line comes from the facts that use it; a derived one's
 // from the rules that conclude it, since every condition in a body says what its fields

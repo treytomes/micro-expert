@@ -1,0 +1,29 @@
+// data/dbn/rules.kb — the chain's two steps, over the model in data/dbn/facts.kb.
+//
+// A slice's forward message is the evidence it carries times the mass the slice before hands on:
+// every predecessor's alpha, moved through the cell this state names. The cells live under a
+// predicate per destination state, so the body reads the name out of has-transition-name and
+// calls it - one rule for any number of states, and the caller of a predicate the schema declares
+// as a family. data/dbn/schema.kb makes those cells unique(number), so a predecessor contributes
+// one cell and a corrected one cannot stand beside the one it corrects.
+//
+// Slice 0 is a fact rather than a conclusion: its rows have no predecessor, and subtract asks for
+// slice -1, which no row holds, so this rule adds nothing there and the fact stands alone.
+//
+// has-posterior is the same message over the mass its own slice carries, which is the filter's
+// P(state | sentences so far) with the log taken back out. The difference is at most a few tens,
+// nowhere near where exp runs out of double.
+
+// alpha_t(s) = log P(sentence t | s) + logsumexp over s' of alpha_{t-1}(s') + log P(s | s')
+has-log-alpha(?row, ?log) => and(at-slice(?row, ?t), is-state(?row, ?to),
+	equal(?before, subtract(?t, 1)), has-log-likelihood(?row, ?evidence),
+	equal(?carried, log-sum-exp(?term, and(at-slice(?previous, ?before),
+		is-state(?previous, ?from), has-log-alpha(?previous, ?prior),
+		has-transition-name(?to, ?name), ?name(?from, ?cell),
+		equal(?term, add(?prior, ?cell))))),
+	equal(?log, add(?evidence, ?carried)))
+
+// P(state | sentences 1..t) = the row's alpha over the mass every row of its slice carries.
+has-posterior(?row, ?probability) => and(at-slice(?row, ?t), has-log-alpha(?row, ?log),
+	equal(?total, log-sum-exp(?mass, and(at-slice(?other, ?t), has-log-alpha(?other, ?mass)))),
+	equal(?probability, exp(subtract(?log, ?total), e)))
