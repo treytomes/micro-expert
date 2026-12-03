@@ -628,14 +628,37 @@ static string Opening(IReadOnlyList<string> sentence)
 static string Beliefs(ContentModel model, int state) =>
 	string.Join(" ", model.TopWords(state, 6));
 
+// The states a chain settles on somewhere, in state order: the legend below a drawing says what
+// each one believes once, rather than under every slice that settled on it.
+static List<int> Settled(Chain chain, IReadOnlyList<CategoricalDistribution> posteriors)
+{
+	var seen = new bool[chain.States.Count];
+	for (var t = 0; t < chain.Emission.Length; t++)
+	{
+		seen[Best(chain, posteriors, t)] = true;
+	}
+
+	var states = new List<int>();
+	for (var s = 0; s < seen.Length; s++)
+	{
+		if (seen[s])
+		{
+			states.Add(s);
+		}
+	}
+
+	return states;
+}
+
 // A label is XML or Mermaid text, so the characters either reads as markup are spelled out.
 static string Escaped(string text) => text.Replace("&", "&amp;").Replace("<", "&lt;")
 	.Replace(">", "&gt;").Replace("\"", "'");
 
-// The belief network a chain is, as Mermaid: a node a slice, with the sentence's opening words,
-// the state the filter settles on and its posterior, and the words that state believes; and the
-// arrow to the slice after it. It is the walk Read makes, printed rather than written, so a chain
-// of another length or another state count draws this way too.
+// The belief network a chain is, as Mermaid: a node a slice, with the sentence's opening words
+// and the state the filter settles on with its posterior, and the arrow to the slice after it;
+// and a node a state the chain settles on under `subgraph believes`, with the words it believes.
+// It is the walk Read makes, printed rather than written, so a chain of another length or
+// another state count draws this way too.
 static string Mermaid(Chain chain, ContentModel model, IReadOnlyList<IReadOnlyList<string>> sentences)
 {
 	var posteriors = new ForwardFilterEngine().Filter(chain.Network, chain.Emission, chain.Variable);
@@ -645,28 +668,47 @@ static string Mermaid(Chain chain, ContentModel model, IReadOnlyList<IReadOnlyLi
 		var best = Best(chain, posteriors, t);
 		var p = Math.Round(posteriors[t][chain.States[best]], 4);
 		lines.Add("    s" + t + "[\"" + (t + 1) + ". " + Escaped(Opening(sentences[t])) +
-			"<br/>state " + best + ", p=" + N(p) + "<br/>believes: " +
-			Escaped(Beliefs(model, best)) + "\"]");
+			"<br/>state " + best + ", p=" + N(p) + "\"]");
 		if (t > 0)
 		{
 			lines.Add("    s" + (t - 1) + " --> s" + t);
 		}
 	}
 
+	// One node a state the chain settles on, so a state's words are said once rather than under
+	// every slice that settled there.
+	var settled = Settled(chain, posteriors);
+	if (settled.Count > 0)
+	{
+		lines.Add("    subgraph believes[\"state beliefs\"]");
+		foreach (var state in settled)
+		{
+			lines.Add("        b" + state + "[\"state " + state + ": " +
+				Escaped(Beliefs(model, state)) + "\"]");
+		}
+
+		lines.Add("    end");
+	}
+
 	return string.Join("\n", lines);
 }
 
 // The same network as SVG, one box a slice with the sentence's opening words, its settled state
-// and posterior and the words that state believes, and an arrow between: written by this tool
-// rather than by a renderer, so nothing but a text editor is needed to read it.
+// and posterior, and an arrow between: written by this tool rather than by a renderer, so nothing
+// but a text editor is needed to read it. The words each settled state believes are a line below
+// the chain, once a state, rather than in every box that settled there.
 static List<string> Svg(Chain chain, ContentModel model,
 	IReadOnlyList<IReadOnlyList<string>> sentences)
 {
 	var posteriors = new ForwardFilterEngine().Filter(chain.Network, chain.Emission, chain.Variable);
 	const int width = 640;
 	const int top = 24;
-	const int row = 98;
-	var height = top * 2 + row * chain.Emission.Length;
+	const int row = 78;
+	const int box = 58;
+	var settled = Settled(chain, posteriors);
+	var last = top + row * (chain.Emission.Length - 1) + box;
+	var legend = last + 26;
+	var height = legend + 18 * (settled.Count - 1) + 12;
 	var lines = new List<string>
 	{
 		"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" + width + "\" height=\"" + height +
@@ -683,18 +725,23 @@ static List<string> Svg(Chain chain, ContentModel model,
 		var y = top + t * row;
 		if (t > 0)
 		{
-			lines.Add("  <line x1=\"320\" y1=\"" + (y - row + 78) + "\" x2=\"320\" y2=\"" + y +
+			lines.Add("  <line x1=\"320\" y1=\"" + (y - 20) + "\" x2=\"320\" y2=\"" + (y - 2) +
 				"\" stroke=\"#333\" marker-end=\"url(#arrow)\"/>");
 		}
 
-		lines.Add("  <rect x=\"20\" y=\"" + y + "\" width=\"600\" height=\"78\" rx=\"6\"" +
+		lines.Add("  <rect x=\"20\" y=\"" + y + "\" width=\"600\" height=\"" + box + "\" rx=\"6\"" +
 			" fill=\"#fff\" stroke=\"#333\"/>");
 		lines.Add("  <text x=\"34\" y=\"" + (y + 22) + "\" font-family=\"sans-serif\"" +
 			" font-size=\"13\">" + (t + 1) + ".  " + Escaped(Opening(sentences[t])) + "</text>");
 		lines.Add("  <text x=\"34\" y=\"" + (y + 42) + "\" font-family=\"sans-serif\"" +
 			" font-size=\"13\">state " + best + ", p=" + N(p) + "</text>");
-		lines.Add("  <text x=\"34\" y=\"" + (y + 62) + "\" font-family=\"sans-serif\"" +
-			" font-size=\"13\">believes: " + Escaped(Beliefs(model, best)) + "</text>");
+	}
+
+	for (var s = 0; s < settled.Count; s++)
+	{
+		lines.Add("  <text x=\"34\" y=\"" + (legend + 18 * s) + "\" font-family=\"sans-serif\"" +
+			" font-size=\"13\">state " + settled[s] + ": " + Escaped(Beliefs(model, settled[s])) +
+			"</text>");
 	}
 
 	lines.Add("</svg>");

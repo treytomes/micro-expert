@@ -853,13 +853,15 @@ either way. The paper's own file is not checked in, since the facts are the netw
 
 **The belief network, drawn.** `--mermaid` prints the paper's chain as a `flowchart LR`, and
 `--svg` writes the same chain to `data/dbn/paper/belief.svg`, one box a slice. A box says what its
-slice is about - the sentence's first six words - and what the network believes there: the state
-the filter settles on, its posterior, and the words that state is most probable (`TopWords`,
-doc-dbn's own name for a state's characteristic vocabulary). Without them a box was only
-`sentence 3` and `state 1, p=0.4743`, which says nothing about the source text. `--svg --check`
-draws the file again and exits 1 unless `belief.svg` is byte for byte what it draws, so the
-committed diagram is checked against the data rather than trusted as a picture; a label that moves
-fails instead of sitting stale.
+slice is about - the sentence's first six words - and the state the filter settles on with its
+posterior. The words each state is most probable (`TopWords`, doc-dbn's own name for a state's
+characteristic vocabulary) are listed once below the chain, a line a state the chain settles on,
+rather than under every box that settled there: state 0 settled slices 1, 2 and 5 and said the same
+six words three times. Without them a box was only `sentence 3` and `state 1, p=0.4743`, which says
+nothing about the source text. `--svg --check` draws the file again and exits 1 unless `belief.svg`
+is byte for byte what it draws, so the committed diagram is checked against the data rather than
+trusted as a picture; a label that moves fails instead of sitting stale, and `check-dbn.sh` runs
+that check with the suite's dbn cases rather than by hand.
 
 The slice's sentence is a fact and not a comment: `--words` writes one `has-sentence(t, "...")` a
 slice, and the check reads slice 4's words back out and asserts they are that bullet, so a

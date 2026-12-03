@@ -896,6 +896,7 @@ build-ext.bat        builds the MiniScript 2 extension into a .vsix
 build-ext.sh         the same for Linux
 build-kb-ext.bat     builds the knowledge extension into a .vsix
 build-kb-ext.sh      the same for Linux
+check-dbn.sh         the dbn cases, then belief.svg against --svg
 ```
 
 The other two submodules are tooling rather than program code: `vscode-miniscript` is the

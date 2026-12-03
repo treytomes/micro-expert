@@ -78,14 +78,28 @@ which is the difference between a check and a claim.
     dotnet run -c Release -- $PAPER 5 --states 4 --out ../../data/dbn/paper --svg --check
 
 `--mermaid` prints the belief network as Mermaid: a `flowchart LR` that is one node a slice,
-labelled with the sentence's opening words, the state the filter settles on with its posterior,
-and the words that state believes most (`TopWords`), with an arrow from each slice to the one
-after it. `--svg` writes the same network to `belief.svg` in the output folder, one box a slice
-and an arrow between, drawn by this tool rather than by a renderer. Adding `--check` draws it
-again and exits non-zero unless `belief.svg` is byte for byte what it draws, so a stale diagram
-fails a run rather than passing as a picture. Neither draws the states themselves: a slice is a
-node because a chain is a sequence of them, and the four states are what a node's label says it
-settled on.
+labelled with the sentence's opening words and the state the filter settles on with its
+posterior, with an arrow from each slice to the one after it; a state the chain settles on gets
+a node of its own under `subgraph believes`, with the words it believes most (`TopWords`).
+`--svg` writes the same network to `belief.svg` in the output folder, one box a slice and an
+arrow between, drawn by this tool rather than by a renderer: a box says what its slice is about
+and the state it settled on with its posterior, and the words each state believes are a line
+below the chain, once a state rather than in every box that settled there. Adding `--check`
+draws it again and exits non-zero unless `belief.svg` is byte for byte what it draws, so a
+stale diagram fails a run rather than passing as a picture. Neither draws the states
+themselves: a slice is a node because a chain is a sequence of them, and the four states are
+what a node's label says it settled on.
+
+## Running the check with the suite
+
+`check-dbn.sh` at the repository root runs the dbn cases and then this check, so a stale
+`belief.svg` fails with the suite rather than being noticed later:
+
+    ./check-dbn.sh
+
+It runs `test/run.ms --file dbn.ms` with the interpreter in `3rd-party/` and then the
+`--svg --check` above from this folder, and exits non-zero when either fails. It needs the
+same `doc-dbn` checkout as the commands here.
 
 ## What it writes, and what it does not
 
