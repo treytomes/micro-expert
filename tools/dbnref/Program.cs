@@ -47,7 +47,7 @@ if (args.Length > 0 && args[0] == "--selftest")
 	return;
 }
 
-var document = args.Length > 0
+var document = args.Length > 0 && !args[0].StartsWith("--", StringComparison.Ordinal)
 	? args[0]
 	: throw new ArgumentException(
 		"usage: dbnref <document> [slices] [--states k] [--out dir] [--zero t] [--report]" +
@@ -85,6 +85,16 @@ for (var at = 1; at < args.Length; at++)
 			slices = int.Parse(args[at], CultureInfo.InvariantCulture);
 			break;
 	}
+}
+
+// The twelve bullets are 2110.04480v1's own summary, recorded from doc-dbn's REPL run. `--bullets`
+// is that paper's mode, and another document is refused before the file is opened rather than
+// printed with this paper's bullets over it.
+if (bullets && Path.GetFileName(document) != "2110.04480v1.html")
+{
+	throw new ArgumentException(
+		"--bullets prints the twelve bullets doc-dbn's REPL printed for 2110.04480v1, and this is " +
+		Path.GetFileName(document));
 }
 
 // The document is read by the reader doc-dbn itself selects, so a paper's .html is extracted by

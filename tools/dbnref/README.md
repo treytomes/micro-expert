@@ -47,6 +47,8 @@ prints fall on slices 3, 4, 20, 21, 45, 70, 156, 173, 222, 268, 269 and 275.
 recorded above from the REPL's run. Each block is the bullet's sentence verbatim, then the state
 the filter settles on and the tree under it; the chain is filtered over every sentence rather
 than the first five, because a bullet can fall anywhere in the document, and it writes nothing.
+Those twelve are 2110.04480v1's own summary, so the mode refuses any other document instead of
+printing this paper's bullets over it.
 
 The document is read by the reader doc-dbn selects, so a `.html` is extracted by its own
 `HtmlTextExtractor` and a `.md` is plain text. `data/dbn/paper/` is that paper's chain — four
