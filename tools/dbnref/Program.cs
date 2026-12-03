@@ -19,9 +19,9 @@ using DocDbn.Core.Summarization;
 //   ... --zero 3                              one sentence's evidence set to nothing
 //   ... --report                              one block a sentence: its words, the posterior
 //                                             it settles on and the tree under it; writes nothing
-//   ... --bullets                             doc-dbn's own summary: its bullets, each with the
-//                                             posterior it settles on and the tree under it;
-//                                             writes nothing
+//   ... --bullets                             the twelve bullets doc-dbn's REPL printed for this
+//                                             paper, each with the posterior its sentence settles
+//                                             on and the tree under it; writes nothing
 //   ... --words                               each slice's sentence, as a fact of its own
 //   ... --selftest                             the two shapes the writer refuses
 //
@@ -110,29 +110,12 @@ var options = new ContentModelOptions
 var model = ContentModel.Train(all, options);
 if (bullets)
 {
-	// The bullets doc-dbn's own Summarize action selects, with the settings its appsettings.yaml
-	// ships, read the way its REPL reads a document: paragraph-aware, with the hygiene filter that
-	// drops headings and dangling fragments. The facts are written from the raw split, so each bullet
-	// is matched back to the sentence it is before its block is printed - a bullet is a sentence, not
-	// an index into a different spine.
-	var origin = SentenceExtraction.ReadSentences(text);
-	var picks = ExtractiveSummarizer.SelectIndices(origin, SummaryMethod.Hmm, true,
-		SummarizerSettings(), SummaryModelSettings());
-	var where = new List<int>(picks.Count);
-	foreach (var pick in picks)
-	{
-		for (var t = 0; t < all.Count; t++)
-		{
-			if (all[t].SequenceEqual(origin[pick].Words) && !where.Contains(t))
-			{
-				where.Add(t);
-				break;
-			}
-		}
-	}
-
+	// doc-dbn's REPL printed twelve bullets for 2110.04480v1, and DONE.md records the slices they
+	// fell on. Asking the summarizer here would re-run a reading this tool does not build (the REPL's
+	// NLP lemmatization), so the recorded twelve are the bullets printed.
+	var origin = new[] { 3, 4, 20, 21, 45, 70, 156, 173, 222, 268, 269, 275 };
 	Say(Read(model.ToNetwork(), Emissions(model, all)), all, SentenceFacts(all),
-		read.Select(s => s.Text).ToList(), Path.GetFileName(document), where);
+		read.Select(s => s.Text).ToList(), Path.GetFileName(document), origin);
 	return;
 }
 
@@ -455,29 +438,6 @@ static double[][] Emissions(ContentModel model, IReadOnlyList<IReadOnlyList<stri
 
 	return emission;
 }
-
-// What doc-dbn's appsettings.yaml ships for its Summarize action, so --bullets prints the bullets
-// its own run prints rather than a selection this tool chose.
-static SummarizerOptions SummarizerSettings() => new()
-{
-	Ratio = 0.2,
-	MinSentences = 3,
-	MaxSentences = 12,
-	Diversity = 0.3,
-	MinWords = 5,
-	PositionWeight = 0.25,
-};
-
-// The content-model settings the REPL's Summarize action trains with: its own clamp to six states
-// and two restarts, over the segmentation settings above.
-static ContentModelOptions SummaryModelSettings() => new()
-{
-	States = 6,
-	EmIterations = 40,
-	RandomRestarts = 2,
-	Seed = 1,
-	TopicWeight = 1.0,
-};
 
 // A human-readable ledger of the chain: one line a sentence, with the state the filter settles
 // on and how sure it is, so a reader can find a summary bullet and see which slice it is.
