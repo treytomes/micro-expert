@@ -1,0 +1,17 @@
+// data/dbn/paper/bullets.kb — the twelve bullets doc-dbn's REPL printed for 2110.04480v1, as
+// DONE.md records them: which document they summarize, and the slice each bullet fell on. They
+// are a paper's facts rather than a run's selection, so tools/dbnref reads them instead of
+// re-deriving a summary with a reading of its own.
+has-summary-document("2110.04480v1.html")
+has-summary-bullet(3)
+has-summary-bullet(4)
+has-summary-bullet(20)
+has-summary-bullet(21)
+has-summary-bullet(45)
+has-summary-bullet(70)
+has-summary-bullet(156)
+has-summary-bullet(173)
+has-summary-bullet(222)
+has-summary-bullet(268)
+has-summary-bullet(269)
+has-summary-bullet(275)

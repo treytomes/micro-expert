@@ -44,11 +44,14 @@ four places. 2110.04480v1 is 282 sentences to doc-dbn's reader, and the twelve b
 prints fall on slices 3, 4, 20, 21, 45, 70, 156, 173, 222, 268, 269 and 275.
 
 `--bullets` prints that block for exactly those twelve bullets, in that order: the slices
-recorded above from the REPL's run. Each block is the bullet's sentence verbatim, then the state
-the filter settles on and the tree under it; the chain is filtered over every sentence rather
-than the first five, because a bullet can fall anywhere in the document, and it writes nothing.
-Those twelve are 2110.04480v1's own summary, so the mode refuses any other document instead of
-printing this paper's bullets over it.
+recorded above from the REPL's run, now facts in `data/dbn/paper/bullets.kb` rather than a choice
+this tool makes — one fact a bullet, and one saying which document they summarize. Each block is
+the bullet's sentence verbatim, then the state the filter settles on and the tree under it; the
+chain is filtered over every sentence rather than the first five, because a bullet can fall
+anywhere in the document, and it writes nothing. A folder without a `bullets.kb` has no summary,
+and the mode refuses another document rather than printing this paper's bullets over it:
+
+    dotnet run -c Release -- $PAPER 5 --states 4 --out ../../data/dbn/paper --bullets
 
 The document is read by the reader doc-dbn selects, so a `.html` is extracted by its own
 `HtmlTextExtractor` and a `.md` is plain text. `data/dbn/paper/` is that paper's chain — four
@@ -65,6 +68,18 @@ reads.
 the report and the check read the sentence back out of the facts rather than out of the document.
 The check says slice 4 is the bullet from that fact, so a document whose sentences move fails it,
 which is the difference between a check and a claim.
+
+## Drawing the network
+
+    dotnet run -c Release -- $PAPER 5 --states 4 --mermaid
+    dotnet run -c Release -- $PAPER 5 --states 4 --out ../../data/dbn/paper --svg
+
+`--mermaid` prints the belief network as Mermaid: a `flowchart LR` that is one node a slice,
+labelled with the state the filter settles on and its posterior, and an arrow from each slice to
+the one after it. `--svg` writes the same network to `belief.svg` in the output folder, one box
+a slice and an arrow between, drawn by this tool rather than by a renderer. Neither draws the
+states themselves: a slice is a node because a chain is a sequence of them, and the four states
+are what a node's label says it settled on.
 
 ## What it writes, and what it does not
 

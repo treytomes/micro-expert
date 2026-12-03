@@ -19,9 +19,14 @@ using DocDbn.Core.Summarization;
 //   ... --zero 3                              one sentence's evidence set to nothing
 //   ... --report                              one block a sentence: its words, the posterior
 //                                             it settles on and the tree under it; writes nothing
-//   ... --bullets                             the twelve bullets doc-dbn's REPL printed for this
-//                                             paper, each with the posterior its sentence settles
-//                                             on and the tree under it; writes nothing
+//   ... --bullets                             a paper's bullets, read from <out>/bullets.kb:
+//                                             each with the posterior its sentence settles on
+//                                             and the tree under it; writes nothing
+//   ... --mermaid                              the belief network as Mermaid: a node a slice,
+//                                             with the state the filter settles on, and the
+//                                             arrow to the slice after it; writes nothing
+//   ... --svg                                  the same network as <out>/belief.svg, drawn by
+//                                             hand rather than by a renderer; writes the file
 //   ... --words                               each slice's sentence, as a fact of its own
 //   ... --selftest                             the two shapes the writer refuses
 //
@@ -59,6 +64,8 @@ var zero = -1;
 var report = false;
 var bullets = false;
 var words = false;
+var mermaid = false;
+var svg = false;
 for (var at = 1; at < args.Length; at++)
 {
 	switch (args[at])
@@ -78,6 +85,12 @@ for (var at = 1; at < args.Length; at++)
 		case "--bullets":
 			bullets = true;
 			break;
+		case "--mermaid":
+			mermaid = true;
+			break;
+		case "--svg":
+			svg = true;
+			break;
 		case "--words":
 			words = true;
 			break;
@@ -87,14 +100,21 @@ for (var at = 1; at < args.Length; at++)
 	}
 }
 
-// The twelve bullets are 2110.04480v1's own summary, recorded from doc-dbn's REPL run. `--bullets`
-// is that paper's mode, and another document is refused before the file is opened rather than
-// printed with this paper's bullets over it.
-if (bullets && Path.GetFileName(document) != "2110.04480v1.html")
+// The twelve bullets are facts in a paper's bullets.kb, so the mode reads a summary rather than
+// choosing one. A chain without one has none, and --bullets refuses before the document is read
+// rather than printing another chain's bullets over this one.
+Summary? summary = null;
+if (bullets)
 {
-	throw new ArgumentException(
-		"--bullets prints the twelve bullets doc-dbn's REPL printed for 2110.04480v1, and this is " +
-		Path.GetFileName(document));
+	var recorded = Summarize(Path.Combine(outDir, "bullets.kb"));
+	if (recorded.Document != Path.GetFileName(document))
+	{
+		throw new ArgumentException(
+			"--bullets prints the bullets " + Path.Combine(outDir, "bullets.kb") + " records for " +
+				recorded.Document + ", and this is " + Path.GetFileName(document));
+	}
+
+	summary = recorded;
 }
 
 // The document is read by the reader doc-dbn itself selects, so a paper's .html is extracted by
@@ -120,16 +140,27 @@ var options = new ContentModelOptions
 var model = ContentModel.Train(all, options);
 if (bullets)
 {
-	// doc-dbn's REPL printed twelve bullets for 2110.04480v1, and DONE.md records the slices they
-	// fell on. Asking the summarizer here would re-run a reading this tool does not build (the REPL's
-	// NLP lemmatization), so the recorded twelve are the bullets printed.
-	var origin = new[] { 3, 4, 20, 21, 45, 70, 156, 173, 222, 268, 269, 275 };
 	Say(Read(model.ToNetwork(), Emissions(model, all)), all, SentenceFacts(all),
-		read.Select(s => s.Text).ToList(), Path.GetFileName(document), origin);
+		read.Select(s => s.Text).ToList(), Path.GetFileName(document), summary!.Slices);
 	return;
 }
 
 var chain = Read(model.ToNetwork(), Emissions(model, sentences));
+if (mermaid)
+{
+	Console.WriteLine(Mermaid(chain));
+	return;
+}
+
+if (svg)
+{
+	var belief = Path.Combine(outDir, "belief.svg");
+	Directory.CreateDirectory(outDir);
+	WriteSvg(chain, belief);
+	Console.WriteLine(belief);
+	return;
+}
+
 if (report)
 {
 	Say(chain, all, SentenceFacts(sentences), null, Path.GetFileName(document), null);
@@ -151,6 +182,40 @@ WriteFacts(chain, Path.Combine(outDir, "facts.kb"), source,
 WriteReference(chain, Path.Combine(outDir, "reference.kb"), source);
 Console.WriteLine(source.Label + ": " + chain.States.Count + " states over " + sentences.Count +
 	" sentences, " + chain.Emission.Length + " rows");
+
+// The twelve bullets a paper's REPL printed, as facts of its own: the document they summarize,
+// and the slice each falls on. A folder without one has no summary, so --bullets asks for it
+// rather than printing another chain's bullets over this one.
+static Summary Summarize(string path)
+{
+	if (!File.Exists(path))
+	{
+		throw new ArgumentException("--bullets reads " + path + ", and no run has written it");
+	}
+
+	const string documentPrefix = "has-summary-document(\"";
+	var document = string.Empty;
+	var slices = new List<int>();
+	foreach (var line in File.ReadAllLines(path))
+	{
+		var fact = line.Trim();
+		if (fact.StartsWith(documentPrefix, StringComparison.Ordinal))
+		{
+			document = fact[documentPrefix.Length..^2];
+		}
+		else if (fact.StartsWith("has-summary-bullet(", StringComparison.Ordinal))
+		{
+			slices.Add(int.Parse(fact["has-summary-bullet(".Length..^1], CultureInfo.InvariantCulture));
+		}
+	}
+
+	if (document.Length == 0 || slices.Count == 0)
+	{
+		throw new ArgumentException("--bullets reads " + path + ", and it has no summary in it");
+	}
+
+	return new Summary(document, slices);
+}
 
 // A chain's facts are one variable per slice with its transitions parented on itself; anything else
 // is refused here rather than written as facts no rule in data/dbn/rules.kb would read.
@@ -471,15 +536,7 @@ static void Say(Chain chain, IReadOnlyList<IReadOnlyList<string>> all,
 	for (var at = 0; at < order.Count; at++)
 	{
 		var t = order[at];
-		var best = 0;
-		for (var s = 1; s < states; s++)
-		{
-			if (posteriors[t][chain.States[s]] > posteriors[t][chain.States[best]])
-			{
-				best = s;
-			}
-		}
-
+		var best = Best(chain, posteriors, t);
 		var p = posteriors[t][chain.States[best]];
 		Console.WriteLine();
 		Console.WriteLine((at + 1) + ".  " + (bullets == null ? "" : "sentence " + t + "  ") +
@@ -501,6 +558,85 @@ static void Say(Chain chain, IReadOnlyList<IReadOnlyList<string>> all,
 				")  (the slice's mass)");
 		}
 	}
+}
+
+// The state the filter settles on at a slice: the one whose posterior is largest there.
+static int Best(Chain chain, IReadOnlyList<CategoricalDistribution> posteriors, int t)
+{
+	var best = 0;
+	for (var s = 1; s < chain.States.Count; s++)
+	{
+		if (posteriors[t][chain.States[s]] > posteriors[t][chain.States[best]])
+		{
+			best = s;
+		}
+	}
+
+	return best;
+}
+
+// The belief network a chain is, as Mermaid: a node a slice, with the state the filter settles
+// on and its posterior, and the arrow to the slice after it. It is the walk Read makes, printed
+// rather than written, so a chain of another length or another state count draws this way too.
+static string Mermaid(Chain chain)
+{
+	var posteriors = new ForwardFilterEngine().Filter(chain.Network, chain.Emission, chain.Variable);
+	var lines = new List<string> { "flowchart LR" };
+	for (var t = 0; t < chain.Emission.Length; t++)
+	{
+		var best = Best(chain, posteriors, t);
+		var p = Math.Round(posteriors[t][chain.States[best]], 4);
+		lines.Add("    s" + t + "[\"sentence " + (t + 1) + "<br/>state " + best + ", p=" + N(p) +
+			"\"]");
+		if (t > 0)
+		{
+			lines.Add("    s" + (t - 1) + " --> s" + t);
+		}
+	}
+
+	return string.Join("\n", lines);
+}
+
+// The same network as SVG, one box a slice with its settled state and posterior, and an arrow
+// between: written by this tool rather than by a renderer, so nothing but a text editor is needed
+// to read it.
+static void WriteSvg(Chain chain, string path)
+{
+	var posteriors = new ForwardFilterEngine().Filter(chain.Network, chain.Emission, chain.Variable);
+	const int width = 340;
+	const int top = 24;
+	const int row = 74;
+	var height = top * 2 + row * chain.Emission.Length;
+	var lines = new List<string>
+	{
+		"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" + width + "\" height=\"" + height +
+			"\" viewBox=\"0 0 " + width + " " + height + "\">",
+		"  <defs><marker id=\"arrow\" markerWidth=\"10\" markerHeight=\"7\" refX=\"9\"" +
+			" refY=\"3.5\" orient=\"auto\"><path d=\"M0,0 L10,3.5 L0,7 z\" fill=\"#333\"/><" +
+			"/marker></defs>",
+	};
+
+	for (var t = 0; t < chain.Emission.Length; t++)
+	{
+		var best = Best(chain, posteriors, t);
+		var p = Math.Round(posteriors[t][chain.States[best]], 4);
+		var y = top + t * row;
+		if (t > 0)
+		{
+			lines.Add("  <line x1=\"170\" y1=\"" + (y - row + 56) + "\" x2=\"170\" y2=\"" + y +
+				"\" stroke=\"#333\" marker-end=\"url(#arrow)\"/>");
+		}
+
+		lines.Add("  <rect x=\"20\" y=\"" + y + "\" width=\"300\" height=\"56\" rx=\"6\"" +
+			" fill=\"#fff\" stroke=\"#333\"/>");
+		lines.Add("  <text x=\"34\" y=\"" + (y + 22) + "\" font-family=\"sans-serif\"" +
+			" font-size=\"13\">sentence " + (t + 1) + "</text>");
+		lines.Add("  <text x=\"34\" y=\"" + (y + 42) + "\" font-family=\"sans-serif\"" +
+			" font-size=\"13\">state " + best + ", p=" + N(p) + "</text>");
+	}
+
+	lines.Add("</svg>");
+	Write(path, lines);
 }
 
 // One row's alpha, spelled out: the state it is, the evidence it read and the cell each
@@ -733,6 +869,8 @@ static void Write(string path, List<string> lines)
 
 internal sealed record Provenance(string Label, string Document, int Sentences, int Slices,
 	ContentModelOptions Settings);
+
+internal sealed record Summary(string Document, IReadOnlyList<int> Slices);
 
 internal sealed record Chain(
 	DynamicBayesianNetwork Network,
