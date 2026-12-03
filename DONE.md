@@ -572,24 +572,26 @@ nothing in the engine changed.
 
 Parity's tenth question, priced by `bench/logchain.ms`. doc-dbn's forward filter and its Viterbi
 step take a few hundred microseconds a slice in C#; here a slice is one query - the slice's rows
-joined to the alphas before them, the log-sum-exp between - and it costs tens of milliseconds. One
-stand of five timed runs after a warm-up, 200 slices of a three-state chain, microseconds a slice:
+joined to the alphas before them, the log-sum-exp between - and it costs tens of milliseconds.
+Each size below is one stand of five timed runs after a warm-up: milliseconds a slice for the
+search and the network, microseconds for the arithmetic, medians with fastest and slowest inline:
 
-| Row | A slice | Fastest to slowest |
-|---|---|---|
-| the chain through the search | 35,874 | 34,961 to 38,882 |
-| the search with named cells | 24,880 | 23,723 to 25,949 |
-| the same arithmetic alone | 12 | 11 to 16 |
-| the chain through the network | 7,431 | 7,322 to 8,100 |
+| Slices | The search | Named cells | Arithmetic | Network |
+|---|---|---|---|---|
+| 80 | 32.8 (30.7-34.2) | 23.9 (22.0-27.4) | 16 (14-17) | 7.4 (7.0-7.7) |
+| 200 | 35.9 (35.0-38.9) | 24.9 (23.7-25.9) | 12 (11-16) | 7.4 (7.3-8.1) |
+| 400 | 26.8 (26.2-31.8) | 23.9 (21.5-31.2) | 18 (15-88) | 9.2 (7.1-10.1) |
 
-All four stand the same chain up from the same alphas, and all four end on the same number: the
-last slice's log alpha for state 1 is -461.364316 four times over, and the search and the
-arithmetic alone agree on it to 1.1e-13, which is the filter's own answer. A fast chain that
-answered a different number would not be a measurement.
+All four rows at every size stand the same chain up from the same alphas, and all four end on the
+same number: -185.054105 for 80 slices, -461.364316 for 200, -921.881335 for 400, with the search
+and the arithmetic alone never more than 1.4e-13 apart. That is the filter's own answer, and a
+fast chain that answered a different number would not be a measurement.
 
-**The figure is flat as the chain grows**, because a slice's body reads exactly one slice back: 80
-slices cost 31.5 ms a slice on an earlier stand of the same session, 200 cost 30.4 on that stand
-and 35.9 on this one, 400 cost 29.2.
+**The figure does not rise with the chain**, because a slice's body reads exactly one slice back.
+The three stands above were taken in one window and read 32.8 ms a slice at 80, 35.9 at 200 and
+26.8 at 400 - a nine-millisecond spread with no trend in it, the same 400 slices having read 29.2
+on the earlier stand of the session. The network row is flat for the same reason, 7.4 and 7.4 and
+9.2, and the arithmetic row never leaves the microseconds.
 
 **Where a row goes**, measured on the stand that first carried the named-cell row, with a
 throwaway probe: the search proves the slice over 48 facts and builds 75 proof records for it - an
@@ -622,23 +624,29 @@ their own - `has-log-transition-to-1` - and one fact a state says which:
 `has-transition-name(1, has-log-transition-to-1)`. The fold body then reads `?name(?from,
 ?transition)` with `?name` bound, so one rule answers the whole slice. A variable predicate costs
 nothing, because `candidateFacts` and `predicatesMeet` deref it before looking, so the index still
-answers the goal. On this stand it is 11.0 ms a slice - 35.9 through the search against 24.9 with
-named cells - and on the stand that first carried the row, 7.5 ms either way: 33.2 to 25.6 at 200
-slices, 36.7 to 29.2 at 400, with the alphas equal to the last digit, the fold's body down from
-4.6 ms a row to 2.2 and a query's facts from 48 to 33.
+answers the goal. The saving is 8.9 ms a slice at 80 - 32.8 through the search against 23.9 with
+named cells - 11.0 at 200 (35.9 against 24.9) and 2.9 at 400 (26.8 against 23.9), so a tenth to a
+third of the row rather than a fixed fraction of it. On the stand that first carried the row it
+was 7.5 ms either way, 33.2 to 25.6 at 200 slices and 36.7 to 29.2 at 400, with the alphas equal
+to the last digit, the fold's body down from 4.6 ms a row to 2.2 and a query's facts from 48 to
+33.
 
 What it costs is the naming: the CPT's predicates become one per destination state, which a schema
 that declares its predicates has to declare, or the cells read as a predicate it does not know and
 so take any number of values at one moment.
 
-**What the clock does to a stand.** The 200-slice stand taken first in this session put the two
+**What the clock does to a stand.** A stand is worth quoting only if the machine stayed quiet
+through it, and the bench cannot tell you when it did not - the arithmetic row can, since it is
+the machine's own floor: 12 to 18 microseconds a slice on the three stands above, and as much as
+63 on a run thrown away this morning. The first 200-slice stand of the session put the two
 searches level - 30.4 against 31.0 - which is what prompted the re-run: the same size, run clean,
-reads 35.9 against 24.9 with no overlap between their five runs, so the level stand was the
-machine's clock. A stand taken while the machine was busy shows how far that reaches: the search at
-87.9 ms a slice, its five runs spanning 36 to 146, and at 80 slices the named row behind the
-search - 33.8 against 31.0 - with the network's five runs spanning 11.8 to 26.3. Between stands
-the same step moves from 31.5 to 35.9. So the direction every quiet stand agrees on is the saving;
-its size moves with the clock, **5 to 11 ms a slice**.
+reads 35.9 against 24.9 with no overlap between their five runs, so the level stand was load. The
+shape load takes is worth knowing: a stand taken while the machine was busy read the search at
+87.9 ms a slice, its five runs spanning 36 to 146. A 400-slice run interrupted halfway read the
+network at 23 ms where it costs 7, and one of the three kept above still had a single hitched run
+- its arithmetic row's slowest 88 microseconds, its named row's slowest 31.2 ms - while the
+medians held. So the saving is a direction every quiet stand agrees on, and a size that moves
+with the clock and the length: **3 to 11 ms a slice**.
 
 Parity therefore holds for what is answered and not for what it costs: about 150 times doc-dbn's
 step, compiled C# against an interpreter, and the log space adds none of it.

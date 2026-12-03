@@ -163,8 +163,9 @@ because for an aggregate the third field is a body.
 10. **What a chain slice costs. Settled 2026-12-02.** Done; in [DONE.md](DONE.md). Four rows -
     the search, the same step with its CPT cells named by destination, the arithmetic alone and
     the step through the network - stand the same chain up from the same alphas and end on the
-    filter's own number. The named cells save 5 to 11 ms a slice on a stand whose runs are tight,
-    and `bench/logchain.ms` carries the rows.
+    filter's own number, and the figure does not rise with the chain. The named cells save 3 to 11
+    ms a slice; `bench/logchain.ms` carries the rows and its arithmetic row says whether a stand is
+    worth quoting.
 
 11. **The fold node's refiring. Settled 2026-12-02.** Done; in [DONE.md](DONE.md). The node
     fires once a pass instead of once a reading, and `bench/logchain.ms` carries the row that says
