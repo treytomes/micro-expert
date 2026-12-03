@@ -214,8 +214,15 @@ because for an aggregate the third field is a body.
       as no movement at all: the shipped document's last slice leans on sentences 8, 7 and 6 by
       119.54, 4.55 and 0.02, the four-state model's on 5 and 4 by 63.81 and 5.61. The figures are
       the check's own name, so a rerun reports them.
+    * **The network, drawn. Done 2026-12-03.** `--mermaid` prints the paper's chain as a
+      `flowchart LR`, and `--svg` writes `data/dbn/paper/belief.svg` with one box a slice: its
+      settled state and posterior, and the words that state believes most (`TopWords`), under the
+      sentence's opening words. `--svg --check` draws it again and exits 1 unless `belief.svg` is
+      byte for byte what it draws. The twelve bullets are facts in `data/dbn/paper/bullets.kb`,
+      read by `--bullets`, and `--report` prints three lines a bullet with `--tree` adding the
+      derivation. In [DONE.md](DONE.md).
 
-    All three are checks with their figures in their names, so a rerun reports what they came to
+    All four are checks with their figures in their names, so a rerun reports what they came to
     rather than asking anyone to trust the prose.
 
 The folds' design, and what landed, are in [DONE.md](DONE.md).

@@ -845,8 +845,21 @@ slices are 3, 4, 20, 21, 45, 70, 156, 173, 222, 268, 269 and 275, and the fifth 
 introduce Bayesian Active Summarization (BAS), as a method of combining active learning methods with
 state-of-the-art summarization models" - carries a **126-line** tree over four states and five
 slices that names the row, the words it read, the four cells that state names and the alphas it
-moved from. `--report` prints that ledger a line a sentence, which is how the mapping above was
-read; the paper's own file is not checked in, since the facts are the network.
+moved from. `--report` prints that ledger three lines a bullet - its settled state and posterior,
+its words and its `has-posterior` - and `--tree` adds the derivation under them, which is how the
+mapping above was read. The paper's twelve bullets are facts in `data/dbn/paper/bullets.kb`, so
+`--bullets` reads a recorded summary rather than a constant, and a bullet's block keeps its tree
+either way. The paper's own file is not checked in, since the facts are the network.
+
+**The belief network, drawn.** `--mermaid` prints the paper's chain as a `flowchart LR`, and
+`--svg` writes the same chain to `data/dbn/paper/belief.svg`, one box a slice. A box says what its
+slice is about - the sentence's first six words - and what the network believes there: the state
+the filter settles on, its posterior, and the words that state is most probable (`TopWords`,
+doc-dbn's own name for a state's characteristic vocabulary). Without them a box was only
+`sentence 3` and `state 1, p=0.4743`, which says nothing about the source text. `--svg --check`
+draws the file again and exits 1 unless `belief.svg` is byte for byte what it draws, so the
+committed diagram is checked against the data rather than trusted as a picture; a label that moves
+fails instead of sitting stale.
 
 The slice's sentence is a fact and not a comment: `--words` writes one `has-sentence(t, "...")` a
 slice, and the check reads slice 4's words back out and asserts they are that bullet, so a

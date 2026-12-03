@@ -29,6 +29,8 @@ using DocDbn.Core.Summarization;
 //                                             arrow to the slice after it; writes nothing
 //   ... --svg                                  the same network as <out>/belief.svg, drawn by
 //                                             hand rather than by a renderer; writes the file
+//   ... --svg --check                          draws it again and says whether <out>/belief.svg
+//                                             is what it draws; exits 1 when it differs
 //   ... --words                               each slice's sentence, as a fact of its own
 //   ... --selftest                             the two shapes the writer refuses
 //
@@ -69,6 +71,7 @@ var words = false;
 var mermaid = false;
 var svg = false;
 var tree = false;
+var check = false;
 for (var at = 1; at < args.Length; at++)
 {
 	switch (args[at])
@@ -97,6 +100,9 @@ for (var at = 1; at < args.Length; at++)
 		case "--tree":
 			tree = true;
 			break;
+		case "--check":
+			check = true;
+			break;
 		case "--words":
 			words = true;
 			break;
@@ -104,6 +110,11 @@ for (var at = 1; at < args.Length; at++)
 			slices = int.Parse(args[at], CultureInfo.InvariantCulture);
 			break;
 	}
+}
+
+if (check && !svg)
+{
+	throw new ArgumentException("--check compares the drawing --svg writes, and --svg is not asked for");
 }
 
 // The twelve bullets are facts in a paper's bullets.kb, so the mode reads a summary rather than
@@ -154,15 +165,30 @@ if (bullets)
 var chain = Read(model.ToNetwork(), Emissions(model, sentences));
 if (mermaid)
 {
-	Console.WriteLine(Mermaid(chain));
+	Console.WriteLine(Mermaid(chain, model, sentences));
 	return;
 }
 
 if (svg)
 {
 	var belief = Path.Combine(outDir, "belief.svg");
+	var drawn = Svg(chain, model, sentences);
+	if (check)
+	{
+		var written = File.Exists(belief) ? File.ReadAllText(belief) : string.Empty;
+		if (written != string.Join("\r\n", drawn) + "\r\n")
+		{
+			Console.Error.WriteLine(belief + " is not what --svg draws");
+			Environment.ExitCode = 1;
+			return;
+		}
+
+		Console.WriteLine(belief + " is what --svg draws");
+		return;
+	}
+
 	Directory.CreateDirectory(outDir);
-	WriteSvg(chain, belief);
+	Write(belief, drawn);
 	Console.WriteLine(belief);
 	return;
 }
@@ -590,10 +616,27 @@ static int Best(Chain chain, IReadOnlyList<CategoricalDistribution> posteriors, 
 	return best;
 }
 
-// The belief network a chain is, as Mermaid: a node a slice, with the state the filter settles
-// on and its posterior, and the arrow to the slice after it. It is the walk Read makes, printed
-// rather than written, so a chain of another length or another state count draws this way too.
-static string Mermaid(Chain chain)
+// A sentence's first words, so a node says what its slice is about as well as which index it is.
+static string Opening(IReadOnlyList<string> sentence)
+{
+	const int count = 6;
+	var words = sentence.Take(count);
+	return string.Join(" ", words) + (sentence.Count > count ? "..." : string.Empty);
+}
+
+// What a state believes: its most probable words, which doc-dbn's TopWords is the name for.
+static string Beliefs(ContentModel model, int state) =>
+	string.Join(" ", model.TopWords(state, 6));
+
+// A label is XML or Mermaid text, so the characters either reads as markup are spelled out.
+static string Escaped(string text) => text.Replace("&", "&amp;").Replace("<", "&lt;")
+	.Replace(">", "&gt;").Replace("\"", "'");
+
+// The belief network a chain is, as Mermaid: a node a slice, with the sentence's opening words,
+// the state the filter settles on and its posterior, and the words that state believes; and the
+// arrow to the slice after it. It is the walk Read makes, printed rather than written, so a chain
+// of another length or another state count draws this way too.
+static string Mermaid(Chain chain, ContentModel model, IReadOnlyList<IReadOnlyList<string>> sentences)
 {
 	var posteriors = new ForwardFilterEngine().Filter(chain.Network, chain.Emission, chain.Variable);
 	var lines = new List<string> { "flowchart LR" };
@@ -601,8 +644,9 @@ static string Mermaid(Chain chain)
 	{
 		var best = Best(chain, posteriors, t);
 		var p = Math.Round(posteriors[t][chain.States[best]], 4);
-		lines.Add("    s" + t + "[\"sentence " + (t + 1) + "<br/>state " + best + ", p=" + N(p) +
-			"\"]");
+		lines.Add("    s" + t + "[\"" + (t + 1) + ". " + Escaped(Opening(sentences[t])) +
+			"<br/>state " + best + ", p=" + N(p) + "<br/>believes: " +
+			Escaped(Beliefs(model, best)) + "\"]");
 		if (t > 0)
 		{
 			lines.Add("    s" + (t - 1) + " --> s" + t);
@@ -612,15 +656,16 @@ static string Mermaid(Chain chain)
 	return string.Join("\n", lines);
 }
 
-// The same network as SVG, one box a slice with its settled state and posterior, and an arrow
-// between: written by this tool rather than by a renderer, so nothing but a text editor is needed
-// to read it.
-static void WriteSvg(Chain chain, string path)
+// The same network as SVG, one box a slice with the sentence's opening words, its settled state
+// and posterior and the words that state believes, and an arrow between: written by this tool
+// rather than by a renderer, so nothing but a text editor is needed to read it.
+static List<string> Svg(Chain chain, ContentModel model,
+	IReadOnlyList<IReadOnlyList<string>> sentences)
 {
 	var posteriors = new ForwardFilterEngine().Filter(chain.Network, chain.Emission, chain.Variable);
-	const int width = 340;
+	const int width = 640;
 	const int top = 24;
-	const int row = 74;
+	const int row = 98;
 	var height = top * 2 + row * chain.Emission.Length;
 	var lines = new List<string>
 	{
@@ -638,20 +683,22 @@ static void WriteSvg(Chain chain, string path)
 		var y = top + t * row;
 		if (t > 0)
 		{
-			lines.Add("  <line x1=\"170\" y1=\"" + (y - row + 56) + "\" x2=\"170\" y2=\"" + y +
+			lines.Add("  <line x1=\"320\" y1=\"" + (y - row + 78) + "\" x2=\"320\" y2=\"" + y +
 				"\" stroke=\"#333\" marker-end=\"url(#arrow)\"/>");
 		}
 
-		lines.Add("  <rect x=\"20\" y=\"" + y + "\" width=\"300\" height=\"56\" rx=\"6\"" +
+		lines.Add("  <rect x=\"20\" y=\"" + y + "\" width=\"600\" height=\"78\" rx=\"6\"" +
 			" fill=\"#fff\" stroke=\"#333\"/>");
 		lines.Add("  <text x=\"34\" y=\"" + (y + 22) + "\" font-family=\"sans-serif\"" +
-			" font-size=\"13\">sentence " + (t + 1) + "</text>");
+			" font-size=\"13\">" + (t + 1) + ".  " + Escaped(Opening(sentences[t])) + "</text>");
 		lines.Add("  <text x=\"34\" y=\"" + (y + 42) + "\" font-family=\"sans-serif\"" +
 			" font-size=\"13\">state " + best + ", p=" + N(p) + "</text>");
+		lines.Add("  <text x=\"34\" y=\"" + (y + 62) + "\" font-family=\"sans-serif\"" +
+			" font-size=\"13\">believes: " + Escaped(Beliefs(model, best)) + "</text>");
 	}
 
 	lines.Add("</svg>");
-	Write(path, lines);
+	return lines;
 }
 
 // One row's alpha, spelled out: the state it is, the evidence it read and the cell each
