@@ -118,8 +118,10 @@ under `subgraph cells`, an edge a cell. The canvas is 1140 wide for the two: 640
 widest name's circle plus the 70 pixels a loop's number takes beside it. A box is a node because a chain is a sequence of them, and the states are what
 a box's label says it settled on; the plate is where the states are nodes in their own right.
 
-`--names a,b,c` calls the plate's states those rather than the indexes doc-dbn gives them; the
-model keeps its own names, so `has-log-transition-to-3` is still that, and the facts and the
+`--names a,b,c` calls the states those rather than the indexes doc-dbn gives them, everywhere the
+drawing names one: the plate's circles, the state a box settles on, the legend below the chain
+and the nodes of the Mermaid cells, so a word-named drawing does not call a state two things.
+The model keeps its own names, so `has-log-transition-to-3` is still that, and the facts and the
 filter are untouched. `data/dbn/words` is the case it exists for - the legend's chain with four
 words for its states, "history" to "application", drawn at 1375 by 798 - because a circle sized
 by its name cannot be seen on a plate of indexes. `--svg` measures the plate it is about to
@@ -127,7 +129,9 @@ write: every number's box against every arc and every circle, and every state's 
 the circle it was sized for, and it refuses to write a plate that puts a number within two
 pixels of a line or a circle, or a name outside its circle. `--check` therefore fails on a
 crowded plate rather than holding one steady, and `test/dbn.ms` reads the same drawing to hold
-the names inside their circles and the numbers outside every circle.
+the names inside their circles and every number outside every circle and clear of every curve -
+the last one because a file only the code that would rewrite it has measured is a file nobody
+has read.
 
 ## Running the check with the suite
 

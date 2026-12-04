@@ -918,11 +918,17 @@ a circle shaken back to a digit's 15 fails with the state's name wider than it. 
 what `--names` is for: `data/dbn/words` is the legend's chain again with four words for its
 states - "history" to "application", eleven letters and a circle 44.4 wide - and `check-dbn.sh`
 draws it with `--svg --check` beside the other two, since a circle sized by its name cannot be
-seen on a plate of indexes. `test/dbn.ms` reads that SVG and holds the names inside their
-circles and the numbers outside every one, which fails on the file rather than on the code that
-would rewrite it: shrink the widest circle back to 15 and the suite reports 314 passed, 1 failed.
-The paper's and the legend's drawings came out byte for byte what they were, because the plate is
-measured on the way out rather than after.
+seen on a plate of indexes. The names reach every place the drawing names a state - the plate's
+circles, the state a box settled on, the legend under the chain, and the nodes of the Mermaid
+cells - so a word-named drawing does not call one state two things; before that it was a plate
+of names beside a chain of "state 2". `test/dbn.ms` reads that SVG and holds the names inside
+their circles and every number both outside every circle and clear of every curve, which fails
+on the file rather than on the code that would rewrite it: shrink the widest circle back to 15
+and the suite reports 316 passed, 1 failed; move a number 16 pixels onto its own arc and it
+reports the closest at 0 pixels, the same 1 failed. The green run measures 5.7 pixels, which is
+what the drawing's own audit computes, so two readings agree on the plate. The paper's and the
+legend's drawings came out byte for byte what they were, because their names are the indexes and
+the plate is measured on the way out rather than after.
 
 The slice's sentence is a fact and not a comment: `--words` writes one `has-sentence(t, "...")` a
 slice, and the check reads slice 4's words back out and asserts they are that bullet, so a

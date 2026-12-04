@@ -682,7 +682,9 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 	// it. The SVG is read here because a name wider than its circle is a picture nobody can
 	// read, and --svg --check would hold the file steady while saying nothing about it. The
 	// numbers are held off the circles the same way, since one drawn inside a state's circle
-	// reads as that state's own label.
+	// reads as that state's own label, and off the curves too: the drawing's own audit measures
+	// the same gaps before it writes, and a file only the code that would rewrite it has checked
+	// is a file nobody has read.
 	quote = char(34)
 
 	attribute = function(line, name)
@@ -702,9 +704,20 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 		circles = []
 		names = []
 		numbers = []
+		arcs = []
 		for line in lines
 			size = attribute(line, "font-size")
-			if line.indexOf("<circle cx=") != null then
+			path = attribute(line, "d")
+			if path != null and path.indexOf("Q") != null then
+				// A quadratic: the move, the control point and the end, as six numbers. The
+				// arrowheads in <defs> have a d as well, and none of them is a curve.
+				points = path.replace("M", " ").replace("Q", " ").replace(",", " ").split(" ")
+				curve = []
+				for point in points
+					if point.len > 0 then curve.push(val(point))
+				end for
+				if curve.len == 6 then arcs.push(curve)
+			else if line.indexOf("<circle cx=") != null then
 				circles.push({"cx": val(attribute(line, "cx")), "cy": val(attribute(line, "cy")),
 					"r": val(attribute(line, "r"))})
 			else if size == "12" then
@@ -760,6 +773,32 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 			end for
 		end for
 		h.check("and no number is drawn inside a state's circle", clear)
+
+		// The curves are measured too, so the drawing's audit is not the only thing saying a
+		// number sits in a gap: fifty steps a curve is fine for a minimum nowhere near zero.
+		h.check("the plate draws an arc a cell, twelve of them and four loops", arcs.len == 16)
+		closest = 1000
+		for number in numbers
+			half = 3.1 * number["text"].len + 1
+			for arc in arcs
+				for step in range(0, 50)
+					t = step / 50
+					u = 1 - t
+					px = u * u * arc[0] + 2 * u * t * arc[2] + t * t * arc[4]
+					py = u * u * arc[1] + 2 * u * t * arc[3] + t * t * arc[5]
+					dx = 0
+					if px < number["x"] - half then dx = number["x"] - half - px
+					if px > number["x"] + half then dx = px - (number["x"] + half)
+					dy = 0
+					if py < number["y"] - 9 then dy = number["y"] - 9 - py
+					if py > number["y"] + 2 then dy = py - (number["y"] + 2)
+					gap = sqrt(dx * dx + dy * dy)
+					if gap < closest then closest = gap
+				end for
+			end for
+		end for
+		h.check("and no number is drawn on an arc either (closest " +
+			round(closest * 10) / 10 + " pixels)", closest > 1)
 	end function
 
 	plate(h, "../data/dbn/words")

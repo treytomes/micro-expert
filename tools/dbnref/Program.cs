@@ -718,7 +718,7 @@ static string Mermaid(Chain chain, ContentModel model,
 		var best = Best(chain, posteriors, t);
 		var p = Math.Round(posteriors[t][chain.States[best]], 4);
 		lines.Add("    s" + at + "[\"" + (at + 1) + ". " + Escaped(Opening(sentences[t])) +
-			"<br/>state " + best + ", p=" + N(p) + "\"]");
+			"<br/>state " + Escaped(chain.Names[best]) + ", p=" + N(p) + "\"]");
 		if (at > 0)
 		{
 			lines.Add("    s" + (at - 1) + " --> s" + at);
@@ -733,7 +733,7 @@ static string Mermaid(Chain chain, ContentModel model,
 		lines.Add("    subgraph believes[\"state beliefs\"]");
 		foreach (var state in settled)
 		{
-			lines.Add("        b" + state + "[\"state " + state + ": " +
+			lines.Add("        b" + state + "[\"state " + Escaped(chain.Names[state]) + ": " +
 				Escaped(Beliefs(model, state)) + "\"]");
 		}
 
@@ -747,7 +747,7 @@ static string Mermaid(Chain chain, ContentModel model,
 		lines.Add("    subgraph cells[\"P(state t | state t-1)\"]");
 		for (var s = 0; s < chain.States.Count; s++)
 		{
-			lines.Add("        t" + s + "((\"" + Escaped(chain.States[s]) + "\"))");
+			lines.Add("        t" + s + "((\"" + Escaped(chain.Names[s]) + "\"))");
 		}
 
 		lines.Add("    end");
@@ -820,13 +820,15 @@ static Drawing Svg(Chain chain, ContentModel model,
 		lines.Add("  <text x=\"34\" y=\"" + (y + 22) + "\" font-family=\"sans-serif\"" +
 			" font-size=\"13\">" + (at + 1) + ".  " + Escaped(Opening(sentences[t])) + "</text>");
 		lines.Add("  <text x=\"34\" y=\"" + (y + 42) + "\" font-family=\"sans-serif\"" +
-			" font-size=\"13\">state " + best + ", p=" + N(p) + "</text>");
+			" font-size=\"13\">state " + Escaped(chain.Names[best]) + ", p=" + N(p) +
+			"</text>");
 	}
 
 	for (var s = 0; s < settled.Count; s++)
 	{
 		lines.Add("  <text x=\"34\" y=\"" + (legend + 18 * s) + "\" font-family=\"sans-serif\"" +
-			" font-size=\"13\">state " + settled[s] + ": " + Escaped(Beliefs(model, settled[s])) +
+			" font-size=\"13\">state " + Escaped(chain.Names[settled[s]]) + ": " +
+			Escaped(Beliefs(model, settled[s])) +
 			"</text>");
 	}
 
