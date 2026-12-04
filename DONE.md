@@ -877,6 +877,20 @@ collected from the nine-slice chain puts a fourth line under them. `check-dbn.sh
 `--svg --check` there too, so the fourth line is what a regression fails on rather than what a
 reader has to notice.
 
+**The boxes, as facts.** A picture is not something a check can read, and `--svg --check` only says
+a file is what the same code would draw again: a drawing that is stably wrong passes it. So
+`--svg` writes `drawn.kb` beside `belief.svg` - a block a box, with the box's number in the
+drawing, the chain's own index for its sentence, the state it settles on and the posterior it
+prints at the four places it prints it - and `data/dbn/legend` gained the `facts.kb` its drawing
+needed, nine sentences over four states. `test/dbn.ms` steps that chain with `data/dbn/rules.kb`,
+proves `has-posterior` for each of the six drawn sentences (stepping slice 8 itself, since the
+parity walk stops at the last slice's evidence) and holds every box to it: the state carrying
+the most mass, the posterior rounded as the box rounds it, the number its place in the drawing,
+the sentence the summary's bullet at that place. All six hold, the worst difference 0. The
+paper's `drawn.kb` is written the same way, but its boxes fall on sentences 3 to 275 while its
+`facts.kb` stops at the fifth, so the legend is the drawing a check can hold; `--svg --check`
+compares both files and names the stale one, and a drawing whose `drawn.kb` is gone fails it.
+
 The slice's sentence is a fact and not a comment: `--words` writes one `has-sentence(t, "...")` a
 slice, and the check reads slice 4's words back out and asserts they are that bullet, so a
 document whose sentences move fails the check instead of passing under a stale comment. Neither

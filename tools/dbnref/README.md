@@ -89,15 +89,24 @@ boxes the drawing draws rather than off the whole chain, so a state the bullets 
 has no line. `data/dbn/legend` is that case: its `bullets.kb` names six of
 `dynamic_bayesian_network.md`'s nine sentences and leaves out the three state 3 settles on, so
 the drawing there is six boxes over a three-line legend, and a legend read off the chain would
-put a fourth line under them. A folder that
+put a fourth line under them. Its `facts.kb` is that same chain - nine sentences over four
+states, written by the run without `--svg` - which is what the boxes below are held against. A
+folder that
 records a summary - a `bullets.kb`, which `--bullets` reads - draws one box - a node in
 Mermaid - a bullet instead, over the whole document, so the paper's drawing is its twelve
 bullets rather than its first five sentences: a box is the bullet's number and the sentence's
 opening words with its state and posterior, from sentence 3 to 275. `data/dbn/alt` records no
-summary and still draws its five slices. Adding `--check` draws it again and exits non-zero
-unless `belief.svg` is byte for byte what it draws, so a stale diagram fails a run rather than
-passing as a picture. Neither draws the states themselves: a box is a node because a chain is
-a sequence of them, and the four states are what a node's label says it settled on.
+summary and still draws its five slices. Beside `belief.svg` the same run writes `drawn.kb`, the
+boxes as facts - each one's number in the drawing, its sentence, the state it settles on and the
+posterior it prints - because a picture is not something a check can read: `test/dbn.ms` derives
+the legend case's posteriors from its `facts.kb` with `data/dbn/rules.kb` and holds each of its
+six boxes to them, so a box that settles on the wrong state or prints the wrong number fails
+there rather than passing as art. (The paper's twelve boxes fall on sentences 3 to 275 while its
+`facts.kb` stops at the fifth, so the legend is the drawing a check can hold.) `--check` draws
+both files again and exits non-zero unless each is byte for byte what it draws, naming the stale
+one, so a diagram or a ledger that stops matching the data fails a run. Neither draws the states
+themselves: a box is a node because a chain is a sequence of them, and the four states are what a
+node's label says it settled on.
 
 ## Running the check with the suite
 

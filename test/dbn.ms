@@ -537,4 +537,142 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 			said.indexOf("combining active learning methods") != null)
 
 	attribution(h, paper, bullets)
+
+	// ── The boxes a drawing drew ─────────────────────────────────────────────
+	// A picture cannot be read by a check: belief.svg is what it is, and --svg --check only
+	// compares it with what the same code would draw again, which is drift rather than
+	// agreement. drawn.kb is the boxes that picture drew, as facts, so a box can be asked what
+	// data/dbn/rules.kb answers for its sentence: whether the state it settles on carries the
+	// most mass there, and whether the posterior it prints is that mass to the four places it
+	// prints. data/dbn/legend is the case - six of that document's nine sentences, drawn over
+	// the whole chain, with a facts.kb of the same chain - so a box's own sentence and this
+	// derivation are two readings of one walk.
+	legend = {"label": "the legend case's ", "folder": "../data/dbn/legend", "states": 4,
+		"slices": 9, "t": t}
+	stepped = parity(h, legend)
+	h.check("the legend case reaches doc-dbn's answers too", stepped != null and
+		stepped["alpha"] <= 1e-9 and stepped["posterior"] <= 1e-9)
+
+	drawing = function(h, one, base)
+		"Reads a drawing's boxes and holds each to the posterior the rules derive for it."
+		slices = one["slices"]
+		facts = parser.loadFacts(one["t"], here, one["folder"] + "/drawn.kb")
+		h.check(one["label"] + "the drawing's boxes load", not (facts isa error))
+		if facts isa error then return
+
+		box = {}
+		order = []
+		for fact in facts
+			if not box.hasIndex(fact.subject) then
+				box[fact.subject] = {}
+				order.push(fact.subject)
+			end if
+			box[fact.subject][fact.predicate] = fact.object
+		end for
+
+		// A box says four things, and one that leaves one out is a box nothing can be held to
+		// rather than a box with a default in it.
+		complete = facts.len == 4 * order.len
+		for key in order
+			one_box = box[key]
+			if not one_box.hasIndex("has-drawn-box") or
+				not one_box.hasIndex("has-drawn-sentence") or
+				not one_box.hasIndex("has-drawn-state") or
+				not one_box.hasIndex("has-drawn-posterior") then complete = false
+		end for
+		h.check(one["label"] + "every box says its number, sentence, state and posterior", complete)
+
+		// The box's number is its place in the drawing and its sentence is the chain's own
+		// index, so a box that names another sentence fails here rather than passing on a
+		// posterior that happens to agree with it.
+		numbered = true
+		inside = true
+		for at in range(0, order.len - 1)
+			if box[order[at]]["has-drawn-box"] != at + 1 then numbered = false
+			if box[order[at]]["has-drawn-sentence"] < 0 or
+				box[order[at]]["has-drawn-sentence"] >= slices then inside = false
+		end for
+		h.check(one["label"] + "the boxes are numbered in the order they are drawn", numbered)
+		h.check(one["label"] + "and each names a sentence the chain has", inside)
+
+		// The drawing draws the summary's bullets, in the summary's order: a box a bullet, and
+		// the same bullet at the same place. bullets.kb is a summary's record rather than a
+		// knowledge base - its facts carry one field, which the reader refuses - so its lines are
+		// read the way --bullets reads them, a bullet being the number inside its call.
+		summary = parser.readLines(parser.resolvePath(one["folder"] + "/bullets.kb", here))
+		h.check(one["label"] + "the summary records its bullets", not (summary isa error))
+		if summary isa error then return
+		bullets = []
+		for line in summary
+			if line.indexOf("has-summary-bullet(") == 0 then
+				bullets.push(val(line.split("(")[1].split(")")[0]))
+			end if
+		end for
+		h.check(one["label"] + "the drawing has a box a bullet", order.len == bullets.len)
+		same = order.len == bullets.len
+		for at in range(0, order.len - 1)
+			if same and box[order[at]]["has-drawn-sentence"] != bullets[at] then same = false
+		end for
+		h.check(one["label"] + "and the boxes are the bullets in the summary's order", same)
+
+		// parity steps the chain up to the last slice's evidence, which is where its own work
+		// stops; a box can be the last slice, so the chain is stepped once more here, and the
+		// last slice's alphas are facts like the ones before it.
+		held = base["chain"] + base["start"]
+		for fact in base["rows"][0]
+			if fact.predicate != "has-log-likelihood" then held.push(fact)
+		end for
+		slice = 1
+		while slice < slices
+			if slice < slices - 1 then
+				held = held + base["derived"][slice]
+			else
+				asked = [spo(v("row"), "at-slice", slice), spo(v("row"), "is-state", v("state")),
+					spo(v("row"), "has-log-alpha", v("log"))]
+				answered = t.proveConditions(asked, held + base["rows"][slice], steps, 4, {})
+				h.check(one["label"] + "the last slice answers a log alpha for every state",
+					answered.len == one["states"])
+				if answered.len != one["states"] then return
+				for answer in answered
+					held.push(spo(answer.binds["row"], "at-slice", slice))
+					held.push(spo(answer.binds["row"], "is-state", answer.binds["state"]))
+					held.push(spo(answer.binds["row"], "has-log-alpha", answer.binds["log"]))
+				end for
+			end if
+			slice = slice + 1
+		end while
+
+		wrong = 0
+		worst = 0
+		for at in range(0, order.len - 1)
+			key = order[at]
+			sentence = box[key]["has-drawn-sentence"]
+			asked = [spo(v("row"), "at-slice", sentence), spo(v("row"), "is-state", v("state")),
+				spo(v("row"), "has-posterior", v("probability"))]
+			answered = t.proveConditions(asked, held, steps, 4, {})
+			h.check(one["label"] + "box " + (at + 1) + "'s slice answers a posterior for" +
+				" every state", answered.len == one["states"])
+			if answered.len != one["states"] then continue
+			most = null
+			bestRow = ""
+			for answer in answered
+				if most == null or answer.binds["probability"] > most then
+					most = answer.binds["probability"]
+					bestRow = answer.binds["row"]
+				end if
+			end for
+			if bestRow != "row-" + sentence + "-state-" + box[key]["has-drawn-state"] then
+				wrong = wrong + 1
+			end if
+			// The box prints its posterior at four places, so that is what it is held to: the
+			// chain's own number, rounded the way the drawing rounds it.
+			d = abs(round(most * 10000) / 10000 - box[key]["has-drawn-posterior"])
+			if d > worst then worst = d
+		end for
+		h.check(one["label"] + "every box settles on the state with the most mass", wrong == 0)
+		h.check(one["label"] + "and prints the chain's own posterior (worst " +
+			str(worst) + ")", worst <= 1e-9)
+	end function
+
+	if stepped != null then drawing(h, legend, stepped)
 end function

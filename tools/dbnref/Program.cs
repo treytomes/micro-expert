@@ -28,9 +28,10 @@ using DocDbn.Core.Summarization;
 //                                             with the state the filter settles on, and the
 //                                             arrow to the slice after it; writes nothing
 //   ... --svg                                  the same network as <out>/belief.svg, drawn by
-//                                             hand rather than by a renderer; writes the file
-//   ... --svg --check                          draws it again and says whether <out>/belief.svg
-//                                             is what it draws; exits 1 when it differs
+//                                             hand rather than by a renderer, and its boxes as
+//                                             <out>/drawn.kb; writes both files
+//   ... --svg --check                          draws both again and says whether they are what it
+//                                             draws; exits 1 when either differs
 //
 // A folder that records a summary - a bullets.kb, which --bullets reads - draws one box a
 // bullet rather than a slice, so the drawing is that summary and not the first `slices`
@@ -194,24 +195,27 @@ if (mermaid)
 if (svg)
 {
 	var belief = Path.Combine(outDir, "belief.svg");
-	var drawn = Svg(chain, model, all, order);
+	var boxes = Path.Combine(outDir, "drawn.kb");
+	var drawing = Svg(chain, model, all, order, Label(outDir));
 	if (check)
 	{
-		var written = File.Exists(belief) ? File.ReadAllText(belief) : string.Empty;
-		if (written != string.Join("\r\n", drawn) + "\r\n")
+		// Both files, and both comparisons made: a run says which one is stale rather than only
+		// that something is.
+		if (!(Same(belief, drawing.Svg) & Same(boxes, drawing.Boxes)))
 		{
-			Console.Error.WriteLine(belief + " is not what --svg draws");
 			Environment.ExitCode = 1;
 			return;
 		}
 
-		Console.WriteLine(belief + " is what --svg draws");
+		Console.WriteLine(belief + " and " + boxes + " are what --svg draws");
 		return;
 	}
 
 	Directory.CreateDirectory(outDir);
-	Write(belief, drawn);
+	Write(belief, drawing.Svg);
+	Write(boxes, drawing.Boxes);
 	Console.WriteLine(belief);
+	Console.WriteLine(boxes);
 	return;
 }
 
@@ -722,9 +726,10 @@ static string Mermaid(Chain chain, ContentModel model,
 // The same network as SVG, one box a slice in `order` with the sentence's opening words, its
 // settled state and posterior, and an arrow between: written by this tool rather than by a
 // renderer, so nothing but a text editor is needed to read it. The words each settled state
-// believes are a line below the chain, once a state, rather than in every box that settled there.
-static List<string> Svg(Chain chain, ContentModel model,
-	IReadOnlyList<IReadOnlyList<string>> sentences, IReadOnlyList<int> order)
+// believes are a line below the chain, once a state, rather than in every box that settled there;
+// the boxes themselves come back as facts, for a check that reads them rather than the picture.
+static Drawing Svg(Chain chain, ContentModel model,
+	IReadOnlyList<IReadOnlyList<string>> sentences, IReadOnlyList<int> order, string label)
 {
 	var posteriors = new ForwardFilterEngine().Filter(chain.Network, chain.Emission, chain.Variable);
 	const int width = 640;
@@ -772,7 +777,59 @@ static List<string> Svg(Chain chain, ContentModel model,
 	}
 
 	lines.Add("</svg>");
+	return new Drawing(lines, Drawn(chain, posteriors, order, label));
+}
+
+// The boxes the picture drew, as facts: the box's number, the sentence it is, the state it settles
+// on and the posterior it prints, to the four places it prints it. A picture is not something a
+// knowledge base can read, so this is the drawing's own account of itself: a folder whose facts.kb
+// filters over the same slices can hold a box to the posterior data/dbn/rules.kb derives for that
+// sentence, which is what test/dbn.ms does for data/dbn/legend - --svg --check only fails a file
+// that differs from the file it would write again.
+static List<string> Drawn(Chain chain, IReadOnlyList<CategoricalDistribution> posteriors,
+	IReadOnlyList<int> order, string label)
+{
+	var lines = new List<string>
+	{
+		"// " + label + "/drawn.kb — the boxes " + label + "/belief.svg drew, as facts.",
+		"//",
+		"// One box a drawn slice, in the order the drawing puts them: the box's number, the sentence",
+		"// it is - the chain's own index, which is what facts.kb's at-slice says for that slice - the",
+		"// state the box settles on and the posterior it prints, to the four places it prints it.",
+		"//",
+		"// Written by tools/dbnref/Program.cs --svg, by the walk that writes belief.svg beside it.",
+		"",
+	};
+
+	for (var at = 0; at < order.Count; at++)
+	{
+		var t = order[at];
+		var best = Best(chain, posteriors, t);
+		var p = Math.Round(posteriors[t][chain.States[best]], 4);
+		var box = "box-" + (at + 1);
+		lines.Add("// box " + (at + 1) + ", slice " + t);
+		lines.Add("has-drawn-box(" + box + ", " + (at + 1) + ")");
+		lines.Add("has-drawn-sentence(" + box + ", " + t + ")");
+		lines.Add("has-drawn-state(" + box + ", " + best + ")");
+		lines.Add("has-drawn-posterior(" + box + ", " + N(p) + ")");
+		lines.Add("");
+	}
+
 	return lines;
+}
+
+// Says whether a file is what the walk wrote, and names the one that is not: --check compares two
+// files now, and a run says which one is stale rather than only that something is.
+static bool Same(string path, List<string> lines)
+{
+	var written = File.Exists(path) ? File.ReadAllText(path) : string.Empty;
+	if (written == string.Join("\r\n", lines) + "\r\n")
+	{
+		return true;
+	}
+
+	Console.Error.WriteLine(path + " is not what --svg draws");
+	return false;
 }
 
 // One row's alpha, spelled out: the state it is, the evidence it read and the cell each
@@ -1007,6 +1064,8 @@ internal sealed record Provenance(string Label, string Document, int Sentences, 
 	ContentModelOptions Settings);
 
 internal sealed record Summary(string Document, IReadOnlyList<int> Slices);
+
+internal sealed record Drawing(List<string> Svg, List<string> Boxes);
 
 internal sealed record Chain(
 	DynamicBayesianNetwork Network,

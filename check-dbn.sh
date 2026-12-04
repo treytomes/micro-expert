@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Runs the dbn suite and the diagrams beside it: the cases in test/dbn.ms, then the checks that
-# data/dbn/paper/belief.svg is still what tools/dbnref --svg draws from the paper and that the
-# legend case in data/dbn/legend is still what it draws from the smaller document.
+# data/dbn/paper/belief.svg and the boxes it drew in drawn.kb are still what tools/dbnref --svg
+# draws from the paper, and that the legend case in data/dbn/legend is still what it draws from
+# the smaller document.
 # Run this from anywhere; it works out the repo root itself.
 
 set -euo pipefail
