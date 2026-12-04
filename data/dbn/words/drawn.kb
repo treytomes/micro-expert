@@ -1,0 +1,62 @@
+// data/dbn/words/drawn.kb — the boxes data/dbn/words/belief.svg drew, as facts.
+//
+// One box a drawn slice, in the order the drawing puts them: the box's number, the sentence
+// it is - the chain's own index, which is what facts.kb's at-slice says for that slice - the
+// state the box settles on and the posterior it prints, to the four places it prints it.
+//
+// Written by tools/dbnref/Program.cs --svg, by the walk that writes belief.svg beside it.
+
+// box 1, slice 0
+has-drawn-box(box-1, 1)
+has-drawn-sentence(box-1, 0)
+has-drawn-state(box-1, 2)
+has-drawn-posterior(box-1, 1.0)
+
+// box 2, slice 1
+has-drawn-box(box-2, 2)
+has-drawn-sentence(box-2, 1)
+has-drawn-state(box-2, 0)
+has-drawn-posterior(box-2, 0.9935)
+
+// box 3, slice 2
+has-drawn-box(box-3, 3)
+has-drawn-sentence(box-3, 2)
+has-drawn-state(box-3, 2)
+has-drawn-posterior(box-3, 1.0)
+
+// box 4, slice 3
+has-drawn-box(box-4, 4)
+has-drawn-sentence(box-4, 3)
+has-drawn-state(box-4, 0)
+has-drawn-posterior(box-4, 1.0)
+
+// box 5, slice 4
+has-drawn-box(box-5, 5)
+has-drawn-sentence(box-5, 4)
+has-drawn-state(box-5, 3)
+has-drawn-posterior(box-5, 1.0)
+
+// box 6, slice 5
+has-drawn-box(box-6, 6)
+has-drawn-sentence(box-6, 5)
+has-drawn-state(box-6, 1)
+has-drawn-posterior(box-6, 1.0)
+
+// box 7, slice 6
+has-drawn-box(box-7, 7)
+has-drawn-sentence(box-7, 6)
+has-drawn-state(box-7, 3)
+has-drawn-posterior(box-7, 1.0)
+
+// box 8, slice 7
+has-drawn-box(box-8, 8)
+has-drawn-sentence(box-8, 7)
+has-drawn-state(box-8, 3)
+has-drawn-posterior(box-8, 1.0)
+
+// box 9, slice 8
+has-drawn-box(box-9, 9)
+has-drawn-sentence(box-9, 8)
+has-drawn-state(box-9, 1)
+has-drawn-posterior(box-9, 1.0)
+

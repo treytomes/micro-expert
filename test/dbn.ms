@@ -675,4 +675,92 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 	end function
 
 	if stepped != null then drawing(h, legend, stepped)
+
+	// ── The plate a drawing puts beside the chain ───────────────────────────
+	// A plate's circles are as wide as the names they carry, which is what a chain of indexes
+	// cannot show: data/dbn/words is the legend's chain again with the four names --names gave
+	// it. The SVG is read here because a name wider than its circle is a picture nobody can
+	// read, and --svg --check would hold the file steady while saying nothing about it. The
+	// numbers are held off the circles the same way, since one drawn inside a state's circle
+	// reads as that state's own label.
+	quote = char(34)
+
+	attribute = function(line, name)
+		"Reads an attribute out of an SVG element's line."
+		at = line.indexOf(name + "=" + quote)
+		if at == null then return null
+		rest = line[at + name.len + 2:]
+		return rest[:rest.indexOf(quote)]
+	end function
+
+	plate = function(h, folder)
+		"Reads a drawing's plate: a name fits its circle, and no number reaches into one."
+		lines = parser.readLines(parser.resolvePath(folder + "/belief.svg", here))
+		h.check("the word-name plate's drawing reads", not (lines isa error))
+		if lines isa error then return
+
+		circles = []
+		names = []
+		numbers = []
+		for line in lines
+			size = attribute(line, "font-size")
+			if line.indexOf("<circle cx=") != null then
+				circles.push({"cx": val(attribute(line, "cx")), "cy": val(attribute(line, "cy")),
+					"r": val(attribute(line, "r"))})
+			else if size == "12" then
+				names.push({"x": val(attribute(line, "x")),
+					"text": line[line.indexOf(">") + 1:line.indexOf("</text>")]})
+			else if size == "11" then
+				numbers.push({"x": val(attribute(line, "x")), "y": val(attribute(line, "y")),
+					"text": line[line.indexOf(">") + 1:line.indexOf("</text>")]})
+			end if
+		end for
+		h.check("the word-name plate draws a circle a state", circles.len == 4)
+		h.check("and a number a cell, twelve of them and four loops", numbers.len == 16)
+
+		// The circle and the name are drawn at one x, so that is what pairs them; the caption
+		// is the plate's title rather than a state and pairs with no circle.
+		carried = true
+		fitted = true
+		words = true
+		longest = 0
+		for circle in circles
+			own = null
+			for candidate in names
+				if candidate["x"] == circle["cx"] then own = candidate
+			end for
+			if own == null then
+				carried = false
+				continue
+			end if
+			// 3.3 pixels a character at font-size 12, so this is the text's half width.
+			if 3.3 * own["text"].len > circle["r"] then fitted = false
+			if "0123456789".indexOf(own["text"][0]) != null then words = false
+			if own["text"].len > longest then longest = own["text"].len
+		end for
+		h.check("every circle carries the name of its state", carried)
+		h.check("and the name is drawn inside the circle it was sized for", fitted)
+		h.check("the states are words rather than the indexes doc-dbn gives them", words)
+		h.check("the longest of them is a word rather than a digit (" + longest + " letters)",
+			longest >= 10)
+
+		// The number's own box - half its text either side, eleven pixels tall - against the
+		// circle's edge, which is the same measure the drawing's own audit makes.
+		clear = true
+		for number in numbers
+			half = 3.1 * number["text"].len + 1
+			for circle in circles
+				dx = 0
+				if number["x"] + half < circle["cx"] then dx = circle["cx"] - (number["x"] + half)
+				if number["x"] - half > circle["cx"] then dx = (number["x"] - half) - circle["cx"]
+				dy = 0
+				if number["y"] + 2 < circle["cy"] then dy = circle["cy"] - (number["y"] + 2)
+				if number["y"] - 9 > circle["cy"] then dy = (number["y"] - 9) - circle["cy"]
+				if sqrt(dx * dx + dy * dy) < circle["r"] then clear = false
+			end for
+		end for
+		h.check("and no number is drawn inside a state's circle", clear)
+	end function
+
+	plate(h, "../data/dbn/words")
 end function

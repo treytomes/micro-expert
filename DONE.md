@@ -908,6 +908,22 @@ arrowheads. `--mermaid` draws the same graph under `subgraph cells`, an edge a c
 drawings' numbers are the CPT's own cells rather than a second answer, and `--svg --check` holds
 the plate byte for byte with the chain beside it.
 
+**The plate, measured rather than looked at.** A plate is arithmetic, so a number it crowds is a
+bug and not a picture to squint at: `--svg` now measures the plate before it writes it - every
+number's box against every arc and every state's circle, and every state's name against the
+circle it was sized for - and refuses to write one that puts a number within two pixels of a line
+or a circle, or a name outside its circle. Both arms were fired by hand before either was
+trusted: a number moved onto its arc fails with "0.0 pixels from an arc or a state's circle", and
+a circle shaken back to a digit's 15 fails with the state's name wider than it. That check is
+what `--names` is for: `data/dbn/words` is the legend's chain again with four words for its
+states - "history" to "application", eleven letters and a circle 44.4 wide - and `check-dbn.sh`
+draws it with `--svg --check` beside the other two, since a circle sized by its name cannot be
+seen on a plate of indexes. `test/dbn.ms` reads that SVG and holds the names inside their
+circles and the numbers outside every one, which fails on the file rather than on the code that
+would rewrite it: shrink the widest circle back to 15 and the suite reports 314 passed, 1 failed.
+The paper's and the legend's drawings came out byte for byte what they were, because the plate is
+measured on the way out rather than after.
+
 The slice's sentence is a fact and not a comment: `--words` writes one `has-sentence(t, "...")` a
 slice, and the check reads slice 4's words back out and asserts they are that bullet, so a
 document whose sentences move fails the check instead of passing under a stale comment. Neither

@@ -118,6 +118,17 @@ under `subgraph cells`, an edge a cell. The canvas is 1140 wide for the two: 640
 widest name's circle plus the 70 pixels a loop's number takes beside it. A box is a node because a chain is a sequence of them, and the states are what
 a box's label says it settled on; the plate is where the states are nodes in their own right.
 
+`--names a,b,c` calls the plate's states those rather than the indexes doc-dbn gives them; the
+model keeps its own names, so `has-log-transition-to-3` is still that, and the facts and the
+filter are untouched. `data/dbn/words` is the case it exists for - the legend's chain with four
+words for its states, "history" to "application", drawn at 1375 by 798 - because a circle sized
+by its name cannot be seen on a plate of indexes. `--svg` measures the plate it is about to
+write: every number's box against every arc and every circle, and every state's name against
+the circle it was sized for, and it refuses to write a plate that puts a number within two
+pixels of a line or a circle, or a name outside its circle. `--check` therefore fails on a
+crowded plate rather than holding one steady, and `test/dbn.ms` reads the same drawing to hold
+the names inside their circles and the numbers outside every circle.
+
 ## Running the check with the suite
 
 `check-dbn.sh` at the repository root runs the dbn cases and then this check, so a stale
@@ -127,9 +138,10 @@ legend case in `data/dbn/legend`, which is what fails if the legend goes back to
     ./check-dbn.sh
 
 It runs `test/run.ms --file dbn.ms` with the interpreter in `3rd-party/` and then the
-`--svg --check` above from this folder, twice: the paper's drawing and the legend case's, both
-read from `doc-dbn`'s own samples. It exits non-zero when any of the three fails, and needs the
-same `doc-dbn` checkout as the commands here.
+`--svg --check` above from this folder, three times: the paper's drawing, the legend case's and
+the word-name plate in `data/dbn/words`, all read from `doc-dbn`'s own samples. It exits
+non-zero when any of the four fails, and needs the same `doc-dbn` checkout as the commands
+here.
 
 ## What it writes, and what it does not
 

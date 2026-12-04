@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Runs the dbn suite and the diagrams beside it: the cases in test/dbn.ms, then the checks that
 # data/dbn/paper/belief.svg and the boxes it drew in drawn.kb are still what tools/dbnref --svg
-# draws from the paper, and that the legend case in data/dbn/legend is still what it draws from
-# the smaller document.
+# draws from the paper, that the legend case in data/dbn/legend is still what it draws from the
+# smaller document, and that the word-name plate in data/dbn/words - the same chain with words
+# for its states - is still what --names draws.
 # Run this from anywhere; it works out the repo root itself.
 
 set -euo pipefail
@@ -42,3 +43,10 @@ fi
 (cd "$ROOT/tools/dbnref" && dotnet run -c Release -- "$LEGEND" 9 --states 4 \
     --out ../../data/dbn/legend --svg --check) \
     || fail "data/dbn/legend/belief.svg is not what --svg draws."
+
+# The word-name plate: the legend's chain drawn with words for its states. A circle is sized by
+# the name in it and the numbers are drawn clear of every arc and circle, and --svg refuses to
+# write a plate that crowds one, so this is the case that would fail first.
+(cd "$ROOT/tools/dbnref" && dotnet run -c Release -- "$LEGEND" 9 --states 4 \
+    --names history,model,inference,application --out ../../data/dbn/words --svg --check) \
+    || fail "data/dbn/words/belief.svg is not what --svg draws."

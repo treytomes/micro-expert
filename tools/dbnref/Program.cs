@@ -32,6 +32,8 @@ using DocDbn.Core.Summarization;
 //                                             <out>/drawn.kb; writes both files
 //   ... --svg --check                          draws both again and says whether they are what it
 //                                             draws; exits 1 when either differs
+//   ... --names history,model,inference        the plate's states called these rather than 0..k-1:
+//                                             the model keeps its own names, the picture its own
 //
 // A folder that records a summary - a bullets.kb, which --bullets reads - draws one box a
 // bullet rather than a slice, so the drawing is that summary and not the first `slices`
@@ -64,8 +66,8 @@ if (args.Length > 0 && args[0] == "--selftest")
 var document = args.Length > 0 && !args[0].StartsWith("--", StringComparison.Ordinal)
 	? args[0]
 	: throw new ArgumentException(
-		"usage: dbnref <document> [slices] [--states k] [--out dir] [--zero t] [--report]" +
-			" [--bullets] [--words]");
+		"usage: dbnref <document> [slices] [--states k] [--names a,b,c] [--out dir] [--zero t]" +
+			" [--report] [--bullets] [--words]");
 var slices = 8;
 var states = 6;
 var outDir = "../../data/dbn";
@@ -77,6 +79,7 @@ var mermaid = false;
 var svg = false;
 var tree = false;
 var check = false;
+var names = (IReadOnlyList<string>?)null;
 for (var at = 1; at < args.Length; at++)
 {
 	switch (args[at])
@@ -110,6 +113,9 @@ for (var at = 1; at < args.Length; at++)
 			break;
 		case "--words":
 			words = true;
+			break;
+		case "--names":
+			names = args[++at].Split(',');
 			break;
 		default:
 			slices = int.Parse(args[at], CultureInfo.InvariantCulture);
@@ -184,6 +190,20 @@ if ((mermaid || svg) && File.Exists(summaryPath))
 
 	chain = Read(model.ToNetwork(), Emissions(model, all));
 	order = summary.Slices;
+}
+
+// doc-dbn names its states "0".."k-1", and the plate is the one place that reads the name, so
+// --names trades the indexes for words in the picture without touching the model the facts are
+// written from: has-log-transition-to-3 stays that, whatever the circle beside it is called.
+if (names != null)
+{
+	if (names.Count != chain.States.Count)
+	{
+		throw new ArgumentException("--names gives " + names.Count + " names for " +
+			chain.States.Count + " states");
+	}
+
+	chain = chain with { Names = names };
 }
 
 if (mermaid)
@@ -825,13 +845,17 @@ static double NodeWidth(string name)
 	return Math.Max(15, name.Length * 3.4 + 7);
 }
 
+// How close a number may come to an arc or a circle: two pixels at this size is a hairline, so a
+// plate that draws one closer is a layout to fix rather than a picture to hand over.
+const double Clearance = 2;
+
 // The row's step and the plate's side: a circle twice the widest name plus the 70 pixels a loop's
 // number needs beside it, and a square that holds that row, the widest arc over it and the
 // numbers either side - 480 when the names are short enough for it to be the same as before.
 static (double Step, int Side) PlateSize(Chain chain)
 {
 	var widest = 15.0;
-	foreach (var name in chain.States)
+	foreach (var name in chain.Names)
 	{
 		widest = Math.Max(widest, NodeWidth(name));
 	}
@@ -859,9 +883,14 @@ static List<string> Plate(Chain chain, int top)
 	var xs = new double[states];
 	for (var s = 0; s < states; s++)
 	{
-		nodes[s] = NodeWidth(chain.States[s]);
+		nodes[s] = NodeWidth(chain.Names[s]);
 		xs[s] = centre + (s - (states - 1) / 2.0) * step;
 	}
+
+	// What the audit below measures: every arc as the curve it is drawn from, and every number
+	// with the text it carries.
+	var arcs = new List<double[]>();
+	var numbers = new List<(double X, double Y, string Text)>();
 
 	var lines = new List<string>
 	{
@@ -889,15 +918,19 @@ static List<string> Plate(Chain chain, int top)
 			var ey = middle + (above ? -1 : 1) * nodes[to] * down;
 			var midX = (xs[from] + xs[to]) / 2;
 			// A quadratic through its apex, whose ends sit on the two nodes' circles.
-			lines.Add("  <path d=\"M" + At(sx) + "," + At(sy) + " Q" + At(2 * midX - (sx + ex) / 2) +
-				"," + At(2 * apex - (sy + ey) / 2) + " " + At(ex) + "," + At(ey) +
+			var (cx, cy) = (2 * midX - (sx + ex) / 2, 2 * apex - (sy + ey) / 2);
+			arcs.Add([sx, sy, cx, cy, ex, ey]);
+			lines.Add("  <path d=\"M" + At(sx) + "," + At(sy) + " Q" + At(cx) + "," + At(cy) +
+				" " + At(ex) + "," + At(ey) +
 				"\" fill=\"none\" stroke=\"#333\" marker-end=\"url(#arrow-plate)\"/>");
 			// The number sits between its arc and the row rather than outside the arc, where the
 			// wider arc from the same state crosses the box a number needs.
-			lines.Add("  <text x=\"" + At(midX) + "\" y=\"" +
-				At(above ? apex + 20 : apex - 18) + "\" text-anchor=\"middle\"" +
-				" font-family=\"sans-serif\" font-size=\"11\">" +
-				Escaped(Cell(chain.LogTransition[from][to])) + "</text>");
+			var cell = (X: midX, Y: above ? apex + 20 : apex - 18,
+				Text: Cell(chain.LogTransition[from][to]));
+			numbers.Add(cell);
+			lines.Add("  <text x=\"" + At(cell.X) + "\" y=\"" + At(cell.Y) +
+				"\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"11\">" +
+				Escaped(cell.Text) + "</text>");
 		}
 	}
 
@@ -907,7 +940,7 @@ static List<string> Plate(Chain chain, int top)
 			At(nodes[s]) + "\" fill=\"#fff\" stroke=\"#333\"/>");
 		lines.Add("  <text x=\"" + At(xs[s]) + "\" y=\"" + At(middle + 4) +
 			"\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"12\">" +
-			Escaped(chain.States[s]) + "</text>");
+			Escaped(chain.Names[s]) + "</text>");
 	}
 
 	// A state's own cell is a petal out of its left side and back into it, with the arrow landing
@@ -919,12 +952,52 @@ static List<string> Plate(Chain chain, int top)
 		var sx = xs[s] - r * 0.87;
 		var ex = sx;
 		var apex = xs[s] - 0.935 * r - 12;
+		arcs.Add([sx, middle + r * 0.5, xs[s] - r - 24, middle, ex, middle - r * 0.5]);
 		lines.Add("  <path d=\"M" + At(sx) + "," + At(middle + r * 0.5) + " Q" + At(xs[s] - r - 24) +
 			"," + At(middle) + " " + At(ex) + "," + At(middle - r * 0.5) +
 			"\" fill=\"none\" stroke=\"#333\" marker-end=\"url(#arrow-plate)\"/>");
-		lines.Add("  <text x=\"" + At(apex - 24) + "\" y=\"" + At(middle + 4) +
+		var loop = (X: apex - 24, Y: middle + 4, Text: Cell(chain.LogTransition[s][s]));
+		numbers.Add(loop);
+		lines.Add("  <text x=\"" + At(loop.X) + "\" y=\"" + At(loop.Y) +
 			"\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"11\">" +
-			Escaped(Cell(chain.LogTransition[s][s])) + "</text>");
+			Escaped(loop.Text) + "</text>");
+	}
+
+	// The plate is arithmetic rather than a picture someone typed, so a number the layout crowds is
+	// a bug here: the drawing fails instead of writing a file nobody can read, which is what
+	// --svg --check needs it to do rather than hold a crowded file steady.
+	foreach (var (x, y, text) in numbers)
+	{
+		var half = 3.1 * text.Length + 1;
+		var gap = double.MaxValue;
+		foreach (var arc in arcs)
+		{
+			gap = Math.Min(gap, Gap(x, y, half, arc));
+		}
+
+		for (var s = 0; s < states; s++)
+		{
+			var dx = Math.Max(Math.Max(xs[s] - (x + half), 0), (x - half) - xs[s]);
+			var dy = Math.Max(Math.Max(middle - (y + 2), 0), (y - 9) - middle);
+			gap = Math.Min(gap, Math.Sqrt(dx * dx + dy * dy) - nodes[s]);
+		}
+
+		if (gap < Clearance)
+		{
+			throw new InvalidOperationException("the plate's number " + text + " is " +
+				N(Math.Round(gap, 1)) + " pixels from an arc or a state's circle, and needs " +
+				N(Clearance) + ": the layout that drew it crowds it");
+		}
+	}
+
+	// And a state's name has to fit the circle it was sized for.
+	for (var s = 0; s < states; s++)
+	{
+		if (3.3 * chain.Names[s].Length + 2 > nodes[s])
+		{
+			throw new InvalidOperationException("the plate draws the state \"" + chain.Names[s] +
+				"\" wider than the circle under it");
+		}
 	}
 
 	return lines;
@@ -933,6 +1006,25 @@ static List<string> Plate(Chain chain, int top)
 // A coordinate, to a tenth: the plate's geometry is computed rather than typed, and a whole number
 // still says so, the way a number's text does everywhere in these files.
 static string At(double value) => N(Math.Round(value, 1));
+
+// The closest a number's box comes to one arc, whose curve is sampled: a plate is a few dozen of
+// them and a drawing runs once, so a closed form would buy nothing this cannot.
+static double Gap(double x, double y, double half, double[] arc)
+{
+	var best = double.MaxValue;
+	for (var step = 0; step <= 200; step++)
+	{
+		var t = step / 200.0;
+		var u = 1 - t;
+		var px = u * u * arc[0] + 2 * u * t * arc[2] + t * t * arc[4];
+		var py = u * u * arc[1] + 2 * u * t * arc[3] + t * t * arc[5];
+		var dx = Math.Max(Math.Max(x - half - px, 0), px - (x + half));
+		var dy = Math.Max(Math.Max(y - 9 - py, 0), py - (y + 2));
+		best = Math.Min(best, Math.Sqrt(dx * dx + dy * dy));
+	}
+
+	return best;
+}
 
 // A cell's probability, to three places, and "small" where three places would say zero it is not.
 static string Cell(double log)
@@ -1237,4 +1329,9 @@ internal sealed record Chain(
 	string[] Suffixes,
 	double[] LogInitial,
 	double[][] LogTransition,
-	double[][] Emission);
+	double[][] Emission)
+{
+	// The names the plate draws: the states' own, unless --names put words where doc-dbn puts
+	// indexes. Nothing else reads this - the filter and the facts key on States.
+	public IReadOnlyList<string> Names { get; init; } = States;
+}

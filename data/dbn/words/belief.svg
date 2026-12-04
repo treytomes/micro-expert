@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1375" height="798" viewBox="0 0 1375 798">
+  <defs><marker id="arrow" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><path d="M0,0 L10,3.5 L0,7 z" fill="#333"/></marker><marker id="arrow-plate" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#333"/></marker></defs>
+  <rect x="20" y="24" width="600" height="58" rx="6" fill="#fff" stroke="#333"/>
+  <text x="34" y="46" font-family="sans-serif" font-size="13">1.  dynamic bayesian network dbn bayesian network...</text>
+  <text x="34" y="66" font-family="sans-serif" font-size="13">state 2, p=1.0</text>
+  <line x1="320" y1="82" x2="320" y2="100" stroke="#333" marker-end="url(#arrow)"/>
+  <rect x="20" y="102" width="600" height="58" rx="6" fill="#fff" stroke="#333"/>
+  <text x="34" y="124" font-family="sans-serif" font-size="13">2.  history</text>
+  <text x="34" y="144" font-family="sans-serif" font-size="13">state 0, p=0.9935</text>
+  <line x1="320" y1="160" x2="320" y2="178" stroke="#333" marker-end="url(#arrow)"/>
+  <rect x="20" y="180" width="600" height="58" rx="6" fill="#fff" stroke="#333"/>
+  <text x="34" y="202" font-family="sans-serif" font-size="13">3.  dynamic bayesian network dbn often called...</text>
+  <text x="34" y="222" font-family="sans-serif" font-size="13">state 2, p=1.0</text>
+  <line x1="320" y1="238" x2="320" y2="256" stroke="#333" marker-end="url(#arrow)"/>
+  <rect x="20" y="258" width="600" height="58" rx="6" fill="#fff" stroke="#333"/>
+  <text x="34" y="280" font-family="sans-serif" font-size="13">4.  dbns developed paul dagum early 1990s...</text>
+  <text x="34" y="300" font-family="sans-serif" font-size="13">state 0, p=1.0</text>
+  <line x1="320" y1="316" x2="320" y2="334" stroke="#333" marker-end="url(#arrow)"/>
+  <rect x="20" y="336" width="600" height="58" rx="6" fill="#fff" stroke="#333"/>
+  <text x="34" y="358" font-family="sans-serif" font-size="13">5.  dagum developed dbns unify extend traditional...</text>
+  <text x="34" y="378" font-family="sans-serif" font-size="13">state 3, p=1.0</text>
+  <line x1="320" y1="394" x2="320" y2="412" stroke="#333" marker-end="url(#arrow)"/>
+  <rect x="20" y="414" width="600" height="58" rx="6" fill="#fff" stroke="#333"/>
+  <text x="34" y="436" font-family="sans-serif" font-size="13">6.  today dbns common robotics shown potential...</text>
+  <text x="34" y="456" font-family="sans-serif" font-size="13">state 1, p=1.0</text>
+  <line x1="320" y1="472" x2="320" y2="490" stroke="#333" marker-end="url(#arrow)"/>
+  <rect x="20" y="492" width="600" height="58" rx="6" fill="#fff" stroke="#333"/>
+  <text x="34" y="514" font-family="sans-serif" font-size="13">7.  example used speech recognition digital forensics...</text>
+  <text x="34" y="534" font-family="sans-serif" font-size="13">state 3, p=1.0</text>
+  <line x1="320" y1="550" x2="320" y2="568" stroke="#333" marker-end="url(#arrow)"/>
+  <rect x="20" y="570" width="600" height="58" rx="6" fill="#fff" stroke="#333"/>
+  <text x="34" y="592" font-family="sans-serif" font-size="13">8.  dbn generalization hidden markov models kalman...</text>
+  <text x="34" y="612" font-family="sans-serif" font-size="13">state 3, p=1.0</text>
+  <line x1="320" y1="628" x2="320" y2="646" stroke="#333" marker-end="url(#arrow)"/>
+  <rect x="20" y="648" width="600" height="58" rx="6" fill="#fff" stroke="#333"/>
+  <text x="34" y="670" font-family="sans-serif" font-size="13">9.  dbns conceptually related probabilistic boolean networks...</text>
+  <text x="34" y="690" font-family="sans-serif" font-size="13">state 1, p=1.0</text>
+  <text x="34" y="732" font-family="sans-serif" font-size="13">state 0: dbns developed paul dagum early 1990s</text>
+  <text x="34" y="750" font-family="sans-serif" font-size="13">state 1: dbns used probabilistic conceptually related boolean</text>
+  <text x="34" y="768" font-family="sans-serif" font-size="13">state 2: bayesian network time dbn dynamic bn</text>
+  <text x="34" y="786" font-family="sans-serif" font-size="13">state 3: models linear kalman filters hidden markov</text>
+  <text x="1017" y="55" text-anchor="middle" font-family="sans-serif" font-size="12">the 2-TBN: P(state t | state t-1)</text>
+  <path d="M791.7,370.0 Q856.8,264.1 927.5,376.2" fill="none" stroke="#333" marker-end="url(#arrow-plate)"/>
+  <text x="858.2" y="338.6" text-anchor="middle" font-family="sans-serif" font-size="11">0.042</text>
+  <path d="M796.7,372.9 Q939.6,108.3 1074.6,367.4" fill="none" stroke="#333" marker-end="url(#arrow-plate)"/>
+  <text x="937.6" y="259.2" text-anchor="middle" font-family="sans-serif" font-size="11">0.458</text>
+  <path d="M801.6,377.3 Q1022.0,-53.1 1222.3,368.1" fill="none" stroke="#333" marker-end="url(#arrow-plate)"/>
+  <text x="1017.0" y="179.8" text-anchor="middle" font-family="sans-serif" font-size="11">0.458</text>
+  <path d="M927.5,419.8 Q856.8,531.9 791.7,426.0" fill="none" stroke="#333" marker-end="url(#arrow-plate)"/>
+  <text x="858.2" y="459.4" text-anchor="middle" font-family="sans-serif" font-size="11">0.071</text>
+  <path d="M947.7,376.2 Q1019.9,267.2 1080.6,363.9" fill="none" stroke="#333" marker-end="url(#arrow-plate)"/>
+  <text x="1017.0" y="338.6" text-anchor="middle" font-family="sans-serif" font-size="11">0.072</text>
+  <path d="M951.5,378.4 Q1102.3,108.3 1229.4,361.8" fill="none" stroke="#333" marker-end="url(#arrow-plate)"/>
+  <text x="1096.4" y="259.2" text-anchor="middle" font-family="sans-serif" font-size="11">0.785</text>
+  <path d="M1074.6,428.6 Q939.6,687.7 796.7,423.1" fill="none" stroke="#333" marker-end="url(#arrow-plate)"/>
+  <text x="937.6" y="538.8" text-anchor="middle" font-family="sans-serif" font-size="11">0.875</text>
+  <path d="M1080.6,432.1 Q1019.9,528.8 947.7,419.8" fill="none" stroke="#333" marker-end="url(#arrow-plate)"/>
+  <text x="1017.0" y="459.4" text-anchor="middle" font-family="sans-serif" font-size="11">0.042</text>
+  <path d="M1112.2,363.9 Q1177.2,276.4 1236.6,357.7" fill="none" stroke="#333" marker-end="url(#arrow-plate)"/>
+  <text x="1175.8" y="338.6" text-anchor="middle" font-family="sans-serif" font-size="11">0.042</text>
+  <path d="M1222.3,427.9 Q1022.0,849.1 801.6,418.7" fill="none" stroke="#333" marker-end="url(#arrow-plate)"/>
+  <text x="1017.0" y="618.2" text-anchor="middle" font-family="sans-serif" font-size="11">0.029</text>
+  <path d="M1229.4,434.2 Q1102.3,687.7 951.5,417.6" fill="none" stroke="#333" marker-end="url(#arrow-plate)"/>
+  <text x="1096.4" y="538.8" text-anchor="middle" font-family="sans-serif" font-size="11">0.618</text>
+  <path d="M1236.6,438.3 Q1177.2,519.6 1112.2,432.1" fill="none" stroke="#333" marker-end="url(#arrow-plate)"/>
+  <text x="1175.8" y="459.4" text-anchor="middle" font-family="sans-serif" font-size="11">0.029</text>
+  <circle cx="778.8" cy="398.0" r="30.8" fill="#fff" stroke="#333"/>
+  <text x="778.8" y="402.0" text-anchor="middle" font-family="sans-serif" font-size="12">history</text>
+  <circle cx="937.6" cy="398.0" r="24.0" fill="#fff" stroke="#333"/>
+  <text x="937.6" y="402.0" text-anchor="middle" font-family="sans-serif" font-size="12">model</text>
+  <circle cx="1096.4" cy="398.0" r="37.6" fill="#fff" stroke="#333"/>
+  <text x="1096.4" y="402.0" text-anchor="middle" font-family="sans-serif" font-size="12">inference</text>
+  <circle cx="1255.2" cy="398.0" r="44.4" fill="#fff" stroke="#333"/>
+  <text x="1255.2" y="402.0" text-anchor="middle" font-family="sans-serif" font-size="12">application</text>
+  <path d="M752.0,413.4 Q724.0,398.0 752.0,382.6" fill="none" stroke="#333" marker-end="url(#arrow-plate)"/>
+  <text x="714.0" y="402.0" text-anchor="middle" font-family="sans-serif" font-size="11">0.042</text>
+  <path d="M916.7,410.0 Q889.6,398.0 916.7,386.0" fill="none" stroke="#333" marker-end="url(#arrow-plate)"/>
+  <text x="879.2" y="402.0" text-anchor="middle" font-family="sans-serif" font-size="11">0.071</text>
+  <path d="M1063.7,416.8 Q1034.8,398.0 1063.7,379.2" fill="none" stroke="#333" marker-end="url(#arrow-plate)"/>
+  <text x="1025.2" y="402.0" text-anchor="middle" font-family="sans-serif" font-size="11">0.042</text>
+  <path d="M1216.6,420.2 Q1186.8,398.0 1216.6,375.8" fill="none" stroke="#333" marker-end="url(#arrow-plate)"/>
+  <text x="1177.7" y="402.0" text-anchor="middle" font-family="sans-serif" font-size="11">0.324</text>
+</svg>
