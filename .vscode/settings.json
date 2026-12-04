@@ -1,21 +1,28 @@
 {
     "cSpell.words": [
+        "Argmax",
         "Datalog",
         "docstrings",
         "dotenv",
         "ERRORLEVEL",
+        "exponentiating",
         "geocoder",
         "grandparenthood",
         "inspectable",
         "ipwhois",
+        "logchain",
         "Meteo",
         "MINISCRIPT",
         "MYCIN",
         "Ollama",
         "popd",
         "pushd",
+        "semiring",
         "Serilog",
         "setlocal",
-        "usebackq"
+        "underflowed",
+        "underflows",
+        "usebackq",
+        "Viterbi"
     ]
 }
