@@ -921,7 +921,8 @@ draws it with `--svg --check` beside the other two, since a circle sized by its 
 seen on a plate of indexes. The names reach every place the drawing names a state - the plate's
 circles, the state a box settled on, the legend under the chain, and the nodes of the Mermaid
 cells - so a word-named drawing does not call one state two things; before that it was a plate
-of names beside a chain of "state 2". `test/dbn.ms` reads that SVG and holds the names inside
+of names beside a chain of "state 2", and `check-dbn.sh` reads the Mermaid run as well, so the
+cells coming out as indexes fails a run rather than a reading of the transcript. `test/dbn.ms` reads that SVG and holds the names inside
 their circles and every number both outside every circle and clear of every curve, which fails
 on the file rather than on the code that would rewrite it: shrink the widest circle back to 15
 and the suite reports 316 passed, 1 failed; move a number 16 pixels onto its own arc and it

@@ -3,7 +3,8 @@
 # data/dbn/paper/belief.svg and the boxes it drew in drawn.kb are still what tools/dbnref --svg
 # draws from the paper, that the legend case in data/dbn/legend is still what it draws from the
 # smaller document, and that the word-name plate in data/dbn/words - the same chain with words
-# for its states - is still what --names draws.
+# for its states - is still what --names draws, and that the Mermaid of that same chain, which is
+# never written to a file, names its cells the same way.
 # Run this from anywhere; it works out the repo root itself.
 
 set -euo pipefail
@@ -50,3 +51,13 @@ fi
 (cd "$ROOT/tools/dbnref" && dotnet run -c Release -- "$LEGEND" 9 --states 4 \
     --names history,model,inference,application --out ../../data/dbn/words --svg --check) \
     || fail "data/dbn/words/belief.svg is not what --svg draws."
+
+# The same chain as Mermaid: the cells' nodes are the states the plate draws as circles, so a
+# drawing whose plate said "application" above cells saying t0 to t3 would name one state two
+# ways. Read from a run rather than a file, since nothing writes this one out.
+mermaid="$(cd "$ROOT/tools/dbnref" && dotnet run -c Release -- "$LEGEND" 9 --states 4 \
+    --names history,model,inference,application --mermaid)"
+for named in "0 history" "1 model" "2 inference" "3 application"; do
+    grep -Fqx "        t${named%% *}((\"${named#* }\"))" <<<"$mermaid" \
+        || fail "The Mermaid cells draw state ${named%% *} as an index rather than \"${named#* }\" - --names stopped at the plate."
+done

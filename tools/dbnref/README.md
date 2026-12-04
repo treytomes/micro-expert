@@ -122,7 +122,8 @@ a box's label says it settled on; the plate is where the states are nodes in the
 drawing names one: the plate's circles, the state a box settles on, the legend below the chain
 and the nodes of the Mermaid cells, so a word-named drawing does not call a state two things.
 The model keeps its own names, so `has-log-transition-to-3` is still that, and the facts and the
-filter are untouched. `data/dbn/words` is the case it exists for - the legend's chain with four
+filter are untouched. The Mermaid is never written to a file, so `check-dbn.sh` reads that run
+and fails when the cells come out as indexes. `data/dbn/words` is the case it exists for - the legend's chain with four
 words for its states, "history" to "application", drawn at 1375 by 798 - because a circle sized
 by its name cannot be seen on a plate of indexes. `--svg` measures the plate it is about to
 write: every number's box against every arc and every circle, and every state's name against
