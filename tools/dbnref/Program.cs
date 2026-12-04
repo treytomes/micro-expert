@@ -650,14 +650,16 @@ static string Opening(IReadOnlyList<string> sentence)
 static string Beliefs(ContentModel model, int state) =>
 	string.Join(" ", model.TopWords(state, 6));
 
-// The states a chain settles on somewhere, in state order: the legend below a drawing says what
-// each one believes once, rather than under every slice that settled on it.
-static List<int> Settled(Chain chain, IReadOnlyList<CategoricalDistribution> posteriors)
+// The states the drawn slices settle on, in state order: the legend below a drawing says what
+// each one believes once, rather than under every box that settled on it. Only `order` is read,
+// since a state the chain settles on outside the drawing has no box to be the legend for.
+static List<int> Settled(Chain chain, IReadOnlyList<CategoricalDistribution> posteriors,
+	IReadOnlyList<int> order)
 {
 	var seen = new bool[chain.States.Count];
-	for (var t = 0; t < chain.Emission.Length; t++)
+	for (var at = 0; at < order.Count; at++)
 	{
-		seen[Best(chain, posteriors, t)] = true;
+		seen[Best(chain, posteriors, order[at])] = true;
 	}
 
 	var states = new List<int>();
@@ -699,9 +701,9 @@ static string Mermaid(Chain chain, ContentModel model,
 		}
 	}
 
-	// One node a state the chain settles on, so a state's words are said once rather than under
-	// every slice that settled there.
-	var settled = Settled(chain, posteriors);
+	// One node a state the drawn slices settle on, so a state's words are said once rather than
+	// under every slice that settled there.
+	var settled = Settled(chain, posteriors, order);
 	if (settled.Count > 0)
 	{
 		lines.Add("    subgraph believes[\"state beliefs\"]");
@@ -729,7 +731,7 @@ static List<string> Svg(Chain chain, ContentModel model,
 	const int top = 24;
 	const int row = 78;
 	const int box = 58;
-	var settled = Settled(chain, posteriors);
+	var settled = Settled(chain, posteriors, order);
 	var last = top + row * (order.Count - 1) + box;
 	var legend = last + 26;
 	var height = legend + 18 * (settled.Count - 1) + 12;

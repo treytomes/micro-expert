@@ -858,8 +858,10 @@ sentences. A box says the bullet's number and the sentence's opening words - the
 the state the filter settles on with its posterior, and the arrows run bullet to bullet, from
 sentence 3's to sentence 275's: 640 by 1032 pixels. The words each state is most probable
 (`TopWords`, doc-dbn's own name for a state's characteristic vocabulary) are listed once below
-the chain, a line a state, rather than under every box that settled there: all four states
-settled one of the twelve and the legend names each once. Without them a box was only
+the chain, a line a state, rather than under every box that settled there, and read off the
+twelve boxes rather than off the whole chain, so a state none of the bullets settles on has no
+line: all four states settled one of the twelve and the legend names each once. Without them a
+box was only
 `sentence 3` and `state 1, p=0.4743`, which says nothing about the source text. `data/dbn/alt`
 records no summary, so its drawing is still four states over five sentences. `--svg --check`
 draws the file again and exits 1 unless `belief.svg` is byte for byte what it draws, so the
