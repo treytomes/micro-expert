@@ -720,6 +720,27 @@ static string Mermaid(Chain chain, ContentModel model,
 		lines.Add("    end");
 	}
 
+	// The 2-TBN: a node a state, an arrow a transition cell with the probability it carries, and
+	// a state's own cell its loop. It is what the chain's arrows are one step of.
+	if (chain.States.Count > 1)
+	{
+		lines.Add("    subgraph cells[\"P(state t | state t-1)\"]");
+		for (var s = 0; s < chain.States.Count; s++)
+		{
+			lines.Add("        t" + s + "((\"" + Escaped(chain.States[s]) + "\"))");
+		}
+
+		lines.Add("    end");
+		for (var from = 0; from < chain.States.Count; from++)
+		{
+			for (var to = 0; to < chain.States.Count; to++)
+			{
+				lines.Add("    t" + from + " -->|\"" + Escaped(Cell(chain.LogTransition[from][to])) +
+					"\"| t" + to);
+			}
+		}
+	}
+
 	return string.Join("\n", lines);
 }
 
@@ -732,14 +753,25 @@ static Drawing Svg(Chain chain, ContentModel model,
 	IReadOnlyList<IReadOnlyList<string>> sentences, IReadOnlyList<int> order, string label)
 {
 	var posteriors = new ForwardFilterEngine().Filter(chain.Network, chain.Emission, chain.Variable);
-	const int width = 640;
+	// The chain keeps its 600 and its arrows; the 2-TBN gets a square to itself on the right,
+	// where the drawing has the room: the cells every slice multiplies through are the one part
+	// of the network the chain down the page never shows.
+	const int width = 1060;
 	const int top = 24;
 	const int row = 78;
 	const int box = 58;
+	const int plate = 380;
 	var settled = Settled(chain, posteriors, order);
 	var last = top + row * (order.Count - 1) + box;
 	var legend = last + 26;
 	var height = legend + 18 * (settled.Count - 1) + 12;
+	var cells = chain.States.Count > 1;
+	if (cells)
+	{
+		height = Math.Max(height, top + plate + top);
+	}
+
+	var plateTop = Math.Max(top, (height - plate) / 2);
 	var lines = new List<string>
 	{
 		"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" + width + "\" height=\"" + height +
@@ -776,8 +808,114 @@ static Drawing Svg(Chain chain, ContentModel model,
 			"</text>");
 	}
 
+	if (cells)
+	{
+		lines.AddRange(Plate(chain, plateTop));
+	}
+
 	lines.Add("</svg>");
 	return new Drawing(lines, Drawn(chain, posteriors, order, label));
+}
+
+// The 2-TBN beside the chain: the states on a ring, every transition cell as an arc from the state
+// it comes from to the state it goes to labelled with its probability, and a state's own cell as
+// the loop outside it. One drawing serves every chain, because the layout is read off the state
+// count - a node's place, the arc between two of them and the loop on each all come from one
+// angle - and the numbers are the cells themselves rather than a second answer.
+static List<string> Plate(Chain chain, int top)
+{
+	const int centre = 850;
+	const int radius = 105;
+	const int node = 15;
+	var states = chain.States.Count;
+	var middle = top + 208;
+	var lines = new List<string>
+	{
+		"  <text x=\"" + centre + "\" y=\"" + (top + 12) + "\" text-anchor=\"middle\"" +
+			" font-family=\"sans-serif\" font-size=\"12\">the 2-TBN: P(state t | state t-1)</text>",
+	};
+
+	// A state's node, at its own angle: the first at the top, the rest round the ring.
+	var points = new (double X, double Y)[states];
+	for (var s = 0; s < states; s++)
+	{
+		var angle = Angle(states, s);
+		points[s] = (centre + radius * Math.Cos(angle), middle + radius * Math.Sin(angle));
+		lines.Add("  <circle cx=\"" + At(points[s].X) + "\" cy=\"" + At(points[s].Y) + "\" r=\"" +
+			node + "\" fill=\"#fff\" stroke=\"#333\"/>");
+		lines.Add("  <text x=\"" + At(points[s].X) + "\" y=\"" + At(points[s].Y + 4) +
+			"\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"12\">" +
+			Escaped(chain.States[s]) + "</text>");
+	}
+
+	for (var from = 0; from < states; from++)
+	{
+		for (var to = 0; to < states; to++)
+		{
+			var p = Cell(chain.LogTransition[from][to]);
+			if (from == to)
+			{
+				var angle = Angle(states, from);
+				lines.Add("  <circle cx=\"" + At(points[from].X + Math.Cos(angle) * 30) + "\" cy=\"" +
+					At(points[from].Y + Math.Sin(angle) * 30) + "\" r=\"10\" fill=\"none\"" +
+					" stroke=\"#333\"/>");
+				lines.Add("  <text x=\"" + At(points[from].X + Math.Cos(angle) * 52) + "\" y=\"" +
+					At(points[from].Y + Math.Sin(angle) * 52 + 4) + "\" text-anchor=\"middle\"" +
+					" font-family=\"sans-serif\" font-size=\"11\">" + Escaped(p) + "</text>");
+				continue;
+			}
+
+			// The arc between two states bows to one side, and the cell the other way bows to the
+			// other, so the two directions of one pair never lie on the same line. The pair
+			// across the ring bows wide: the four arcs that cross at the middle would otherwise
+			// put four numbers within a few pixels of each other.
+			var (sx, sy, ex, ey, nx, ny) = Arc(points[from], points[to], node);
+			var gap = Math.Abs(from - to);
+			var far = Math.Min(gap, states - gap) * 2 == states;
+			var bow = far ? 40 : 12;
+			var midX = (sx + ex) / 2;
+			var midY = (sy + ey) / 2;
+			lines.Add("  <path d=\"M" + At(sx) + "," + At(sy) + " Q" + At(midX + nx * 2 * bow) +
+				"," + At(midY + ny * 2 * bow) + " " + At(ex) + "," + At(ey) + "\" fill=\"none\"" +
+				" stroke=\"#333\" marker-end=\"url(#arrow)\"/>");
+			// The arc's apex is the chord's middle a bow out, and the number sits just beyond it.
+			lines.Add("  <text x=\"" + At(midX + nx * (bow + 9)) + "\" y=\"" +
+				At(midY + ny * (bow + 9) + 4) + "\" text-anchor=\"middle\"" +
+				" font-family=\"sans-serif\" font-size=\"11\">" + Escaped(p) + "</text>");
+		}
+	}
+
+	return lines;
+}
+
+// A state's angle on the ring: the first at the top, then clockwise, so a reader counts the
+// states the way the boxes name them.
+static double Angle(int states, int s) => -Math.PI / 2 + 2 * Math.PI * s / states;
+
+// Where an arc between two states meets their nodes, and the normal of the chord: the ends sit on
+// the node circles rather than in their middles, so an arrowhead lands on the state it points at.
+static (double Sx, double Sy, double Ex, double Ey, double Nx, double Ny) Arc(
+	(double X, double Y) from, (double X, double Y) to, int node)
+{
+	var dx = to.X - from.X;
+	var dy = to.Y - from.Y;
+	var length = Math.Sqrt(dx * dx + dy * dy);
+	var ux = dx / length;
+	var uy = dy / length;
+	return (from.X + ux * node, from.Y + uy * node, to.X - ux * node, to.Y - uy * node, -uy, ux);
+}
+
+// A coordinate, to a tenth: the plate's geometry is computed rather than typed, and a whole number
+// still says so, the way a number's text does everywhere in these files.
+static string At(double value) => N(Math.Round(value, 1));
+
+// A cell's probability, to three places, and "small" where three places would say zero it is not.
+static string Cell(double log)
+{
+	var probability = Math.Exp(log);
+	return probability < 0.0005
+		? "<0.001"
+		: probability.ToString("0.000", CultureInfo.InvariantCulture);
 }
 
 // The boxes the picture drew, as facts: the box's number, the sentence it is, the state it settles

@@ -104,9 +104,16 @@ six boxes to them, so a box that settles on the wrong state or prints the wrong 
 there rather than passing as art. (The paper's twelve boxes fall on sentences 3 to 275 while its
 `facts.kb` stops at the fifth, so the legend is the drawing a check can hold.) `--check` draws
 both files again and exits non-zero unless each is byte for byte what it draws, naming the stale
-one, so a diagram or a ledger that stops matching the data fails a run. Neither draws the states
-themselves: a box is a node because a chain is a sequence of them, and the four states are what a
-node's label says it settled on.
+one, so a diagram or a ledger that stops matching the data fails a run. Beside the chain is the
+2-TBN itself: the states on a ring - a node a state - with every transition cell an arrow from the
+state it comes from to the state it goes to, labelled with the probability the cell carries, and a
+state's own cell the loop outside it. A pair across the ring bows wider, so the numbers the four
+middle arcs would otherwise stack on top of each other land apart; the labels are the CPT's own
+cells - `exp` of `has-log-transition-to-*`, to three places - rather than a second answer, so a
+reader can multiply the chain's arrows by them. `--mermaid` draws the same graph under `subgraph
+cells`, an edge a cell. The canvas is 1060 wide for the two: 640 for the chain, 380 for the plate.
+A box is a node because a chain is a sequence of them, and the states are what a box's label says
+it settled on; the plate is where the states are nodes in their own right.
 
 ## Running the check with the suite
 

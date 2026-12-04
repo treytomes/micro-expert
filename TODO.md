@@ -228,7 +228,9 @@ because for an aggregate the third field is a body.
       `data/dbn/legend` is the case that says so: six boxes over a three-line legend, with
       state 3 settling only outside them. `--svg` writes the boxes it drew as `drawn.kb`, and
       `test/dbn.ms` holds the legend case's six to the posteriors the rules derive for their
-      sentences. In [DONE.md](DONE.md).
+      sentences. The 2-TBN is drawn beside the chain now - a node a state, an arrow a cell
+      labelled with its probability - so the cells every slice multiplies through are in the
+      picture. In [DONE.md](DONE.md).
 
     All four are checks with their figures in their names, so a rerun reports what they came to
     rather than asking anyone to trust the prose.

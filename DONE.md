@@ -891,6 +891,17 @@ paper's `drawn.kb` is written the same way, but its boxes fall on sentences 3 to
 `facts.kb` stops at the fifth, so the legend is the drawing a check can hold; `--svg --check`
 compares both files and names the stale one, and a drawing whose `drawn.kb` is gone fails it.
 
+**The 2-TBN, beside the chain.** A chain of boxes is the filter's output; the cells it multiplies
+through are the transition CPT, and no drawing showed them. `--svg` now puts a plate beside the
+chain: the states on a ring of 105 pixels, one node a state, an arc for every ordered pair
+labelled with `exp` of that cell to three places, and a loop outside each state for its own cell.
+The pair across the ring bows 40 pixels rather than 12, because the four arcs that cross at the
+middle would otherwise put four numbers within a few pixels of each other, and the canvas is 1060
+wide - 600 for the chain, 380 for the plate, with the two directions of a pair bowing to opposite
+sides so an arrowhead says which way a cell runs. `--mermaid` draws the same graph under
+`subgraph cells`, an edge a cell. Both drawings' numbers are the CPT's own cells rather than a
+second answer, and `--svg --check` holds the plate byte for byte with the chain beside it.
+
 The slice's sentence is a fact and not a comment: `--words` writes one `has-sentence(t, "...")` a
 slice, and the check reads slice 4's words back out and asserts they are that bullet, so a
 document whose sentences move fails the check instead of passing under a stale comment. Neither
