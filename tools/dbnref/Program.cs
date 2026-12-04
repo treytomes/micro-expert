@@ -756,11 +756,11 @@ static Drawing Svg(Chain chain, ContentModel model,
 	// The chain keeps its 600 and its arrows; the 2-TBN gets a square to itself on the right,
 	// where the drawing has the room: the cells every slice multiplies through are the one part
 	// of the network the chain down the page never shows.
-	const int width = 1060;
 	const int top = 24;
 	const int row = 78;
 	const int box = 58;
-	const int plate = 380;
+	var (_, plate) = PlateSize(chain);
+	var width = 660 + plate;
 	var settled = Settled(chain, posteriors, order);
 	var last = top + row * (order.Count - 1) + box;
 	var legend = last + 26;
@@ -778,7 +778,9 @@ static Drawing Svg(Chain chain, ContentModel model,
 			"\" viewBox=\"0 0 " + width + " " + height + "\">",
 		"  <defs><marker id=\"arrow\" markerWidth=\"10\" markerHeight=\"7\" refX=\"9\"" +
 			" refY=\"3.5\" orient=\"auto\"><path d=\"M0,0 L10,3.5 L0,7 z\" fill=\"#333\"/><" +
-			"/marker></defs>",
+			"/marker><marker id=\"arrow-plate\" markerWidth=\"8\" markerHeight=\"6\"" +
+			" refX=\"7\" refY=\"3\" orient=\"auto\"><path d=\"M0,0 L8,3 L0,6 z\"" +
+			" fill=\"#333\"/></marker></defs>",
 	};
 
 	for (var at = 0; at < order.Count; at++)
@@ -817,92 +819,115 @@ static Drawing Svg(Chain chain, ContentModel model,
 	return new Drawing(lines, Drawn(chain, posteriors, order, label));
 }
 
-// The 2-TBN beside the chain: the states on a ring, every transition cell as an arc from the state
-// it comes from to the state it goes to labelled with its probability, and a state's own cell as
-// the loop outside it. One drawing serves every chain, because the layout is read off the state
-// count - a node's place, the arc between two of them and the loop on each all come from one
-// angle - and the numbers are the cells themselves rather than a second answer.
+// A state's circle is as wide as the name it carries, with room either side of the letters.
+static double NodeWidth(string name)
+{
+	return Math.Max(15, name.Length * 3.4 + 7);
+}
+
+// The row's step and the plate's side: a circle twice the widest name plus the 70 pixels a loop's
+// number needs beside it, and a square that holds that row, the widest arc over it and the
+// numbers either side - 480 when the names are short enough for it to be the same as before.
+static (double Step, int Side) PlateSize(Chain chain)
+{
+	var widest = 15.0;
+	foreach (var name in chain.States)
+	{
+		widest = Math.Max(widest, NodeWidth(name));
+	}
+
+	var step = 2 * widest + 70;
+	var side = Math.Max(480, step * (chain.States.Count - 1) + 2 * widest + 150);
+	return (step, (int)side);
+}
+
+// The 2-TBN beside the chain: the states in a row, a cell for every ordered pair of them, and a
+// state's own cell the loop at its side. A cell that goes to a later state arches over the row and
+// one that goes to an earlier state arches under it, so the two directions of a pair are an arc
+// each side of the row; the arcs nest rather than cross, and each number sits on its own arc's
+// apex, the one place in a nest no other arc reaches. That is what makes sixteen numbers legible
+// on one plate, and what the ring it replaced could not do: there every arc had to bow out to a
+// slot and the bows crossed each other and the nodes' own loops. A node and the step between
+// two of them follow the names they carry, so a model whose states are words draws the same way.
 static List<string> Plate(Chain chain, int top)
 {
-	const int centre = 850;
-	const int radius = 105;
-	const int node = 15;
+	var (step, plate) = PlateSize(chain);
+	var centre = 660 + plate / 2;
 	var states = chain.States.Count;
-	var middle = top + 208;
-	var lines = new List<string>
-	{
-		"  <text x=\"" + centre + "\" y=\"" + (top + 12) + "\" text-anchor=\"middle\"" +
-			" font-family=\"sans-serif\" font-size=\"12\">the 2-TBN: P(state t | state t-1)</text>",
-	};
-
-	// A state's node, at its own angle: the first at the top, the rest round the ring.
-	var points = new (double X, double Y)[states];
+	var middle = top + plate / 2;
+	var nodes = new double[states];
+	var xs = new double[states];
 	for (var s = 0; s < states; s++)
 	{
-		var angle = Angle(states, s);
-		points[s] = (centre + radius * Math.Cos(angle), middle + radius * Math.Sin(angle));
-		lines.Add("  <circle cx=\"" + At(points[s].X) + "\" cy=\"" + At(points[s].Y) + "\" r=\"" +
-			node + "\" fill=\"#fff\" stroke=\"#333\"/>");
-		lines.Add("  <text x=\"" + At(points[s].X) + "\" y=\"" + At(points[s].Y + 4) +
-			"\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"12\">" +
-			Escaped(chain.States[s]) + "</text>");
+		nodes[s] = NodeWidth(chain.States[s]);
+		xs[s] = centre + (s - (states - 1) / 2.0) * step;
 	}
+
+	var lines = new List<string>
+	{
+		"  <text x=\"" + centre + "\" y=\"" + (top + 14) + "\" text-anchor=\"middle\"" +
+			" font-family=\"sans-serif\" font-size=\"12\">the 2-TBN: P(state t | state t-1)</text>",
+	};
 
 	for (var from = 0; from < states; from++)
 	{
 		for (var to = 0; to < states; to++)
 		{
-			var p = Cell(chain.LogTransition[from][to]);
-			if (from == to)
-			{
-				var angle = Angle(states, from);
-				lines.Add("  <circle cx=\"" + At(points[from].X + Math.Cos(angle) * 30) + "\" cy=\"" +
-					At(points[from].Y + Math.Sin(angle) * 30) + "\" r=\"10\" fill=\"none\"" +
-					" stroke=\"#333\"/>");
-				lines.Add("  <text x=\"" + At(points[from].X + Math.Cos(angle) * 52) + "\" y=\"" +
-					At(points[from].Y + Math.Sin(angle) * 52 + 4) + "\" text-anchor=\"middle\"" +
-					" font-family=\"sans-serif\" font-size=\"11\">" + Escaped(p) + "</text>");
-				continue;
-			}
-
-			// The arc between two states bows to one side, and the cell the other way bows to the
-			// other, so the two directions of one pair never lie on the same line. The pair
-			// across the ring bows wide: the four arcs that cross at the middle would otherwise
-			// put four numbers within a few pixels of each other.
-			var (sx, sy, ex, ey, nx, ny) = Arc(points[from], points[to], node);
-			var gap = Math.Abs(from - to);
-			var far = Math.Min(gap, states - gap) * 2 == states;
-			var bow = far ? 40 : 12;
-			var midX = (sx + ex) / 2;
-			var midY = (sy + ey) / 2;
-			lines.Add("  <path d=\"M" + At(sx) + "," + At(sy) + " Q" + At(midX + nx * 2 * bow) +
-				"," + At(midY + ny * 2 * bow) + " " + At(ex) + "," + At(ey) + "\" fill=\"none\"" +
-				" stroke=\"#333\" marker-end=\"url(#arrow)\"/>");
-			// The arc's apex is the chord's middle a bow out, and the number sits just beyond it.
-			lines.Add("  <text x=\"" + At(midX + nx * (bow + 9)) + "\" y=\"" +
-				At(midY + ny * (bow + 9) + 4) + "\" text-anchor=\"middle\"" +
-				" font-family=\"sans-serif\" font-size=\"11\">" + Escaped(p) + "</text>");
+			if (from == to) continue;
+			var above = to > from;
+			var apex = middle + (above ? -1 : 1) * Math.Abs(to - from) * step / 2;
+			// The arc leaves and lands on the side it travels on - top-right to top-left over the
+			// row, bottom-left to bottom-right under it - and the farther it reaches the further
+			// round the node it lands, so cells arriving from one side are arrowheads side by side
+			// rather than one on top of another.
+			var reach = Math.Abs(to - from);
+			var across = 0.42 + 0.16 * (reach - 1);
+			var down = Math.Sqrt(1 - across * across);
+			var sx = xs[from] + (above ? 1 : -1) * nodes[from] * across;
+			var sy = middle + (above ? -1 : 1) * nodes[from] * down;
+			var ex = xs[to] + (above ? -1 : 1) * nodes[to] * across;
+			var ey = middle + (above ? -1 : 1) * nodes[to] * down;
+			var midX = (xs[from] + xs[to]) / 2;
+			// A quadratic through its apex, whose ends sit on the two nodes' circles.
+			lines.Add("  <path d=\"M" + At(sx) + "," + At(sy) + " Q" + At(2 * midX - (sx + ex) / 2) +
+				"," + At(2 * apex - (sy + ey) / 2) + " " + At(ex) + "," + At(ey) +
+				"\" fill=\"none\" stroke=\"#333\" marker-end=\"url(#arrow-plate)\"/>");
+			// The number sits between its arc and the row rather than outside the arc, where the
+			// wider arc from the same state crosses the box a number needs.
+			lines.Add("  <text x=\"" + At(midX) + "\" y=\"" +
+				At(above ? apex + 20 : apex - 18) + "\" text-anchor=\"middle\"" +
+				" font-family=\"sans-serif\" font-size=\"11\">" +
+				Escaped(Cell(chain.LogTransition[from][to])) + "</text>");
 		}
 	}
 
+	for (var s = 0; s < states; s++)
+	{
+		lines.Add("  <circle cx=\"" + At(xs[s]) + "\" cy=\"" + At(middle) + "\" r=\"" +
+			At(nodes[s]) + "\" fill=\"#fff\" stroke=\"#333\"/>");
+		lines.Add("  <text x=\"" + At(xs[s]) + "\" y=\"" + At(middle + 4) +
+			"\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"12\">" +
+			Escaped(chain.States[s]) + "</text>");
+	}
+
+	// A state's own cell is a petal out of its left side and back into it, with the arrow landing
+	// where it started and the number beside it: the row's own line between two nodes is empty,
+	// since every other cell arches over or under it.
+	for (var s = 0; s < states; s++)
+	{
+		var r = nodes[s];
+		var sx = xs[s] - r * 0.87;
+		var ex = sx;
+		var apex = xs[s] - 0.935 * r - 12;
+		lines.Add("  <path d=\"M" + At(sx) + "," + At(middle + r * 0.5) + " Q" + At(xs[s] - r - 24) +
+			"," + At(middle) + " " + At(ex) + "," + At(middle - r * 0.5) +
+			"\" fill=\"none\" stroke=\"#333\" marker-end=\"url(#arrow-plate)\"/>");
+		lines.Add("  <text x=\"" + At(apex - 24) + "\" y=\"" + At(middle + 4) +
+			"\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"11\">" +
+			Escaped(Cell(chain.LogTransition[s][s])) + "</text>");
+	}
+
 	return lines;
-}
-
-// A state's angle on the ring: the first at the top, then clockwise, so a reader counts the
-// states the way the boxes name them.
-static double Angle(int states, int s) => -Math.PI / 2 + 2 * Math.PI * s / states;
-
-// Where an arc between two states meets their nodes, and the normal of the chord: the ends sit on
-// the node circles rather than in their middles, so an arrowhead lands on the state it points at.
-static (double Sx, double Sy, double Ex, double Ey, double Nx, double Ny) Arc(
-	(double X, double Y) from, (double X, double Y) to, int node)
-{
-	var dx = to.X - from.X;
-	var dy = to.Y - from.Y;
-	var length = Math.Sqrt(dx * dx + dy * dy);
-	var ux = dx / length;
-	var uy = dy / length;
-	return (from.X + ux * node, from.Y + uy * node, to.X - ux * node, to.Y - uy * node, -uy, ux);
 }
 
 // A coordinate, to a tenth: the plate's geometry is computed rather than typed, and a whole number
