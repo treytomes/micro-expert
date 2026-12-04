@@ -869,6 +869,14 @@ committed diagram is checked against the data rather than trusted as a picture; 
 moves fails instead of sitting stale, and `check-dbn.sh` runs that check with the suite's dbn
 cases rather than by hand.
 
+**The legend, on a case of its own.** The states below a drawing are the ones its boxes settle
+on, not the ones the chain settles on somewhere: `data/dbn/legend` is a summary that draws six
+of `dynamic_bayesian_network.md`'s nine sentences and leaves out the three state 3 settles on,
+so its drawing - 640 by 546 pixels - is six boxes over a three-line legend, and a legend
+collected from the nine-slice chain puts a fourth line under them. `check-dbn.sh` runs
+`--svg --check` there too, so the fourth line is what a regression fails on rather than what a
+reader has to notice.
+
 The slice's sentence is a fact and not a comment: `--words` writes one `has-sentence(t, "...")` a
 slice, and the check reads slice 4's words back out and asserts they are that bullet, so a
 document whose sentences move fails the check instead of passing under a stale comment. Neither

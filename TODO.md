@@ -223,8 +223,10 @@ because for an aggregate the third field is a body.
       still draws its slices. `--svg --check` draws it again and exits 1 unless `belief.svg`
       is byte for byte what it draws, and `check-dbn.sh` runs that with the dbn cases. The
       twelve bullets are facts in `data/dbn/paper/bullets.kb`, read by `--bullets`, and
-      `--report` prints three lines a bullet with `--tree` adding the derivation. In
-      [DONE.md](DONE.md).
+      `--report` prints three lines a bullet with `--tree` adding the derivation. The legend's
+      states are the ones the drawn boxes settle on rather than the chain's, and
+      `data/dbn/legend` is the case that says so: six boxes over a three-line legend, with
+      state 3 settling only outside them. In [DONE.md](DONE.md).
 
     All four are checks with their figures in their names, so a rerun reports what they came to
     rather than asking anyone to trust the prose.

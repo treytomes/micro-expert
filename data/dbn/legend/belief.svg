@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="546" viewBox="0 0 640 546">
+  <defs><marker id="arrow" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><path d="M0,0 L10,3.5 L0,7 z" fill="#333"/></marker></defs>
+  <rect x="20" y="24" width="600" height="58" rx="6" fill="#fff" stroke="#333"/>
+  <text x="34" y="46" font-family="sans-serif" font-size="13">1.  dynamic bayesian network dbn bayesian network...</text>
+  <text x="34" y="66" font-family="sans-serif" font-size="13">state 2, p=1.0</text>
+  <line x1="320" y1="82" x2="320" y2="100" stroke="#333" marker-end="url(#arrow)"/>
+  <rect x="20" y="102" width="600" height="58" rx="6" fill="#fff" stroke="#333"/>
+  <text x="34" y="124" font-family="sans-serif" font-size="13">2.  history</text>
+  <text x="34" y="144" font-family="sans-serif" font-size="13">state 0, p=0.9935</text>
+  <line x1="320" y1="160" x2="320" y2="178" stroke="#333" marker-end="url(#arrow)"/>
+  <rect x="20" y="180" width="600" height="58" rx="6" fill="#fff" stroke="#333"/>
+  <text x="34" y="202" font-family="sans-serif" font-size="13">3.  dynamic bayesian network dbn often called...</text>
+  <text x="34" y="222" font-family="sans-serif" font-size="13">state 2, p=1.0</text>
+  <line x1="320" y1="238" x2="320" y2="256" stroke="#333" marker-end="url(#arrow)"/>
+  <rect x="20" y="258" width="600" height="58" rx="6" fill="#fff" stroke="#333"/>
+  <text x="34" y="280" font-family="sans-serif" font-size="13">4.  dbns developed paul dagum early 1990s...</text>
+  <text x="34" y="300" font-family="sans-serif" font-size="13">state 0, p=1.0</text>
+  <line x1="320" y1="316" x2="320" y2="334" stroke="#333" marker-end="url(#arrow)"/>
+  <rect x="20" y="336" width="600" height="58" rx="6" fill="#fff" stroke="#333"/>
+  <text x="34" y="358" font-family="sans-serif" font-size="13">5.  today dbns common robotics shown potential...</text>
+  <text x="34" y="378" font-family="sans-serif" font-size="13">state 1, p=1.0</text>
+  <line x1="320" y1="394" x2="320" y2="412" stroke="#333" marker-end="url(#arrow)"/>
+  <rect x="20" y="414" width="600" height="58" rx="6" fill="#fff" stroke="#333"/>
+  <text x="34" y="436" font-family="sans-serif" font-size="13">6.  dbns conceptually related probabilistic boolean networks...</text>
+  <text x="34" y="456" font-family="sans-serif" font-size="13">state 1, p=1.0</text>
+  <text x="34" y="498" font-family="sans-serif" font-size="13">state 0: dbns developed paul dagum early 1990s</text>
+  <text x="34" y="516" font-family="sans-serif" font-size="13">state 1: dbns used probabilistic conceptually related boolean</text>
+  <text x="34" y="534" font-family="sans-serif" font-size="13">state 2: bayesian network time dbn dynamic bn</text>
+</svg>

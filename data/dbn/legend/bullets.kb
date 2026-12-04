@@ -1,0 +1,13 @@
+// data/dbn/legend/bullets.kb — a summary chosen so a state settles only outside the drawing, as
+// the case that checks the legend needs: which document it summarizes, and the slice each bullet
+// fell on. It is not a summary doc-dbn printed. dynamic_bayesian_network.md's nine sentences are
+// what the filter below steps, and state 3 settles on sentences 5, 7 and 8 - none of them drawn
+// here - so a legend collected from the chain would name a state no box of this drawing settled
+// on, and one collected from the boxes names the three they did.
+has-summary-document("dynamic_bayesian_network.md")
+has-summary-bullet(0)
+has-summary-bullet(1)
+has-summary-bullet(2)
+has-summary-bullet(3)
+has-summary-bullet(5)
+has-summary-bullet(8)

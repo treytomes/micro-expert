@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# Runs the dbn suite and the diagram beside it: the cases in test/dbn.ms, then the check that
-# data/dbn/paper/belief.svg is still what tools/dbnref --svg draws from the paper.
+# Runs the dbn suite and the diagrams beside it: the cases in test/dbn.ms, then the checks that
+# data/dbn/paper/belief.svg is still what tools/dbnref --svg draws from the paper and that the
+# legend case in data/dbn/legend is still what it draws from the smaller document.
 # Run this from anywhere; it works out the repo root itself.
 
 set -euo pipefail
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PAPER="$ROOT/../doc-dbn/samples/bayesian_networking/2110.04480v1.html"
+LEGEND="$ROOT/../doc-dbn/samples/bayesian_networking/dynamic_bayesian_network.md"
 
 fail() {
     echo "[check-dbn] $*" >&2
@@ -24,6 +26,7 @@ else
 fi
 
 [ -f "$PAPER" ] || fail "The paper is not checked out at \"$PAPER\" - see tools/dbnref/README.md."
+[ -f "$LEGEND" ] || fail "The legend case's document is not checked out at \"$LEGEND\"."
 
 (cd "$ROOT" && "$INTERPRETER" test/run.ms --file dbn.ms) \
     || fail "The dbn cases failed."
@@ -31,3 +34,10 @@ fi
 (cd "$ROOT/tools/dbnref" && dotnet run -c Release -- "$PAPER" 5 --states 4 \
     --out ../../data/dbn/paper --svg --check) \
     || fail "belief.svg is not what --svg draws."
+
+# The legend case: its summary draws six of that document's nine sentences and leaves out the
+# three state 3 settles on, so a legend read off the chain would name a state no box of the
+# drawing settles on - a fourth line under six boxes.
+(cd "$ROOT/tools/dbnref" && dotnet run -c Release -- "$LEGEND" 9 --states 4 \
+    --out ../../data/dbn/legend --svg --check) \
+    || fail "data/dbn/legend/belief.svg is not what --svg draws."

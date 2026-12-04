@@ -86,7 +86,10 @@ arrow between, drawn by this tool rather than by a renderer: a box says what its
 and the state it settled on with its posterior, and the words each state believes are a line
 below the chain, once a state rather than in every box that settled there - and read off the
 boxes the drawing draws rather than off the whole chain, so a state the bullets never settle on
-has no line. A folder that
+has no line. `data/dbn/legend` is that case: its `bullets.kb` names six of
+`dynamic_bayesian_network.md`'s nine sentences and leaves out the three state 3 settles on, so
+the drawing there is six boxes over a three-line legend, and a legend read off the chain would
+put a fourth line under them. A folder that
 records a summary - a `bullets.kb`, which `--bullets` reads - draws one box - a node in
 Mermaid - a bullet instead, over the whole document, so the paper's drawing is its twelve
 bullets rather than its first five sentences: a box is the bullet's number and the sentence's
@@ -99,12 +102,14 @@ a sequence of them, and the four states are what a node's label says it settled 
 ## Running the check with the suite
 
 `check-dbn.sh` at the repository root runs the dbn cases and then this check, so a stale
-`belief.svg` fails with the suite rather than being noticed later:
+`belief.svg` fails with the suite rather than being noticed later - on the paper and on the
+legend case in `data/dbn/legend`, which is what fails if the legend goes back to the chain:
 
     ./check-dbn.sh
 
 It runs `test/run.ms --file dbn.ms` with the interpreter in `3rd-party/` and then the
-`--svg --check` above from this folder, and exits non-zero when either fails. It needs the
+`--svg --check` above from this folder, twice: the paper's drawing and the legend case's, both
+read from `doc-dbn`'s own samples. It exits non-zero when any of the three fails, and needs the
 same `doc-dbn` checkout as the commands here.
 
 ## What it writes, and what it does not
