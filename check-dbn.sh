@@ -3,8 +3,8 @@
 # data/dbn/paper/belief.svg and the boxes it drew in drawn.kb are still what tools/dbnref --svg
 # draws from the paper, that the legend case in data/dbn/legend is still what it draws from the
 # smaller document, and that the word-name plate in data/dbn/words - the same chain with words
-# for its states - is still what --names draws, and that the Mermaid of that same chain is still
-# what --mermaid writes, cells and boxes and legend read whole rather than grepped.
+# for its states - is still what --names draws, and that each of the three chains' Mermaid is
+# still what --mermaid writes, cells and boxes and legend read whole rather than grepped.
 # Run this from anywhere; it works out the repo root itself.
 
 set -euo pipefail
@@ -56,9 +56,19 @@ fi
     --names "$NAMES" --out ../../data/dbn/words --svg --check) \
     || fail "data/dbn/words/belief.svg is not what --svg draws."
 
-# The same chain as Mermaid, written out and compared whole: a cell's probability, an arrow's
+# Each chain as Mermaid, written out and compared whole: a cell's probability, an arrow's
 # direction or a box's words moving is a change nobody sees in a drawing nobody diffs, and a state
-# named one way in the plate and another here is the mistake the pin exists for.
+# named one way in the plate and another here is the mistake the pins exist for. The paper's is
+# twelve bullet nodes, the legend case's six boxes over a three-line legend, the word-name case's
+# nine slices with four words on them.
+(cd "$ROOT/tools/dbnref" && dotnet run -c Release -- "$PAPER" 5 --states 4 \
+    --out ../../data/dbn/paper --mermaid --check) \
+    || fail "data/dbn/paper/chain.mmd is not what --mermaid draws."
+
+(cd "$ROOT/tools/dbnref" && dotnet run -c Release -- "$LEGEND" 9 --states 4 \
+    --out ../../data/dbn/legend --mermaid --check) \
+    || fail "data/dbn/legend/chain.mmd is not what --mermaid draws."
+
 (cd "$ROOT/tools/dbnref" && dotnet run -c Release -- "$LEGEND" 9 --states 4 \
     --names "$NAMES" --out ../../data/dbn/words --mermaid --check) \
     || fail "data/dbn/words/chain.mmd is not what --mermaid draws."

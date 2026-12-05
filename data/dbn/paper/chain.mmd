@@ -1,0 +1,52 @@
+flowchart LR
+    s0["1. bayesian active learning significant impact various...<br/>state 1, p=0.986"]
+    s1["2. introduce bayesian active summarization bas method...<br/>state 0, p=0.9999"]
+    s0 --> s1
+    s2["3. active learning applied nlp problems rarely...<br/>state 1, p=0.9962"]
+    s1 --> s2
+    s3["4. present bayesian active summarization bas approach...<br/>state 0, p=1.0"]
+    s2 --> s3
+    s4["5. annotate selected documents use train extractive...<br/>state 2, p=0.9992"]
+    s3 --> s4
+    s5["6. main objective bayesian active summarization bas...<br/>state 2, p=0.9999"]
+    s4 --> s5
+    s6["7. discussed particularly noisy datasets documents extremely...<br/>state 0, p=1.0"]
+    s5 --> s6
+    s7["8. total data budget samples used training...<br/>state 3, p=1.0"]
+    s6 --> s7
+    s8["9. improvement performance curves attributed higher average...<br/>state 2, p=1.0"]
+    s7 --> s8
+    s9["10. although active learning methods significant impact...<br/>state 1, p=0.9927"]
+    s8 --> s9
+    s10["11. introduced bas way combining active learning...<br/>state 0, p=1.0"]
+    s9 --> s10
+    s11["12. main advantage bas active learning methods...<br/>state 2, p=1.0"]
+    s10 --> s11
+    subgraph believes["state beliefs"]
+        b0["state 0: summarization learning active performance methods model"]
+        b1["state 1: section bas summarization different active learning"]
+        b2["state 2: performance samples learning bas data random"]
+        b3["state 3: samples documents set training data uncertainty"]
+    end
+    subgraph cells["P(state t | state t-1)"]
+        t0(("0"))
+        t1(("1"))
+        t2(("2"))
+        t3(("3"))
+    end
+    t0 -->|"0.354"| t0
+    t0 -->|"0.236"| t1
+    t0 -->|"0.207"| t2
+    t0 -->|"0.203"| t3
+    t1 -->|"0.288"| t0
+    t1 -->|"0.292"| t1
+    t1 -->|"0.271"| t2
+    t1 -->|"0.149"| t3
+    t2 -->|"0.242"| t0
+    t2 -->|"0.138"| t1
+    t2 -->|"0.400"| t2
+    t2 -->|"0.220"| t3
+    t3 -->|"0.104"| t0
+    t3 -->|"0.181"| t1
+    t3 -->|"0.228"| t2
+    t3 -->|"0.487"| t3
