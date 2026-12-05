@@ -707,14 +707,7 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 			ledger[fact.subject][fact.predicate] = fact.object
 		end for
 
-		// The CPT as the facts carry it: a cell is log P(to | from), written under the destination
-		// state's name with the predecessor as its subject.
-		cells = {}
-		for fact in one["base"]["chain"]
-			if fact.predicate.indexOf("has-log-transition-to-") == 0 then
-				cells[fact.predicate + "/" + fact.subject] = fact.object
-			end if
-		end for
+		cells = transitions(one["base"]["chain"])
 
 		slices = []
 		edges = []
@@ -728,10 +721,7 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 		h.check(one["label"] + "Mermaid draws a box a drawn box, and a cell an arrow",
 			slices.len == ledger.len and edges.len == one["states"] * one["states"])
 
-		// A cell is the exp of the log under it, to the three places the arrow prints. MiniScript
-		// has neither exp nor e, so the base is written out: an eighth of a digit of error is
-		// nowhere near the places this is rounded to.
-		euler = 2.718281828459045
+		// A cell is the exp of the log under it, to the three places the arrow prints.
 		bad = 0
 		worstCell = 0
 		for line in edges
@@ -739,7 +729,7 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 			head = line[:bar]
 			from = val(head[head.indexOf("t") + 1:])
 			tail = line[bar + 2:]
-			printed = val(tail[:tail.indexOf(q + "|")])
+			printed = tail[:tail.indexOf(q + "|")]
 			rest = tail[tail.indexOf(q + "|") + 2:]
 			to = val(rest[rest.indexOf("t") + 1:])
 			log = cells["has-log-transition-to-" + to + "/" + from]
@@ -747,7 +737,7 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 				bad = bad + 1
 				continue
 			end if
-			d = abs(round((euler ^ log) * 1000) / 1000 - printed)
+			d = apart(printed, log)
 			if d > worstCell then worstCell = d
 			if d > 1e-9 then bad = bad + 1
 		end for
@@ -813,8 +803,38 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 	// numbers are held off the circles the same way, since one drawn inside a state's circle
 	// reads as that state's own label, and off the curves too: the drawing's own audit measures
 	// the same gaps before it writes, and a file only the code that would rewrite it has checked
-	// is a file nobody has read.
+	// is a file nobody has read. Spacing is not the whole of it: the numbers are held to the cells
+	// their arcs join as well, since two cells that changed places are still well spaced.
 	quote = char(34)
+
+	// MiniScript has neither exp nor e, so the base is written out once for both readers that turn
+	// a cell's log into the number a drawing prints: an eighth of a digit of error is nowhere
+	// near the three places they round to.
+	euler = 2.718281828459045
+
+	// A cell as a drawing prints it, against the log its fact carries: three places, and "small"
+	// where three places would say zero and the drawing says it is not.
+	apart = function(text, log)
+		"How far a printed cell is from the log it should have come from."
+		if text == "<0.001" then
+			if euler ^ log < 0.0005 then return 0
+			return 1
+		end if
+		return abs(round((euler ^ log) * 1000) / 1000 - val(text))
+	end function
+
+	// The CPT as the facts carry it: a cell is log P(to | from), written under the destination
+	// state's name with the predecessor as its subject.
+	transitions = function(facts)
+		"One entry a cell, keyed by its destination and the state it came from."
+		cells = {}
+		for fact in facts
+			if fact.predicate.indexOf("has-log-transition-to-") == 0 then
+				cells[fact.predicate + "/" + fact.subject] = fact.object
+			end if
+		end for
+		return cells
+	end function
 
 	attribute = function(line, name)
 		"Reads an attribute out of an SVG element's line."
@@ -824,16 +844,18 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 		return rest[:rest.indexOf(quote)]
 	end function
 
-	plateParts = function(h, folder)
-		"Reads a drawing's plate into its circles, the names they carry and the numbers about them."
-		lines = parser.readLines(parser.resolvePath(folder + "/belief.svg", here))
-		h.check("the word-name plate's drawing reads", not (lines isa error))
+	plateParts = function(h, one)
+		"Reads a plate into its circles, the names they carry and the numbers with their arcs."
+		lines = parser.readLines(parser.resolvePath(one["folder"] + "/belief.svg", here))
+		h.check(one["label"] + "'s drawing reads", not (lines isa error))
 		if lines isa error then return null
 
 		circles = []
 		names = []
 		numbers = []
 		arcs = []
+		cells = []
+		arc = null
 		for line in lines
 			size = attribute(line, "font-size")
 			path = attribute(line, "d")
@@ -845,7 +867,10 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 				for point in points
 					if point.len > 0 then curve.push(val(point))
 				end for
-				if curve.len == 6 then arcs.push(curve)
+				if curve.len == 6 then
+					arcs.push(curve)
+					arc = curve
+				end if
 			else if line.indexOf("<circle cx=") != null then
 				circles.push({"cx": val(attribute(line, "cx")), "cy": val(attribute(line, "cy")),
 					"r": val(attribute(line, "r"))})
@@ -853,13 +878,25 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 				names.push({"x": val(attribute(line, "x")),
 					"text": line[line.indexOf(">") + 1:line.indexOf("</text>")]})
 			else if size == "11" then
-				numbers.push({"x": val(attribute(line, "x")), "y": val(attribute(line, "y")),
-					"text": line[line.indexOf(">") + 1:line.indexOf("</text>")]})
+				number = {"x": val(attribute(line, "x")), "y": val(attribute(line, "y")),
+					"text": line[line.indexOf(">") + 1:line.indexOf("</text>")]}
+				numbers.push(number)
+				// The walk writes a number straight after the arc it belongs to, so the arc still
+				// open is the one the number is drawn beside.
+				if arc != null then
+					cells.push({"arc": arc, "x": number["x"], "y": number["y"],
+						"text": number["text"]})
+					arc = null
+				end if
 			end if
 		end for
-		h.check("the word-name plate draws a circle a state", circles.len == 4)
-		h.check("and a number a cell, twelve of them and four loops", numbers.len == 16)
-		return {"circles": circles, "names": names, "numbers": numbers, "arcs": arcs}
+		h.check(one["label"] + " draws a circle a state", circles.len == 4)
+		h.check(one["label"] + " draws a number a cell, twelve of them and four loops",
+			numbers.len == 16 and arcs.len == 16)
+		h.check(one["label"] + " draws each number beside its own arc (" + cells.len + " of " +
+			arcs.len + ")", cells.len == arcs.len)
+		return {"circles": circles, "names": names, "numbers": numbers, "arcs": arcs,
+			"cells": cells}
 	end function
 
 	// The row is drawn left to right and the circles are written in that order, so a circle's place
@@ -878,9 +915,9 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 		return ordered
 	end function
 
-	plate = function(h, folder)
+	plate = function(h, one)
 		"Reads a drawing's plate: a name fits its circle, and no number reaches into one."
-		parts = plateParts(h, folder)
+		parts = plateParts(h, one)
 		if parts == null then return null
 		circles = parts["circles"]
 		names = parts["names"]
@@ -932,7 +969,6 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 
 		// The curves are measured too, so the drawing's audit is not the only thing saying a
 		// number sits in a gap: fifty steps a curve is fine for a minimum nowhere near zero.
-		h.check("the plate draws an arc a cell, twelve of them and four loops", arcs.len == 16)
 		closest = 1000
 		for number in numbers
 			half = 3.1 * number["text"].len + 1
@@ -955,14 +991,90 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 		end for
 		h.check("and no number is drawn on an arc either (closest " +
 			round(closest * 10) / 10 + " pixels)", closest > 1)
-		return stateNames(parts)
+		return {"names": stateNames(parts), "parts": parts}
+	end function
+
+	// ── Each number, held to the cell its own arc joins ───────────────────────
+	// A plate can be well spaced and still be the wrong picture: two cells that changed places
+	// are two numbers clear of every line, and --svg --check holds the file to what the same code
+	// would draw again rather than to the chain. So the picture is read for its own geometry - an
+	// arc's two ends land on the circles of the states the cell joins, which names the pair, and
+	// the number drawn beside that arc is held to the CPT the facts carry for that pair. A number
+	// is also placed on its arc's apex, so one that kept its text and moved to another slot is a
+	// number off its own arc rather than a number nobody asked about.
+
+	touching = function(circles, x, y)
+		"Which circle an arc's end lands on, or null when it lands on none."
+		best = null
+		near = 1000
+		for at in range(0, circles.len - 1)
+			circle = circles[at]
+			d = abs(sqrt((x - circle["cx"]) ^ 2 + (y - circle["cy"]) ^ 2) - circle["r"])
+			if d < near then
+				near = d
+				best = at
+			end if
+		end for
+		if near > 0.5 then return null
+		return best
+	end function
+
+	plateCells = function(h, one)
+		"Holds a plate's numbers to the cells their own arcs join."
+		parts = one["parts"]
+		cells = transitions(one["base"]["chain"])
+		strangers = 0
+		wrong = 0
+		off = 0
+		worst = 0
+		for cell in parts["cells"]
+			arc = cell["arc"]
+			from = touching(parts["circles"], arc[0], arc[1])
+			to = touching(parts["circles"], arc[4], arc[5])
+			// The curve's apex, which is where the layout puts the number: a quadratic's peak is a
+			// quarter of the two ends plus half the control point.
+			apex = {"x": (arc[0] + 2 * arc[2] + arc[4]) / 4,
+				"y": (arc[1] + 2 * arc[3] + arc[5]) / 4}
+			if sqrt((cell["x"] - apex["x"]) ^ 2 + (cell["y"] - apex["y"]) ^ 2) > 30 then
+				off = off + 1
+			end if
+			log = null
+			if from != null and to != null then
+				log = cells["has-log-transition-to-" + to + "/" + from]
+			end if
+			if log == null then
+				strangers = strangers + 1
+				continue
+			end if
+			d = apart(cell["text"], log)
+			if d > worst then worst = d
+			if d > 1e-9 then wrong = wrong + 1
+		end for
+		h.check(one["label"] + "'s arcs land on the states whose cell they draw (" + strangers +
+			" of " + parts["cells"].len + " do not)", strangers == 0)
+		h.check(one["label"] + "'s numbers are those cells, to the three places they print (" +
+			wrong + " of " + parts["cells"].len + " differ, worst " + str(worst) + ")", wrong == 0)
+		h.check(one["label"] + "'s numbers sit on their own arcs' apexes (" + off + " of " +
+			parts["cells"].len + " do not)", off == 0)
 	end function
 
 	// data/dbn/words is the legend's chain with four words on its states: the Mermaid takes its
 	// names from the circles the same drawing carries rather than from a list here, so a word there
 	// and a word in a circle cannot part company, and its numbers are held to that chain's
 	// derivation like the legend's own.
-	wordNames = plate(h, "../data/dbn/words")
+	// The numbers on both plates, each held to the cell its own arc joins: the word-name plate is
+	// held to the facts of the legend's chain it is drawn from, the paper's plate to its own.
+	words = plate(h, {"label": "the word-name plate", "folder": "../data/dbn/words"})
+	paperParts = plateParts(h, {"label": "the paper's plate", "folder": "../data/dbn/paper"})
+	wordNames = null
+	if words != null then
+		wordNames = words["names"]
+		plateCells(h, {"label": "the word-name plate", "base": stepped,
+			"parts": words["parts"]})
+	end if
+	if paperParts != null then
+		plateCells(h, {"label": "the paper's plate", "base": bullets, "parts": paperParts})
+	end if
 	mermaid(h, {"label": "the paper's ", "folder": "../data/dbn/paper", "t": t, "states": 4,
 		"base": bullets, "names": null, "showed": null})
 	mermaid(h, {"label": "the legend case's ", "folder": "../data/dbn/legend", "t": t,

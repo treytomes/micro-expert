@@ -950,3 +950,21 @@ The slice's sentence is a fact and not a comment: `--words` writes one `has-sent
 slice, and the check reads slice 4's words back out and asserts they are that bullet, so a
 document whose sentences move fails the check instead of passing under a stale comment. Neither
 fact is read by a rule - they are there to be asked about.
+
+**Each number on the plate, the cell its own arc joins.** A plate is arithmetic, and arithmetic can
+be well spaced and still wrong: two cells that changed places are two numbers clear of every arc
+and circle, and `--svg --check` holds the file to what the same code would draw again rather than
+to the chain. So `test/dbn.ms` now reads the plate's geometry. An arc's two ends land on the
+circles of the states the cell joins - the farthest an end misses its circle by is 0.13 pixels, on
+the word-name plate - so the picture names its own pair of states, and the number the walk writes
+straight after that arc is held to the CPT the facts carry for that pair, at the three places it
+prints. The word-name plate is the legend's chain with four words on it, so its numbers are held
+to the legend's facts, and the paper's plate to its own; both report 0 of 16 differing. A number is
+also held to its arc's apex - a quadratic's peak, a quarter of its two ends plus half its control
+point - within thirty pixels of it, so a number that kept its text and moved to another slot is off
+its own arc rather than a number nobody asked about. Both arms were fired by hand: swapping 0.071
+and 0.072 between two arcs of `data/dbn/words/belief.svg` fails with "the word-name plate's numbers
+are those cells, to the three places they print (2 of 16 differ, worst 0.001)", and sliding a
+loop's number 24 pixels left, to 34 from its apex, fails with "(1 of 16 do not)" - while the
+spacing check reports the same 5.7 pixels and passes on both, which is what the picture that
+passed before was. The run reports 344 passed, 0 failed.
