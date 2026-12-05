@@ -929,9 +929,15 @@ box's words moving is a diff rather than a reading of a transcript. A pin is dri
 agreement, so `test/dbn.ms` reads the three files as well: a cell against the CPT the facts
 carry, a box's state and posterior against `drawn.kb`, and, on the six bullets the legend's
 chain derives, against the posterior `rules.kb` answers - the paper's facts stop at its fifth
-sentence, so its twelve bullets are held to its own ledger and no further. Both comparisons are line for line rather than byte for byte, so the CRLF this tool
-writes and the LF a checkout elsewhere hands it are the same drawing. The four names are a `NAMES` variable at the top of `check-dbn.sh`, so a rename
-reaches the `--names` argument and the checks together. `test/dbn.ms` reads that SVG and holds the names inside
+sentence, so its twelve bullets are held to its own ledger and no further. Both comparisons are
+line for line rather than byte for byte, so the CRLF this tool writes and the LF a checkout
+elsewhere hands it are the same drawing. The four names are a `NAMES` variable at the top of
+`check-dbn.sh`, so a rename reaches the `--names` argument and the checks together, and the
+word-name Mermaid takes its words from the circles the plate draws rather than from a list in the
+case, so one state is spelled one way in both drawings. A case file that stops on a runtime
+error leaves MiniScript exiting 0 with nothing printed, so `check-dbn.sh` judges the cases by
+their summary line and a case that dies half way fails the run instead of passing quietly.
+`test/dbn.ms` reads that SVG and holds the names inside
 their circles and every number both outside every circle and clear of every curve, which fails
 on the file rather than on the code that would rewrite it: shrink the widest circle back to 15
 and the suite reports 316 passed, 1 failed; move a number 16 pixels onto its own arc and it
