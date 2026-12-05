@@ -52,12 +52,32 @@ fi
     --names history,model,inference,application --out ../../data/dbn/words --svg --check) \
     || fail "data/dbn/words/belief.svg is not what --svg draws."
 
-# The same chain as Mermaid: the cells' nodes are the states the plate draws as circles, so a
-# drawing whose plate said "application" above cells saying t0 to t3 would name one state two
-# ways. Read from a run rather than a file, since nothing writes this one out.
+# The same chain as Mermaid: the cells' nodes are the states the plate draws as circles, and the
+# boxes and the legend name the state each slice settles on, so all three have to say what the
+# plate says - a plate reading "application" above a box reading "state 3, p=1.0" names one
+# state two ways. Read from a run rather than a file, since nothing writes this one out.
 mermaid="$(cd "$ROOT/tools/dbnref" && dotnet run -c Release -- "$LEGEND" 9 --states 4 \
     --names history,model,inference,application --mermaid)"
 for named in "0 history" "1 model" "2 inference" "3 application"; do
     grep -Fqx "        t${named%% *}((\"${named#* }\"))" <<<"$mermaid" \
-        || fail "The Mermaid cells draw state ${named%% *} as an index rather than \"${named#* }\" - --names stopped at the plate."
+        || fail "The Mermaid cells draw state ${named%% *} as an index, not \"${named#* }\"."
+done
+
+# Every settled state named anywhere else. No index may survive as a label; the boxes may not go
+# missing and must say one of the four names; and the legend is a state a line in state order, so
+# a name read off the wrong end of the list shows up as state 0 called something it is not.
+indexed="$(grep -Eoh 'state [0-9]+, p=|state [0-9]+: ' <<<"$mermaid" | head -1 || true)"
+[ -z "$indexed" ] || fail "The Mermaid labels a state by its index: \"$indexed\""
+[ -n "$(grep -E 'state [a-z]+, p=' <<<"$mermaid" || true)" ] \
+    || fail "The Mermaid draws no box naming the state it settles on."
+for label in $(grep -Eoh 'state [a-z]+, p=' <<<"$mermaid" \
+    | sed -E 's/^state //; s/,.*$//' | sort -u); do
+    case " history model inference application " in
+        *" $label "*) ;;
+        *) fail "The Mermaid names a state \"$label\", which is not one --names gave." ;;
+    esac
+done
+for named in "0 history" "1 model" "2 inference" "3 application"; do
+    grep -Fq "        b${named%% *}[\"state ${named#* }: " <<<"$mermaid" \
+        || fail "The Mermaid legend does not name state ${named%% *} \"${named#* }\"."
 done
