@@ -122,8 +122,10 @@ a box's label says it settled on; the plate is where the states are nodes in the
 drawing names one: the plate's circles, the state a box settles on, the legend below the chain
 and the nodes of the Mermaid cells, so a word-named drawing does not call a state two things.
 The model keeps its own names, so `has-log-transition-to-3` is still that, and the facts and the
-filter are untouched. The Mermaid is never written to a file, so `check-dbn.sh` reads that run
-and fails when the cells, the boxes or the legend name a state by its index. `data/dbn/words` is the case it exists for - the legend's chain with four
+filter are untouched. `--mermaid --out dir` writes that graph to `chain.mmd` beside the plate, and `--check` compares
+it as it compares the drawing, so `data/dbn/words/chain.mmd` is the word-name case's Mermaid and
+a cell's probability, an arrow's direction or a box's words moving is a diff of the drawing
+rather than a reading of a transcript. `data/dbn/words` is the case it exists for - the legend's chain with four
 words for its states, "history" to "application", drawn at 1375 by 798 - because a circle sized
 by its name cannot be seen on a plate of indexes. `--svg` measures the plate it is about to
 write: every number's box against every arc and every circle, and every state's name against
@@ -142,11 +144,13 @@ legend case in `data/dbn/legend`, which is what fails if the legend goes back to
 
     ./check-dbn.sh
 
-It runs `test/run.ms --file dbn.ms` with the interpreter in `3rd-party/` and then the
-`--svg --check` above from this folder, three times: the paper's drawing, the legend case's and
-the word-name plate in `data/dbn/words`, all read from `doc-dbn`'s own samples. It exits
-non-zero when any of the four fails, and needs the same `doc-dbn` checkout as the commands
-here.
+It runs `test/run.ms --file dbn.ms` with the interpreter in `3rd-party/` and then the checks
+above from this folder, three `--svg --check` runs and a `--mermaid --check`: the paper's
+drawing, the legend case's, the word-name plate and that plate's `chain.mmd` in
+`data/dbn/words`, all read from `doc-dbn`'s own samples. It exits non-zero when any of the four
+fails, and needs the same `doc-dbn` checkout as the commands here. The root `.gitattributes`
+stores every `*.sh` with LF, so a checkout on Windows still hands a Linux shell a shebang it can
+read.
 
 ## What it writes, and what it does not
 

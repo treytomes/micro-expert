@@ -123,9 +123,10 @@ for (var at = 1; at < args.Length; at++)
 	}
 }
 
-if (check && !svg)
+if (check && !svg && !mermaid)
 {
-	throw new ArgumentException("--check compares the drawing --svg writes, and --svg is not asked for");
+	throw new ArgumentException("--check compares the drawing --svg writes or the one --mermaid" +
+		" prints, and neither is asked for");
 }
 
 // The twelve bullets are facts in a paper's bullets.kb, so the mode reads a summary rather than
@@ -208,7 +209,23 @@ if (names != null)
 
 if (mermaid)
 {
-	Console.WriteLine(Mermaid(chain, model, all, order));
+	var path = Path.Combine(outDir, "chain.mmd");
+	var lines = Mermaid(chain, model, all, order);
+	if (check)
+	{
+		if (!Same(path, lines, "--mermaid"))
+		{
+			Environment.ExitCode = 1;
+			return;
+		}
+
+		Console.WriteLine(path + " is what --mermaid draws");
+		return;
+	}
+
+	Directory.CreateDirectory(outDir);
+	Write(path, lines);
+	Console.WriteLine(path);
 	return;
 }
 
@@ -221,7 +238,7 @@ if (svg)
 	{
 		// Both files, and both comparisons made: a run says which one is stale rather than only
 		// that something is.
-		if (!(Same(belief, drawing.Svg) & Same(boxes, drawing.Boxes)))
+		if (!(Same(belief, drawing.Svg, "--svg") & Same(boxes, drawing.Boxes, "--svg")))
 		{
 			Environment.ExitCode = 1;
 			return;
@@ -705,9 +722,9 @@ static string Escaped(string text) => text.Replace("&", "&amp;").Replace("<", "&
 // The belief network a chain is, as Mermaid: a node a slice in `order`, with the sentence's
 // opening words and the state the filter settles on with its posterior, and the arrow to the
 // slice after it; and a node a state the chain settles on under `subgraph believes`, with the
-// words it believes. It is the walk Read makes, printed rather than written, so a chain of
-// another length or another state count draws this way too.
-static string Mermaid(Chain chain, ContentModel model,
+// words it believes. It is the walk Read makes, printed to the console or written beside the
+// plate, so a chain of another length or another state count draws this way too.
+static List<string> Mermaid(Chain chain, ContentModel model,
 	IReadOnlyList<IReadOnlyList<string>> sentences, IReadOnlyList<int> order)
 {
 	var posteriors = new ForwardFilterEngine().Filter(chain.Network, chain.Emission, chain.Variable);
@@ -761,7 +778,7 @@ static string Mermaid(Chain chain, ContentModel model,
 		}
 	}
 
-	return string.Join("\n", lines);
+	return lines;
 }
 
 // The same network as SVG, one box a slice in `order` with the sentence's opening words, its
@@ -1077,7 +1094,7 @@ static List<string> Drawn(Chain chain, IReadOnlyList<CategoricalDistribution> po
 
 // Says whether a file is what the walk wrote, and names the one that is not: --check compares two
 // files now, and a run says which one is stale rather than only that something is.
-static bool Same(string path, List<string> lines)
+static bool Same(string path, List<string> lines, string said)
 {
 	var written = File.Exists(path) ? File.ReadAllText(path) : string.Empty;
 	if (written == string.Join("\r\n", lines) + "\r\n")
@@ -1085,7 +1102,7 @@ static bool Same(string path, List<string> lines)
 		return true;
 	}
 
-	Console.Error.WriteLine(path + " is not what --svg draws");
+	Console.Error.WriteLine(path + " is not what " + said + " draws");
 	return false;
 }
 

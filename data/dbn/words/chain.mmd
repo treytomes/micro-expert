@@ -1,0 +1,46 @@
+flowchart LR
+    s0["1. dynamic bayesian network dbn bayesian network...<br/>state inference, p=1.0"]
+    s1["2. history<br/>state history, p=0.9935"]
+    s0 --> s1
+    s2["3. dynamic bayesian network dbn often called...<br/>state inference, p=1.0"]
+    s1 --> s2
+    s3["4. dbns developed paul dagum early 1990s...<br/>state history, p=1.0"]
+    s2 --> s3
+    s4["5. dagum developed dbns unify extend traditional...<br/>state application, p=1.0"]
+    s3 --> s4
+    s5["6. today dbns common robotics shown potential...<br/>state model, p=1.0"]
+    s4 --> s5
+    s6["7. example used speech recognition digital forensics...<br/>state application, p=1.0"]
+    s5 --> s6
+    s7["8. dbn generalization hidden markov models kalman...<br/>state application, p=1.0"]
+    s6 --> s7
+    s8["9. dbns conceptually related probabilistic boolean networks...<br/>state model, p=1.0"]
+    s7 --> s8
+    subgraph believes["state beliefs"]
+        b0["state history: dbns developed paul dagum early 1990s"]
+        b1["state model: dbns used probabilistic conceptually related boolean"]
+        b2["state inference: bayesian network time dbn dynamic bn"]
+        b3["state application: models linear kalman filters hidden markov"]
+    end
+    subgraph cells["P(state t | state t-1)"]
+        t0(("history"))
+        t1(("model"))
+        t2(("inference"))
+        t3(("application"))
+    end
+    t0 -->|"0.042"| t0
+    t0 -->|"0.042"| t1
+    t0 -->|"0.458"| t2
+    t0 -->|"0.458"| t3
+    t1 -->|"0.071"| t0
+    t1 -->|"0.071"| t1
+    t1 -->|"0.072"| t2
+    t1 -->|"0.785"| t3
+    t2 -->|"0.875"| t0
+    t2 -->|"0.042"| t1
+    t2 -->|"0.042"| t2
+    t2 -->|"0.042"| t3
+    t3 -->|"0.029"| t0
+    t3 -->|"0.618"| t1
+    t3 -->|"0.029"| t2
+    t3 -->|"0.324"| t3

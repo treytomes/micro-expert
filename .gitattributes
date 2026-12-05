@@ -1,0 +1,3 @@
+# Shell scripts are stored with LF whatever a Windows checkout does to them, so a shebang still
+# reads #!/usr/bin/env bash when git hands the file to a shell that is not this machine's.
+*.sh text eol=lf

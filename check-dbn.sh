@@ -3,8 +3,8 @@
 # data/dbn/paper/belief.svg and the boxes it drew in drawn.kb are still what tools/dbnref --svg
 # draws from the paper, that the legend case in data/dbn/legend is still what it draws from the
 # smaller document, and that the word-name plate in data/dbn/words - the same chain with words
-# for its states - is still what --names draws, and that the Mermaid of that same chain, which is
-# never written to a file, names its cells the same way.
+# for its states - is still what --names draws, and that the Mermaid of that same chain is still
+# what --mermaid writes, cells and boxes and legend read whole rather than grepped.
 # Run this from anywhere; it works out the repo root itself.
 
 set -euo pipefail
@@ -16,7 +16,6 @@ LEGEND="$ROOT/../doc-dbn/samples/bayesian_networking/dynamic_bayesian_network.md
 # The word-name case's states, in one place: the plate's --names and the Mermaid cells, boxes and
 # legend are all read from these, so a rename cannot reach one check and miss another.
 NAMES="history,model,inference,application"
-IFS=, read -r -a STATE_NAMES <<<"$NAMES"
 
 fail() {
     echo "[check-dbn] $*" >&2
@@ -57,34 +56,9 @@ fi
     --names "$NAMES" --out ../../data/dbn/words --svg --check) \
     || fail "data/dbn/words/belief.svg is not what --svg draws."
 
-# The same chain as Mermaid: the cells' nodes are the states the plate draws as circles, and the
-# boxes and the legend name the state each slice settles on, so all three have to say what the
-# plate says - a plate reading "application" above a box reading "state 3, p=1.0" names one
-# state two ways. Read from a run rather than a file, since nothing writes this one out.
-mermaid="$(cd "$ROOT/tools/dbnref" && dotnet run -c Release -- "$LEGEND" 9 --states 4 \
-    --names "$NAMES" --mermaid)"
-for index in "${!STATE_NAMES[@]}"; do
-    name="${STATE_NAMES[index]}"
-    grep -Fqx "        t$index((\"$name\"))" <<<"$mermaid" \
-        || fail "The Mermaid cells draw state $index as something other than \"$name\"."
-done
-
-# Every settled state named anywhere else. No index may survive as a label; the boxes may not go
-# missing and must say one of the four names; and the legend is a state a line in state order, so
-# a name read off the wrong end of the list shows up as state 0 called something it is not.
-indexed="$(grep -Eoh 'state [0-9]+, p=|state [0-9]+: ' <<<"$mermaid" | head -1 || true)"
-[ -z "$indexed" ] || fail "The Mermaid labels a state by its index: \"$indexed\""
-[ -n "$(grep -E 'state [a-z]+, p=' <<<"$mermaid" || true)" ] \
-    || fail "The Mermaid draws no box naming the state it settles on."
-for label in $(grep -Eoh 'state [a-z]+, p=' <<<"$mermaid" \
-    | sed -E 's/^state //; s/,.*$//' | sort -u); do
-    known=
-    for name in "${STATE_NAMES[@]}"; do
-        [ "$name" != "$label" ] || known=1
-    done
-    [ -n "$known" ] || fail "The Mermaid names a state \"$label\", not one --names gave."
-done
-for index in "${!STATE_NAMES[@]}"; do
-    grep -Fq "        b$index[\"state ${STATE_NAMES[index]}: " <<<"$mermaid" \
-        || fail "The Mermaid legend does not name state $index \"${STATE_NAMES[index]}\"."
-done
+# The same chain as Mermaid, written out and compared whole: a cell's probability, an arrow's
+# direction or a box's words moving is a change nobody sees in a drawing nobody diffs, and a state
+# named one way in the plate and another here is the mistake the pin exists for.
+(cd "$ROOT/tools/dbnref" && dotnet run -c Release -- "$LEGEND" 9 --states 4 \
+    --names "$NAMES" --out ../../data/dbn/words --mermaid --check) \
+    || fail "data/dbn/words/chain.mmd is not what --mermaid draws."
