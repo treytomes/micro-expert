@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Runs the dbn suite and the diagrams beside it: the cases in test/dbn.ms, then the checks that
+# Runs the dbn suite and the diagrams beside it: the cases in test/dbn.ms - the paper's twelve
+# drawn boxes among them, held to the chain data/dbn/whole carries over all 282 of its sentences
+# rather than to the ledger the drawing wrote - then the checks that
 # data/dbn/paper/belief.svg and the boxes it drew in drawn.kb are still what tools/dbnref --svg
 # draws from the paper, that the legend case in data/dbn/legend is still what it draws from the
 # smaller document, and that the word-name plate in data/dbn/words - the same chain with words

@@ -66,6 +66,20 @@ states over its first five sentences, written by
 own file is not checked in, because the facts are the network and the network is what a check
 reads.
 
+`--all` reads every sentence the reader found rather than the first N, so the walk a drawing of
+the whole document makes can be written out without a count that has to match the checkout.
+`data/dbn/whole/` is that chain for the same paper - all 282 sentences, four states, written
+by
+
+    dotnet run -c Release -- $PAPER --all --states 4 --out ../../data/dbn/whole
+
+- and it is what the paper's twelve drawn boxes are held to: a filter reaches sentence 275
+only by carrying the 271 before it, so the folder is the walk that reaches them, and
+`test/dbn.ms` holds every slice of it to doc-dbn's own alphas and posteriors before asking
+each box for the state and the number it prints. Held whole, the same walk takes minutes in
+the search; given its own rows and the slice before - all the rules read - it takes seconds,
+and reaches doc-dbn's answers at every slice.
+
 `--words` writes one `has-sentence(t, "...")` fact a slice: no rule reads it, and it is there so
 the report and the check read the sentence back out of the facts rather than out of the document.
 The check says slice 4 is the bullet from that fact, so a document whose sentences move fails it,
@@ -101,8 +115,9 @@ boxes as facts - each one's number in the drawing, its sentence, the state it se
 posterior it prints - because a picture is not something a check can read: `test/dbn.ms` derives
 the legend case's posteriors from its `facts.kb` with `data/dbn/rules.kb` and holds each of its
 six boxes to them, so a box that settles on the wrong state or prints the wrong number fails
-there rather than passing as art. (The paper's twelve boxes fall on sentences 3 to 275 while its
-`facts.kb` stops at the fifth, so the legend is the drawing a check can hold.) `--check` draws
+there rather than passing as art. (The paper's twelve boxes fall on sentences 3 to 275, so
+they are held to `data/dbn/whole`, the walk that reaches them; the legend's six are held to
+the nine-sentence chain beside them.) `--check` draws
 both files again and exits non-zero unless each is what it draws, line for line whatever line
 endings the checkout gave it, naming the stale
 one, so a diagram or a ledger that stops matching the data fails a run.

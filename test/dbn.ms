@@ -17,7 +17,8 @@
 // step; this is the claim itself, on numbers nobody here worked out. data/dbn/paper/ is a paper's
 // own chain - four states over the first five sentences of arXiv 2110.04480v1, written by the same
 // tool from its HTML - and it is here so one check can ask a bullet of doc-dbn's summary what it
-// stood on.
+// stood on. data/dbn/whole/ is the same document over all 282 sentences, which is the walk its
+// twelve drawn bullets sit on.
 
 run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 	"Checks the model's schema, its filter against doc-dbn's, and the family line the cells need."
@@ -682,13 +683,173 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 
 	if stepped != null then legendShowed = drawing(h, legend, stepped)
 
+	// ── The chain the paper's twelve boxes sit on ───────────────────────────
+	// drawn.kb says what the drawing drew, so a box held to it is a drawing agreeing with its own
+	// ledger. The paper's twelve boxes fall on sentences 3 to 275 of a 282-sentence paper, and a
+	// filter reaches 275 only by carrying every slice before it, so data/dbn/whole is that walk
+	// written out - the same document, four states, every sentence - and it is what the boxes are
+	// held to: doc-dbn's answers at each of its 282 slices, then the state and the posterior each
+	// box prints. A slice is given its own rows and the slice before, since that is all the rules
+	// read: held whole, the same walk takes minutes in the search rather than the seconds this
+	// does.
+	whole = function(h, one)
+		"Walks a whole document's chain against doc-dbn, and holds a drawing's boxes to it."
+		states = one["states"]
+		model = factsLoader.build(one["t"], one["folder"] + "/facts.kb", types)
+		h.check(one["label"] + "facts load under the schema", not (model isa error))
+		if model isa error then return null
+		reference = parser.loadFacts(one["t"], here, one["folder"] + "/reference.kb")
+		h.check(one["label"] + "doc-dbn's answers load", not (reference isa error))
+		if reference isa error then return null
+
+		wanted = {}
+		for fact in reference
+			if not wanted.hasIndex(fact.subject) then wanted[fact.subject] = {}
+			if fact.predicate == "has-reference-log-alpha" then
+				wanted[fact.subject]["alpha"] = fact.object
+			else if fact.predicate == "has-reference-posterior" then
+				wanted[fact.subject]["posterior"] = fact.object
+			end if
+		end for
+
+		// The CPT, a row a slice and the alphas it starts from, read the way parity reads them.
+		chain = []
+		rows = {}
+		start = []
+		sliceOf = {}
+		for fact in model
+			if fact.predicate == "at-slice" then sliceOf[fact.subject] = fact.object
+		end for
+		for fact in model
+			if fact.predicate == "at-slice" then
+				if not rows.hasIndex(fact.object) then rows[fact.object] = []
+				rows[fact.object].push(fact)
+			else if fact.predicate == "is-state" or fact.predicate == "has-log-likelihood" then
+				rows[sliceOf[fact.subject]].push(fact)
+			else if fact.predicate == "has-log-alpha" then
+				start.push(fact)
+			else
+				chain.push(fact)
+			end if
+		end for
+
+		// How long the chain is, read off its own facts rather than off a count beside them.
+		slices = 0
+		for key in rows.indexes
+			if key >= slices then slices = key + 1
+		end for
+		h.check(one["label"] + "the chain is " + slices + " slices, and doc-dbn answers every" +
+			" state of every one", rows.len == slices and wanted.len == states * slices and
+			reference.len == 2 * states * slices)
+		if rows.len != slices then return null
+
+		// Slice 0 is a fact: the prior times its own evidence. Every later one is derived, from
+		// its own rows and the slice before.
+		derived = {}
+		derived[0] = start
+		for fact in rows[0]
+			if fact.predicate != "has-log-likelihood" then derived[0].push(fact)
+		end for
+		worstAlpha = 0
+		worstPosterior = 0
+		reached = 0
+		for slice in range(1, slices - 1)
+			asked = [spo(v("row"), "at-slice", slice), spo(v("row"), "is-state", v("state")),
+				spo(v("row"), "has-log-alpha", v("log"))]
+			answered = t.proveConditions(asked, chain + rows[slice] + derived[slice - 1],
+				steps, 4, {})
+			derived[slice] = []
+			for answer in answered
+				d = abs(answer.binds["log"] - wanted[answer.binds["row"]]["alpha"])
+				if d > worstAlpha then worstAlpha = d
+				derived[slice].push(spo(answer.binds["row"], "at-slice", slice))
+				derived[slice].push(spo(answer.binds["row"], "is-state", answer.binds["state"]))
+				derived[slice].push(spo(answer.binds["row"], "has-log-alpha", answer.binds["log"]))
+			end for
+			asked = [spo(v("row"), "at-slice", slice), spo(v("row"), "is-state", v("state")),
+				spo(v("row"), "has-posterior", v("probability"))]
+			answered = t.proveConditions(asked, chain + derived[slice], steps, 4, {})
+			for answer in answered
+				d = abs(answer.binds["probability"] - wanted[answer.binds["row"]]["posterior"])
+				if d > worstPosterior then worstPosterior = d
+			end for
+			if derived[slice].len == 3 * states and answered.len == states then
+				reached = reached + 1
+			end if
+		end for
+		h.check(one["label"] + "every slice answers a log alpha and a posterior for every state" +
+			" (" + reached + " of " + (slices - 1) + ")", reached == slices - 1)
+		h.check(one["label"] + "and reaches doc-dbn's answers (worst alpha " + str(worstAlpha) +
+			", worst posterior " + str(worstPosterior) + ")",
+			worstAlpha <= 1e-9 and worstPosterior <= 1e-9)
+
+		// The boxes the drawing drew, held to that walk: a box's sentence is one the chain
+		// carried, the state it settles on is the one with the most mass there, and the number it
+		// prints is that mass to the four places it prints it.
+		boxes = parser.loadFacts(one["t"], here, one["boxes"])
+		h.check(one["label"] + "the drawing's boxes load", not (boxes isa error))
+		if boxes isa error then return null
+		ledger = {}
+		order = []
+		for fact in boxes
+			if not ledger.hasIndex(fact.subject) then
+				ledger[fact.subject] = {}
+				order.push(fact.subject)
+			end if
+			ledger[fact.subject][fact.predicate] = fact.object
+		end for
+
+		inside = 0
+		wrong = 0
+		worst = 0
+		showed = {}
+		for key in order
+			sentence = ledger[key]["has-drawn-sentence"]
+			state = ledger[key]["has-drawn-state"]
+			if sentence < 0 or sentence >= slices then continue
+			inside = inside + 1
+			asked = [spo(v("row"), "at-slice", sentence), spo(v("row"), "is-state", v("state")),
+				spo(v("row"), "has-posterior", v("probability"))]
+			answered = t.proveConditions(asked, chain + derived[sentence], steps, 4, {})
+			if answered.len != states then
+				wrong = wrong + 1
+				continue
+			end if
+			most = null
+			bestRow = ""
+			for answer in answered
+				if most == null or answer.binds["probability"] > most then
+					most = answer.binds["probability"]
+					bestRow = answer.binds["row"]
+				end if
+			end for
+			if bestRow != "row-" + sentence + "-state-" + state then wrong = wrong + 1
+			d = abs(round(most * 10000) / 10000 - ledger[key]["has-drawn-posterior"])
+			if d > worst then worst = d
+			showed[sentence] = {"state": state, "p": most}
+		end for
+		h.check(one["label"] + "every box names a sentence the chain walked (" + inside + " of " +
+			order.len + ")", inside == order.len)
+		h.check(one["label"] + "and settles on the state the chain derives (" + wrong + " of " +
+			inside + " differ)", wrong == 0)
+		h.check(one["label"] + "and prints that state's mass to the four places it prints (worst " +
+			str(worst) + ")", worst <= 1e-9)
+		return showed
+	end function
+
+	// The paper's own drawing: twelve boxes from sentence 3 to 275, and the chain that reaches
+	// them, held to doc-dbn at every slice on the way.
+	paperChain = whole(h, {"label": "the paper's whole chain: ",
+		"folder": "../data/dbn/whole", "boxes": "../data/dbn/paper/drawn.kb", "states": 4, "t": t})
+
 	// ── The Mermaid a drawing prints ───────────────────────────────────────
 	// chain.mmd is pinned by --check, which holds it to what the same code would print again:
 	// drift, not agreement. Here its numbers are read against the chain - the cells to the CPT
 	// the facts carry, the boxes to the boxes the drawing drew, and, where the chain reaches that
 	// sentence, to the posteriors data/dbn/rules.kb derives - so the graph and the chain it draws
-	// cannot part company. The paper's facts stop at its fifth sentence and its drawing has twelve
-	// bullets, so its boxes are held to its own ledger and not to a derivation.
+	// cannot part company. The paper's twelve boxes are held to the posteriors its whole chain
+	// derives, so a graph of bullets is read against the walk that reached them rather than
+	// only against the ledger drawn beside it.
 	mermaid = function(h, one)
 		"Reads a chain.mmd and holds its numbers to the chain it draws."
 		q = char(34)
@@ -1076,7 +1237,7 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 		plateCells(h, {"label": "the paper's plate", "base": bullets, "parts": paperParts})
 	end if
 	mermaid(h, {"label": "the paper's ", "folder": "../data/dbn/paper", "t": t, "states": 4,
-		"base": bullets, "names": null, "showed": null})
+		"base": bullets, "names": null, "showed": paperChain})
 	mermaid(h, {"label": "the legend case's ", "folder": "../data/dbn/legend", "t": t,
 		"states": 4, "base": stepped, "names": null, "showed": legendShowed})
 	if wordNames != null then

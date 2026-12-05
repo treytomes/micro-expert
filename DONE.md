@@ -991,3 +991,39 @@ draws" and "belief.svg.pin does not record the drawing beside it", while the pin
 matches - the two cases read differently, which is what a pin is for. The six drawings came back
 byte for byte, so none was redrawn to fit its record. The run reports 344 passed, 0 failed, and
 `check-dbn.sh` exits 0 over its six checks.
+
+**The paper's twelve boxes, on the chain that reaches them.** `drawn.kb` is a drawing's own
+account of what it drew, so a box held to it is a picture agreeing with its ledger: the paper's
+twelve boxes fall on sentences 3, 4, 20, 21, 45, 70, 156, 173, 222, 268, 269 and 275, and the
+chain checked in beside them stopped at the fifth, so nothing independent said what the filter
+believes at sentence 275. A filter reaches 275 only by carrying every slice before it, which is
+why that walk was never written out: `--all` now reads every sentence the reader finds, and
+`data/dbn/whole` is the paper over all 282 of them - 4,011 lines of facts and doc-dbn's answers
+beside them - written by
+
+    dotnet run -c Release -- $PAPER --all --states 4 --out ../../data/dbn/whole
+
+`test/dbn.ms` walks that chain and holds every slice to doc-dbn's own alphas and posteriors, then
+asks each of the twelve boxes what the walk answers for its sentence: the state with the most mass
+there, and the number it prints to four places. It is nine checks on the walk, and the figures
+in their names are the run's: the chain is 282 slices, 281 of 281 answer a log alpha and a
+posterior for every state, the worst log alpha is 1.8e-11 from doc-dbn's where the 8-slice case
+is 2.3e-13 and the worst posterior is 2.7e-12 - both under the 1e-9 the suite asks - and all
+twelve boxes settle on the state the chain derives and print its mass exactly, 0 of 12
+differing. The paper's Mermaid is
+held to the same walk on 12 of its boxes, so the graph and the picture are read against one
+derivation rather than against each other.
+
+A slice is handed its own rows and the slice before, since that is all the rules read. A probe
+that held every fact, the way the shorter cases do, took 167 seconds over the 281 slices - 6.3
+seconds for the first fifty and 51 for the last fifty, the facts piling up under every query, a
+second a slice by the end - against 17.7 seconds given the slice before, which reached
+doc-dbn's answers at every one of them. That window is why a 282-slice chain is in the suite at
+all: it takes the run from 15 seconds to 28, and a walk that held everything would add minutes.
+
+Both arms were fired by hand. Pointing the case at the paper's five-sentence chain, which is the
+state this entry found, fails with "the paper's whole chain: every box names a sentence the chain
+walked (2 of 12)"; writing a box that settles on another state and prints another number fails
+with "(1 of 12 differ)" and "(worst 0.0962)", and regenerating the drawing put `drawn.kb` back
+byte for byte. The run reports 354 passed, 0 failed.
+

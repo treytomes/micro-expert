@@ -16,6 +16,8 @@ using DocDbn.Core.Summarization;
 //                          [--report]
 //
 //   ... tests/data/dbn, 8 sentences, 6 states
+//   ... --all                                 every sentence the reader finds, which is the
+//                                             walk a drawing over the whole document needs
 //   ... --states 4 --out ../../data/dbn/alt   the second model the checks run
 //   ... --zero 3                              one sentence's evidence set to nothing
 //   ... --report                              three lines a sentence: the state it settles on,
@@ -70,8 +72,8 @@ if (args.Length > 0 && args[0] == "--selftest")
 var document = args.Length > 0 && !args[0].StartsWith("--", StringComparison.Ordinal)
 	? args[0]
 	: throw new ArgumentException(
-		"usage: dbnref <document> [slices] [--states k] [--names a,b,c] [--out dir] [--zero t]" +
-			" [--report] [--bullets] [--words]");
+		"usage: dbnref <document> [slices|--all] [--states k] [--names a,b,c] [--out dir]" +
+			" [--zero t] [--report] [--bullets] [--words]");
 var slices = 8;
 var states = 6;
 var outDir = "../../data/dbn";
@@ -83,6 +85,7 @@ var mermaid = false;
 var svg = false;
 var tree = false;
 var check = false;
+var every = false;
 var names = (IReadOnlyList<string>?)null;
 for (var at = 1; at < args.Length; at++)
 {
@@ -117,6 +120,9 @@ for (var at = 1; at < args.Length; at++)
 			break;
 		case "--words":
 			words = true;
+			break;
+		case "--all":
+			every = true;
 			break;
 		case "--names":
 			names = args[++at].Split(',');
@@ -155,6 +161,13 @@ if (bullets)
 var text = DocumentReaders.SelectFor(document).ReadAsync(document).GetAwaiter().GetResult().Text;
 var read = SentenceReader.FromText(text);
 var all = read.Select(s => (IReadOnlyList<string>)s.Words).ToList();
+// --all is every sentence the reader found, so a drawing's own walk can be written out
+// without a count that has to match the checkout.
+if (every)
+{
+	slices = all.Count;
+}
+
 var sentences = all.Take(slices).ToList();
 
 var options = new ContentModelOptions
@@ -463,6 +476,12 @@ static List<string> SentenceFacts(IReadOnlyList<IReadOnlyList<string>> sentences
 static string Sentence(string fact) =>
 	fact[(fact.IndexOf(", \"", StringComparison.Ordinal) + 3)..^2];
 
+// What a chain was filtered over, said the same way whether it is the whole document or a
+// prefix of it: --all is the one case where the two counts are the same number.
+static string Filtered(Provenance source) => source.Slices == source.Sentences
+	? "over all " + source.Sentences + " of its sentences."
+	: "over the first " + source.Slices + " of its " + source.Sentences + " sentences.";
+
 static string[] Header(Chain chain, Provenance source)
 {
 	var states = chain.States.Count;
@@ -474,8 +493,7 @@ static string[] Header(Chain chain, Provenance source)
 			" with the",
 		"// settings appsettings.yaml ships: " + states + " latent states, seed 1, 40 EM iterations," +
 			" 4 restarts,",
-		"// smoothing 0.1, topicWeight 1; filtered over the first " + source.Slices + " of its " +
-			source.Sentences + " sentences.",
+		"// smoothing 0.1, topicWeight 1; filtered " + Filtered(source),
 		"// The network below is not written by hand: it is the DynamicBayesianNetwork ToNetwork()",
 		"// returns, walked variable by variable, so a model with another state count, another state",
 		"// name or another length writes out this way too. What is kept is its log space form, because",
