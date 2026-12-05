@@ -13,6 +13,11 @@ ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PAPER="$ROOT/../doc-dbn/samples/bayesian_networking/2110.04480v1.html"
 LEGEND="$ROOT/../doc-dbn/samples/bayesian_networking/dynamic_bayesian_network.md"
 
+# The word-name case's states, in one place: the plate's --names and the Mermaid cells, boxes and
+# legend are all read from these, so a rename cannot reach one check and miss another.
+NAMES="history,model,inference,application"
+IFS=, read -r -a STATE_NAMES <<<"$NAMES"
+
 fail() {
     echo "[check-dbn] $*" >&2
     exit 1
@@ -49,7 +54,7 @@ fi
 # the name in it and the numbers are drawn clear of every arc and circle, and --svg refuses to
 # write a plate that crowds one, so this is the case that would fail first.
 (cd "$ROOT/tools/dbnref" && dotnet run -c Release -- "$LEGEND" 9 --states 4 \
-    --names history,model,inference,application --out ../../data/dbn/words --svg --check) \
+    --names "$NAMES" --out ../../data/dbn/words --svg --check) \
     || fail "data/dbn/words/belief.svg is not what --svg draws."
 
 # The same chain as Mermaid: the cells' nodes are the states the plate draws as circles, and the
@@ -57,10 +62,11 @@ fi
 # plate says - a plate reading "application" above a box reading "state 3, p=1.0" names one
 # state two ways. Read from a run rather than a file, since nothing writes this one out.
 mermaid="$(cd "$ROOT/tools/dbnref" && dotnet run -c Release -- "$LEGEND" 9 --states 4 \
-    --names history,model,inference,application --mermaid)"
-for named in "0 history" "1 model" "2 inference" "3 application"; do
-    grep -Fqx "        t${named%% *}((\"${named#* }\"))" <<<"$mermaid" \
-        || fail "The Mermaid cells draw state ${named%% *} as an index, not \"${named#* }\"."
+    --names "$NAMES" --mermaid)"
+for index in "${!STATE_NAMES[@]}"; do
+    name="${STATE_NAMES[index]}"
+    grep -Fqx "        t$index((\"$name\"))" <<<"$mermaid" \
+        || fail "The Mermaid cells draw state $index as something other than \"$name\"."
 done
 
 # Every settled state named anywhere else. No index may survive as a label; the boxes may not go
@@ -72,12 +78,13 @@ indexed="$(grep -Eoh 'state [0-9]+, p=|state [0-9]+: ' <<<"$mermaid" | head -1 |
     || fail "The Mermaid draws no box naming the state it settles on."
 for label in $(grep -Eoh 'state [a-z]+, p=' <<<"$mermaid" \
     | sed -E 's/^state //; s/,.*$//' | sort -u); do
-    case " history model inference application " in
-        *" $label "*) ;;
-        *) fail "The Mermaid names a state \"$label\", which is not one --names gave." ;;
-    esac
+    known=
+    for name in "${STATE_NAMES[@]}"; do
+        [ "$name" != "$label" ] || known=1
+    done
+    [ -n "$known" ] || fail "The Mermaid names a state \"$label\", not one --names gave."
 done
-for named in "0 history" "1 model" "2 inference" "3 application"; do
-    grep -Fq "        b${named%% *}[\"state ${named#* }: " <<<"$mermaid" \
-        || fail "The Mermaid legend does not name state ${named%% *} \"${named#* }\"."
+for index in "${!STATE_NAMES[@]}"; do
+    grep -Fq "        b$index[\"state ${STATE_NAMES[index]}: " <<<"$mermaid" \
+        || fail "The Mermaid legend does not name state $index \"${STATE_NAMES[index]}\"."
 done
