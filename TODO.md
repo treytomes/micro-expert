@@ -235,7 +235,8 @@ because for an aggregate the third field is a body.
       writes the walk over every sentence the reader finds, and `data/dbn/whole` is the paper's -
       282 slices with doc-dbn's answers beside them - so the twelve boxes the drawing draws from
       sentence 3 to 275 are asked of a derivation rather than only of the `drawn.kb` written
-      beside them, and the paper's `chain.mmd` with them. In [DONE.md](DONE.md).
+      beside them, and the paper's `chain.mmd` with them. The walk is the same `parity` and
+      `drawing` every other case goes through. In [DONE.md](DONE.md).
 
     All five are checks with their figures in their names, so a rerun reports what they came to
     rather than asking anyone to trust the prose.

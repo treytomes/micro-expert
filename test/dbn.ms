@@ -127,10 +127,6 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 		end for
 
 		states = one["states"]
-		slices = one["slices"]
-		last = slices - 1
-		h.check(one["label"] + "the reference answers every state of every slice",
-			wanted.len == states * slices and answers.len == 2 * states * slices)
 
 		// The CPT and the names are the same for every slice, so they are held apart from the rows.
 		// A row's evidence is only held for the slice it is about: once that slice is derived, its
@@ -156,6 +152,20 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 			end if
 		end for
 
+		// How long the chain is: a writer told a count says it, and the whole-document chain is
+		// read off its own facts, so the command carries no figure that has to match the checkout.
+		slices = 0
+		if one.hasIndex("slices") then slices = one["slices"]
+		if slices == 0 then
+			for key in rows.indexes
+				if key >= slices then slices = key + 1
+			end for
+		end if
+		last = slices - 1
+		h.check(one["label"] + "doc-dbn answers every state of " + slices + " slices",
+			rows.len == slices and wanted.len == states * slices and
+				answers.len == 2 * states * slices)
+
 		sliceWorst = function(answerList, slot, reference)
 			"The worst a slice's answers sit from doc-dbn's, as an absolute difference."
 			worst = 0
@@ -166,45 +176,51 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 			return worst
 		end function
 
-		kept = chain + start
 		// Slice 0's alphas are facts rather than a derivation, so they are held here: the writer
 		// writes them from the prior times that slice's evidence, and doc-dbn's answers carry the
-		// same four numbers.
+		// same numbers.
 		worstStart = 0
 		for fact in start
 			d = abs(fact.object - wanted[fact.subject]["alpha"])
 			if d > worstStart then worstStart = d
 		end for
 		h.check(one["label"] + "slice 0's alphas are doc-dbn's", worstStart <= 1e-9)
+
+		// What a slice leaves the one after it: its alphas, now facts, and the names of its rows.
+		// Slice 0's evidence is inside its alphas already, so only the names are kept beside them.
+		derived = {}
+		derived[0] = start
 		for fact in rows[0]
-			if fact.predicate != "has-log-likelihood" then kept.push(fact)
+			if fact.predicate != "has-log-likelihood" then derived[0].push(fact)
 		end for
 
 		asked = [spo(v("row"), "at-slice", 0), spo(v("row"), "is-state", v("state")),
 			spo(v("row"), "has-posterior", v("probability"))]
-		answered = t.proveConditions(asked, kept, steps, 4, {})
+		answered = t.proveConditions(asked, chain + derived[0], steps, 4, {})
 		h.check(one["label"] + "slice 0 answers a posterior for every state", answered.len == states)
 		h.check(one["label"] + "slice 0's posteriors are doc-dbn's",
 			sliceWorst(answered, "probability", "posterior") <= 1e-9)
 
 		worstAlpha = 0
 		worstPosterior = 0
-		derived = {}
 		// The proofs of what each slice answered, as they are made: a slice's query proves every row,
 		// so the trees collected here name every sentence of the document and every cell of the CPT,
 		// and collecting them costs the tree walk rather than a second proof search.
 		trace = []
 		for slice in range(1, last)
-			// This slice's evidence, on top of what the slices before it concluded.
-			held = kept + rows[slice]
+			// A slice is handed its own rows and the slice before, since that is all the rules
+			// read: held whole, the facts pile up under every query.
+			derived[slice] = []
 			asked = [spo(v("row"), "at-slice", slice), spo(v("row"), "is-state", v("state")),
 				spo(v("row"), "has-log-alpha", v("log"))]
-			answered = t.proveConditions(asked, held, steps, 4, {})
+			answered = t.proveConditions(asked, chain + derived[slice - 1] + rows[slice],
+				steps, 4, {})
 			h.check(one["label"] + "slice " + str(slice) + " answers a log alpha for every state",
 				answered.len == states)
-			if answered.len != states then continue
+			if answered.len != states then break
 			worst = sliceWorst(answered, "log", "alpha")
-			h.check(one["label"] + "slice " + str(slice) + " reaches doc-dbn's log alphas", worst <= 1e-9)
+			h.check(one["label"] + "slice " + str(slice) + " reaches doc-dbn's log alphas",
+				worst <= 1e-9)
 			if worst > worstAlpha then worstAlpha = worst
 			for answer in answered
 				for proof in answer.proofs
@@ -212,30 +228,30 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 				end for
 			end for
 			// What the slice concludes becomes the fact the next one reads.
-			derived[slice] = []
 			for answer in answered
 				derived[slice].push(spo(answer.binds["row"], "at-slice", slice))
 				derived[slice].push(spo(answer.binds["row"], "is-state", answer.binds["state"]))
 				derived[slice].push(spo(answer.binds["row"], "has-log-alpha", answer.binds["log"]))
-				kept.push(spo(answer.binds["row"], "at-slice", slice))
-				kept.push(spo(answer.binds["row"], "is-state", answer.binds["state"]))
-				kept.push(spo(answer.binds["row"], "has-log-alpha", answer.binds["log"]))
 			end for
 			asked = [spo(v("row"), "at-slice", slice), spo(v("row"), "is-state", v("state")),
 				spo(v("row"), "has-posterior", v("probability"))]
-			answered = t.proveConditions(asked, kept, steps, 4, {})
+			answered = t.proveConditions(asked, chain + derived[slice], steps, 4, {})
 			h.check(one["label"] + "slice " + str(slice) + " answers a posterior for every state",
 				answered.len == states)
-			if answered.len != states then continue
+			if answered.len != states then break
 			worst = sliceWorst(answered, "probability", "posterior")
-			h.check(one["label"] + "slice " + str(slice) + " reaches doc-dbn's posteriors", worst <= 1e-9)
+			h.check(one["label"] + "slice " + str(slice) + " reaches doc-dbn's posteriors",
+				worst <= 1e-9)
 			if worst > worstPosterior then worstPosterior = worst
 		end for
 
-		h.check(one["label"] + "every log alpha is within 1e-9 of doc-dbn's", worstAlpha <= 1e-9)
-		h.check(one["label"] + "every posterior is within 1e-9 of doc-dbn's", worstPosterior <= 1e-9)
+		h.check(one["label"] + "every log alpha is within 1e-9 of doc-dbn's (worst " +
+			str(worstAlpha) + ")", worstAlpha <= 1e-9)
+		h.check(one["label"] + "every posterior is within 1e-9 of doc-dbn's (worst " +
+			str(worstPosterior) + ")", worstPosterior <= 1e-9)
 		return {"alpha": worstAlpha, "posterior": worstPosterior, "rows": rows, "start": start,
-			"chain": chain, "derived": derived, "wanted": wanted, "trace": trace}
+			"chain": chain, "derived": derived, "wanted": wanted, "trace": trace,
+			"slices": slices}
 	end function
 
 	// ── What one sentence's evidence is worth ───────────────────────────────
@@ -556,7 +572,7 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 
 	drawing = function(h, one, base)
 		"Reads a drawing's boxes and holds each to the posterior the rules derive for it."
-		slices = one["slices"]
+		slices = base["slices"]
 		facts = parser.loadFacts(one["t"], here, one["folder"] + "/drawn.kb")
 		h.check(one["label"] + "the drawing's boxes load", not (facts isa error))
 		if facts isa error then return
@@ -616,32 +632,9 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 		end for
 		h.check(one["label"] + "and the boxes are the bullets in the summary's order", same)
 
-		// parity steps the chain up to the last slice's evidence, which is where its own work
-		// stops; a box can be the last slice, so the chain is stepped once more here, and the
-		// last slice's alphas are facts like the ones before it.
-		held = base["chain"] + base["start"]
-		for fact in base["rows"][0]
-			if fact.predicate != "has-log-likelihood" then held.push(fact)
-		end for
-		slice = 1
-		while slice < slices
-			if slice < slices - 1 then
-				held = held + base["derived"][slice]
-			else
-				asked = [spo(v("row"), "at-slice", slice), spo(v("row"), "is-state", v("state")),
-					spo(v("row"), "has-log-alpha", v("log"))]
-				answered = t.proveConditions(asked, held + base["rows"][slice], steps, 4, {})
-				h.check(one["label"] + "the last slice answers a log alpha for every state",
-					answered.len == one["states"])
-				if answered.len != one["states"] then return
-				for answer in answered
-					held.push(spo(answer.binds["row"], "at-slice", slice))
-					held.push(spo(answer.binds["row"], "is-state", answer.binds["state"]))
-					held.push(spo(answer.binds["row"], "has-log-alpha", answer.binds["log"]))
-				end for
-			end if
-			slice = slice + 1
-		end while
+		// Every slice a box names was stepped by parity, and its alphas are facts by the time it
+		// returns, so a box is a query over the CPT and its own slice rather than over the walk
+		// that reached it.
 
 		// What each box's sentence answers, keyed by the sentence rather than by the box, so a
 		// second drawing of the same chain - data/dbn/words is this one with words on it - can be
@@ -652,9 +645,11 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 		for at in range(0, order.len - 1)
 			key = order[at]
 			sentence = box[key]["has-drawn-sentence"]
+			if sentence < 0 or sentence >= slices then continue
 			asked = [spo(v("row"), "at-slice", sentence), spo(v("row"), "is-state", v("state")),
 				spo(v("row"), "has-posterior", v("probability"))]
-			answered = t.proveConditions(asked, held, steps, 4, {})
+			answered = t.proveConditions(asked, base["chain"] + base["derived"][sentence],
+				steps, 4, {})
 			h.check(one["label"] + "box " + (at + 1) + "'s slice answers a posterior for" +
 				" every state", answered.len == one["states"])
 			if answered.len != one["states"] then continue
@@ -688,159 +683,17 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 	// ledger. The paper's twelve boxes fall on sentences 3 to 275 of a 282-sentence paper, and a
 	// filter reaches 275 only by carrying every slice before it, so data/dbn/whole is that walk
 	// written out - the same document, four states, every sentence - and it is what the boxes are
-	// held to: doc-dbn's answers at each of its 282 slices, then the state and the posterior each
-	// box prints. A slice is given its own rows and the slice before, since that is all the rules
-	// read: held whole, the same walk takes minutes in the search rather than the seconds this
-	// does.
-	whole = function(h, one)
-		"Walks a whole document's chain against doc-dbn, and holds a drawing's boxes to it."
-		states = one["states"]
-		model = factsLoader.build(one["t"], one["folder"] + "/facts.kb", types)
-		h.check(one["label"] + "facts load under the schema", not (model isa error))
-		if model isa error then return null
-		reference = parser.loadFacts(one["t"], here, one["folder"] + "/reference.kb")
-		h.check(one["label"] + "doc-dbn's answers load", not (reference isa error))
-		if reference isa error then return null
-
-		wanted = {}
-		for fact in reference
-			if not wanted.hasIndex(fact.subject) then wanted[fact.subject] = {}
-			if fact.predicate == "has-reference-log-alpha" then
-				wanted[fact.subject]["alpha"] = fact.object
-			else if fact.predicate == "has-reference-posterior" then
-				wanted[fact.subject]["posterior"] = fact.object
-			end if
-		end for
-
-		// The CPT, a row a slice and the alphas it starts from, read the way parity reads them.
-		chain = []
-		rows = {}
-		start = []
-		sliceOf = {}
-		for fact in model
-			if fact.predicate == "at-slice" then sliceOf[fact.subject] = fact.object
-		end for
-		for fact in model
-			if fact.predicate == "at-slice" then
-				if not rows.hasIndex(fact.object) then rows[fact.object] = []
-				rows[fact.object].push(fact)
-			else if fact.predicate == "is-state" or fact.predicate == "has-log-likelihood" then
-				rows[sliceOf[fact.subject]].push(fact)
-			else if fact.predicate == "has-log-alpha" then
-				start.push(fact)
-			else
-				chain.push(fact)
-			end if
-		end for
-
-		// How long the chain is, read off its own facts rather than off a count beside them.
-		slices = 0
-		for key in rows.indexes
-			if key >= slices then slices = key + 1
-		end for
-		h.check(one["label"] + "the chain is " + slices + " slices, and doc-dbn answers every" +
-			" state of every one", rows.len == slices and wanted.len == states * slices and
-			reference.len == 2 * states * slices)
-		if rows.len != slices then return null
-
-		// Slice 0 is a fact: the prior times its own evidence. Every later one is derived, from
-		// its own rows and the slice before.
-		derived = {}
-		derived[0] = start
-		for fact in rows[0]
-			if fact.predicate != "has-log-likelihood" then derived[0].push(fact)
-		end for
-		worstAlpha = 0
-		worstPosterior = 0
-		reached = 0
-		for slice in range(1, slices - 1)
-			asked = [spo(v("row"), "at-slice", slice), spo(v("row"), "is-state", v("state")),
-				spo(v("row"), "has-log-alpha", v("log"))]
-			answered = t.proveConditions(asked, chain + rows[slice] + derived[slice - 1],
-				steps, 4, {})
-			derived[slice] = []
-			for answer in answered
-				d = abs(answer.binds["log"] - wanted[answer.binds["row"]]["alpha"])
-				if d > worstAlpha then worstAlpha = d
-				derived[slice].push(spo(answer.binds["row"], "at-slice", slice))
-				derived[slice].push(spo(answer.binds["row"], "is-state", answer.binds["state"]))
-				derived[slice].push(spo(answer.binds["row"], "has-log-alpha", answer.binds["log"]))
-			end for
-			asked = [spo(v("row"), "at-slice", slice), spo(v("row"), "is-state", v("state")),
-				spo(v("row"), "has-posterior", v("probability"))]
-			answered = t.proveConditions(asked, chain + derived[slice], steps, 4, {})
-			for answer in answered
-				d = abs(answer.binds["probability"] - wanted[answer.binds["row"]]["posterior"])
-				if d > worstPosterior then worstPosterior = d
-			end for
-			if derived[slice].len == 3 * states and answered.len == states then
-				reached = reached + 1
-			end if
-		end for
-		h.check(one["label"] + "every slice answers a log alpha and a posterior for every state" +
-			" (" + reached + " of " + (slices - 1) + ")", reached == slices - 1)
-		h.check(one["label"] + "and reaches doc-dbn's answers (worst alpha " + str(worstAlpha) +
-			", worst posterior " + str(worstPosterior) + ")",
-			worstAlpha <= 1e-9 and worstPosterior <= 1e-9)
-
-		// The boxes the drawing drew, held to that walk: a box's sentence is one the chain
-		// carried, the state it settles on is the one with the most mass there, and the number it
-		// prints is that mass to the four places it prints it.
-		boxes = parser.loadFacts(one["t"], here, one["boxes"])
-		h.check(one["label"] + "the drawing's boxes load", not (boxes isa error))
-		if boxes isa error then return null
-		ledger = {}
-		order = []
-		for fact in boxes
-			if not ledger.hasIndex(fact.subject) then
-				ledger[fact.subject] = {}
-				order.push(fact.subject)
-			end if
-			ledger[fact.subject][fact.predicate] = fact.object
-		end for
-
-		inside = 0
-		wrong = 0
-		worst = 0
-		showed = {}
-		for key in order
-			sentence = ledger[key]["has-drawn-sentence"]
-			state = ledger[key]["has-drawn-state"]
-			if sentence < 0 or sentence >= slices then continue
-			inside = inside + 1
-			asked = [spo(v("row"), "at-slice", sentence), spo(v("row"), "is-state", v("state")),
-				spo(v("row"), "has-posterior", v("probability"))]
-			answered = t.proveConditions(asked, chain + derived[sentence], steps, 4, {})
-			if answered.len != states then
-				wrong = wrong + 1
-				continue
-			end if
-			most = null
-			bestRow = ""
-			for answer in answered
-				if most == null or answer.binds["probability"] > most then
-					most = answer.binds["probability"]
-					bestRow = answer.binds["row"]
-				end if
-			end for
-			if bestRow != "row-" + sentence + "-state-" + state then wrong = wrong + 1
-			d = abs(round(most * 10000) / 10000 - ledger[key]["has-drawn-posterior"])
-			if d > worst then worst = d
-			showed[sentence] = {"state": state, "p": most}
-		end for
-		h.check(one["label"] + "every box names a sentence the chain walked (" + inside + " of " +
-			order.len + ")", inside == order.len)
-		h.check(one["label"] + "and settles on the state the chain derives (" + wrong + " of " +
-			inside + " differ)", wrong == 0)
-		h.check(one["label"] + "and prints that state's mass to the four places it prints (worst " +
-			str(worst) + ")", worst <= 1e-9)
-		return showed
-	end function
-
-	// The paper's own drawing: twelve boxes from sentence 3 to 275, and the chain that reaches
-	// them, held to doc-dbn at every slice on the way.
-	paperChain = whole(h, {"label": "the paper's whole chain: ",
-		"folder": "../data/dbn/whole", "boxes": "../data/dbn/paper/drawn.kb", "states": 4, "t": t})
+	// held to: parity steps it against doc-dbn at every slice, and drawing asks each box for the
+	// state and the number it prints there. A slice is given its own rows and the slice before,
+	// since that is all the rules read: held whole, the same walk takes minutes in the search
+	// rather than the seconds this does.
+	paperChain = parity(h, {"label": "the paper's whole chain: ", "folder": "../data/dbn/whole",
+		"states": 4, "t": t})
+	paperDrawn = null
+	if paperChain != null then
+		paperDrawn = drawing(h, {"label": "the paper's drawing: ", "folder": "../data/dbn/paper",
+			"states": 4, "t": t}, paperChain)
+	end if
 
 	// ── The Mermaid a drawing prints ───────────────────────────────────────
 	// chain.mmd is pinned by --check, which holds it to what the same code would print again:
@@ -1237,7 +1090,7 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 		plateCells(h, {"label": "the paper's plate", "base": bullets, "parts": paperParts})
 	end if
 	mermaid(h, {"label": "the paper's ", "folder": "../data/dbn/paper", "t": t, "states": 4,
-		"base": bullets, "names": null, "showed": paperChain})
+		"base": bullets, "names": null, "showed": paperDrawn})
 	mermaid(h, {"label": "the legend case's ", "folder": "../data/dbn/legend", "t": t,
 		"states": 4, "base": stepped, "names": null, "showed": legendShowed})
 	if wordNames != null then

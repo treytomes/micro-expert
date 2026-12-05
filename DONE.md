@@ -1027,3 +1027,32 @@ walked (2 of 12)"; writing a box that settles on another state and prints anothe
 with "(1 of 12 differ)" and "(worst 0.0962)", and regenerating the drawing put `drawn.kb` back
 byte for byte. The run reports 354 passed, 0 failed.
 
+**The paper's walk, through the same two functions.** The whole-document case was a second
+copy of `parity`'s stepping and `drawing`'s box comparison, kept in step with them by hand, and a
+drawing that could only be held to the chain in its own folder. `whole` is gone. `parity` steps a
+slice the way that case did - its own rows and the slice before, since that is all the rules read
+- so the paper's 282 slices go through the function the shipped model goes through; it reads the
+slice count off the facts when a caller gives none, which is what lets the `--all` command carry
+no figure that has to match the checkout; and it returns slice 0's alphas as the fact the next
+slice reads, which is what a box is now asked about. `drawing` takes the drawing's folder rather
+than the chain's, so the paper's twelve boxes are read out of `data/dbn/paper` and held to
+`data/dbn/whole`, and the last-slice stepping it did for itself is gone; a box that names a
+sentence outside the chain is skipped by the walk and counted by the drawing's own check,
+rather than stopping the run. The paper's case is two calls: `parity` over the whole
+document, then `drawing` over the ledger beside it.
+
+The figures did not move: 1,497 passed, 0 failed, the paper's whole chain within 1.8e-11 of
+doc-dbn's log alphas and 2.7e-12 of its posteriors, all twelve boxes settling on the state that
+walk derives and printing its mass to the four places they print (0 of 12 differ), and the
+paper's Mermaid holding to it on 12 of its boxes. What did move is the check lines: parity names
+its claims slice by slice, so the 282-slice walk prints 1,143 PASS lines where the old case
+printed nine, and the cases take about 55 seconds where the entry before timed 28. With the
+paper's block skipped the rest runs in 18, so the walk and those lines are most of the
+difference. `check-dbn.sh` exits 0 over its six checks, in 1 minute 17.
+
+Both arms were fired by hand. Pointing the paper's chain at its five-sentence folder fails with
+"the paper's drawing: and each names a sentence the chain has"; changing box 3 to state 2 and
+0.9000 fails with "every box settles on the state with the most mass", "and prints the chain's
+own posterior (worst 0.0962)" and the Mermaid's "(1 of 12 differ, worst 0.0962)", while
+`drawn.kb` came back byte for byte.
+

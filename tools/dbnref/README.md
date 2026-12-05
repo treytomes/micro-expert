@@ -74,11 +74,12 @@ by
     dotnet run -c Release -- $PAPER --all --states 4 --out ../../data/dbn/whole
 
 - and it is what the paper's twelve drawn boxes are held to: a filter reaches sentence 275
-only by carrying the 271 before it, so the folder is the walk that reaches them, and
-`test/dbn.ms` holds every slice of it to doc-dbn's own alphas and posteriors before asking
-each box for the state and the number it prints. Held whole, the same walk takes minutes in
-the search; given its own rows and the slice before - all the rules read - it takes seconds,
-and reaches doc-dbn's answers at every slice.
+only by carrying the 271 before it, so the folder is the walk that reaches them. `test/dbn.ms`
+walks it through the same two functions as every other chain - `parity` steps it against
+doc-dbn's own alphas and posteriors a slice at a time, and `drawing` reads the twelve boxes
+out of `data/dbn/paper` and asks each for the state and the number it prints at its sentence.
+Held whole, the same walk takes minutes in the search; given its own rows and the slice before
+- all the rules read - it takes seconds, and reaches doc-dbn's answers at every slice.
 
 `--words` writes one `has-sentence(t, "...")` fact a slice: no rule reads it, and it is there so
 the report and the check read the sentence back out of the facts rather than out of the document.
