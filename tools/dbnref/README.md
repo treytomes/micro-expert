@@ -116,17 +116,19 @@ CPT's own cells - `exp` of `has-log-transition-to-*`, to three places - rather t
 answer, so a reader can multiply the chain's arrows by them. `--mermaid` draws the same graph
 under `subgraph cells`, an edge a cell. The canvas is 1140 wide for the two: 640 for the chain,
 480 for the plate - or wider when the states' names need it, the row's step being twice the
-widest name's circle plus the 70 pixels a loop's number takes beside it. A box is a node because a chain is a sequence of them, and the states are what
-a box's label says it settled on; the plate is where the states are nodes in their own right.
+widest name's circle plus the 70 pixels a loop's number takes beside it. A box is a node because
+a chain is a sequence of them, and the states are what a box's label says it settled on; the
+plate is where the states are nodes in their own right.
 
 `--names a,b,c` calls the states those rather than the indexes doc-dbn gives them, everywhere the
 drawing names one: the plate's circles, the state a box settles on, the legend below the chain
 and the nodes of the Mermaid cells, so a word-named drawing does not call a state two things.
 The model keeps its own names, so `has-log-transition-to-3` is still that, and the facts and the
-filter are untouched. `--mermaid --out dir` writes that graph to `chain.mmd` beside the plate, and `--check` compares
-it as it compares the drawing, so every folder that draws a chain has one - `data/dbn/paper`,
-`data/dbn/legend` and `data/dbn/words` - and a cell's probability, an arrow's direction or a
-box's words moving is a diff of the drawing rather than a reading of a transcript. `data/dbn/words` is the case it exists for - the legend's chain with four
+filter are untouched. `--mermaid --out dir` writes that graph to `chain.mmd` beside the plate, and
+`--check` compares it as it compares the drawing, so every folder that draws a chain has one -
+`data/dbn/paper`, `data/dbn/legend` and `data/dbn/words` - and a cell's probability, an arrow's
+direction or a box's words moving is a diff of the drawing rather than a reading of a transcript.
+`data/dbn/words` is the case it exists for - the legend's chain with four
 words for its states, "history" to "application", drawn at 1375 by 798 - because a circle sized
 by its name cannot be seen on a plate of indexes. `--svg` measures the plate it is about to
 write: every number's box against every arc and every circle, and every state's name against
