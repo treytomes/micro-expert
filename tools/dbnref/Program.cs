@@ -1092,12 +1092,14 @@ static List<string> Drawn(Chain chain, IReadOnlyList<CategoricalDistribution> po
 	return lines;
 }
 
-// Says whether a file is what the walk wrote, and names the one that is not: --check compares two
-// files now, and a run says which one is stale rather than only that something is.
+// Whether a drawing on disk is the one this run made, and which one is not - --check compares two
+// files and a run says which is stale rather than only that something is. The line endings are
+// normalised rather than compared, because this tool writes CRLF and a checkout elsewhere may
+// hand it the same file with LF: a drawing that is right in every other way is not stale for that.
 static bool Same(string path, List<string> lines, string said)
 {
-	var written = File.Exists(path) ? File.ReadAllText(path) : string.Empty;
-	if (written == string.Join("\r\n", lines) + "\r\n")
+	var written = (File.Exists(path) ? File.ReadAllText(path) : string.Empty).Replace("\r\n", "\n");
+	if (written == string.Join("\n", lines) + "\n")
 	{
 		return true;
 	}

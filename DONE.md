@@ -864,8 +864,9 @@ line: all four states settled one of the twelve and the legend names each once. 
 box was only
 `sentence 3` and `state 1, p=0.4743`, which says nothing about the source text. `data/dbn/alt`
 records no summary, so its drawing is still four states over five sentences. `--svg --check`
-draws the file again and exits 1 unless `belief.svg` is byte for byte what it draws, so the
-committed diagram is checked against the data rather than trusted as a picture; a label that
+draws the file again and exits 1 unless `belief.svg` is what it draws, line for line whatever
+line endings the checkout gave it, so the committed diagram is checked against the data rather
+than trusted as a picture; a label that
 moves fails instead of sitting stale, and `check-dbn.sh` runs that check with the suite's dbn
 cases rather than by hand.
 
@@ -924,7 +925,8 @@ cells - so a word-named drawing does not call one state two things; before that 
 of names beside a chain of "state 2", and the Mermaid of that chain is pinned whole in
 `data/dbn/words/chain.mmd`: `--mermaid --out` writes it and `--check` compares it as it compares
 the plate, so a cell's probability or a box's words moving is a diff rather than a reading of a
-transcript. The four names are a `NAMES` variable at the top of `check-dbn.sh`, so a rename
+transcript. Both comparisons are line for line rather than byte for byte, so the CRLF this tool
+writes and the LF a checkout elsewhere hands it are the same drawing. The four names are a `NAMES` variable at the top of `check-dbn.sh`, so a rename
 reaches the `--names` argument and the checks together. `test/dbn.ms` reads that SVG and holds the names inside
 their circles and every number both outside every circle and clear of every curve, which fails
 on the file rather than on the code that would rewrite it: shrink the widest circle back to 15

@@ -103,7 +103,8 @@ the legend case's posteriors from its `facts.kb` with `data/dbn/rules.kb` and ho
 six boxes to them, so a box that settles on the wrong state or prints the wrong number fails
 there rather than passing as art. (The paper's twelve boxes fall on sentences 3 to 275 while its
 `facts.kb` stops at the fifth, so the legend is the drawing a check can hold.) `--check` draws
-both files again and exits non-zero unless each is byte for byte what it draws, naming the stale
+both files again and exits non-zero unless each is what it draws, line for line whatever line
+endings the checkout gave it, naming the stale
 one, so a diagram or a ledger that stops matching the data fails a run. Beside the chain is the
 2-TBN itself: the states in a row - a node a state, as wide as the name it carries - with every
 transition cell a curve from the state it comes from to the state it goes to, labelled with the
