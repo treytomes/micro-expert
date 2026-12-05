@@ -105,7 +105,18 @@ there rather than passing as art. (The paper's twelve boxes fall on sentences 3 
 `facts.kb` stops at the fifth, so the legend is the drawing a check can hold.) `--check` draws
 both files again and exits non-zero unless each is what it draws, line for line whatever line
 endings the checkout gave it, naming the stale
-one, so a diagram or a ledger that stops matching the data fails a run. Beside the chain is the
+one, so a diagram or a ledger that stops matching the data fails a run.
+
+Beside each drawing is its pin - `belief.svg.pin` beside the plate, `chain.mmd.pin` beside the
+graph - and it is the run that wrote the file, as facts: the document and that document's own
+digest, the sentences read and the boxes drawn, the states and the names they were drawn under,
+and the digest of the file itself. Redrawing holds a drawing to this code and cannot say whether
+the file on disk was ever what a run wrote. The pin is the run's own account of it, so a drawing
+that moved while its pin did not is an edit and not a regeneration, a pin that moved over an
+unchanged recipe is the same run over a different document, and a pin that is stale while the
+drawing still matches its digest is this code having moved on. `--check` compares the pin as it
+compares the drawing and reads its digest back off the file beside it, so a folder whose pin is
+missing or hand-edited fails with its drawing. Beside the chain is the
 2-TBN itself: the states in a row - a node a state, as wide as the name it carries - with every
 transition cell a curve from the state it comes from to the state it goes to, labelled with the
 probability the cell carries, and a state's own cell the petal at its side. A cell into a later

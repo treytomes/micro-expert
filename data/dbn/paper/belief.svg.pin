@@ -1,0 +1,16 @@
+// data/dbn/paper/belief.svg — the run that wrote it, as facts of its own.
+//
+// The document the chain was filtered from and that document's own digest, the sentences
+// read and the boxes drawn, the states and the names they were drawn under, and the digest
+// of the file. A comment beside a drawing says what a run says; these lines are what a check
+// can compare.
+//
+// Written by tools/dbnref/Program.cs, in the run that writes belief.svg.
+
+has-pin-file("belief.svg")
+has-pin-document("2110.04480v1.html")
+has-pin-document-digest("513091be20102e814855cbc8314b30649c1f6cbfc611372a9ee7a94b70a3378b")
+has-pin-sentences(5)
+has-pin-boxes(12)
+has-pin-states(4)
+has-pin-drawn-digest("02eb791c5626bfabb93155ab121a8a44c84a80ed601bf3a3c6e47f282eb6b143")

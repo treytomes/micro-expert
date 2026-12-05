@@ -968,3 +968,26 @@ are those cells, to the three places they print (2 of 16 differ, worst 0.001)", 
 loop's number 24 pixels left, to 34 from its apex, fails with "(1 of 16 do not)" - while the
 spacing check reports the same 5.7 pixels and passes on both, which is what the picture that
 passed before was. The run reports 344 passed, 0 failed.
+
+**Each drawing's recipe, and the digest that says it is still that drawing.** A redraw holds a
+picture to the code that would rewrite it, and says nothing about which document, how many
+sentences or which names it was drawn from: `data/dbn/paper/chain.mmd` and
+`data/dbn/words/chain.mmd` are different graphs from different runs, and a stale one fails only
+once the code runs again. So every drawing has a pin beside it, `belief.svg.pin` and
+`chain.mmd.pin`, six files in all: the document it was filtered from and that document's own
+digest, the sentences read and the boxes drawn, the states and the names they were drawn under,
+and the digest of the file itself. The paper's chain pin reads 5 sentences and 12 boxes - a
+summary re-draws the twelve bullets rather than the five its facts stop at - the legend's plate 9
+and 6, since its summary names six of nine, and the word-name plate 9 and 9 with its four names.
+`--check` compares the pin line for line like the drawing, then reads the digest out of the pin on
+disk and compares it with the bytes beside it: redrawing holds a picture to the code, the digest
+holds it to a run, so a drawing that moved while its pin did not is an edit and not a
+regeneration, and a pin that moved over an unchanged recipe is the same run over another
+document. Both arms were fired by hand. Changing one character of
+`data/dbn/words/belief.svg.pin`'s recorded digest fails with "belief.svg.pin is not what --svg
+draws" and "belief.svg.pin does not record the drawing beside it"; adding a comment to
+`data/dbn/words/belief.svg` and leaving the pin alone fails with "belief.svg is not what --svg
+draws" and "belief.svg.pin does not record the drawing beside it", while the pin's own line still
+matches - the two cases read differently, which is what a pin is for. The six drawings came back
+byte for byte, so none was redrawn to fit its record. The run reports 344 passed, 0 failed, and
+`check-dbn.sh` exits 0 over its six checks.

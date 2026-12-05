@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using DocDbn.Core.Documents;
 using DocDbn.Core.Inference;
@@ -26,12 +27,15 @@ using DocDbn.Core.Summarization;
 //                                             and the tree under it; writes nothing
 //   ... --mermaid                              the belief network as Mermaid: a node a slice,
 //                                             with the state the filter settles on, and the
-//                                             arrow to the slice after it; writes nothing
+//                                             arrow to the slice after it; writes <out>/chain.mmd
+//                                             and the pin beside it
 //   ... --svg                                  the same network as <out>/belief.svg, drawn by
-//                                             hand rather than by a renderer, and its boxes as
-//                                             <out>/drawn.kb; writes both files
-//   ... --svg --check                          draws both again and says whether they are what it
-//                                             draws; exits 1 when either differs
+//                                             hand rather than by a renderer, its boxes as
+//                                             <out>/drawn.kb and the run that wrote them as
+//                                             <out>/belief.svg.pin; writes all three
+//   ... --svg --check                          draws them again and says whether they are what it
+//                                             draws; exits 1 when any differs, or when the pin's
+//                                             digest is not the drawing beside it
 //   ... --names history,model,inference        the plate's states called these rather than 0..k-1:
 //                                             the model keeps its own names, the picture its own
 //
@@ -211,21 +215,26 @@ if (mermaid)
 {
 	var path = Path.Combine(outDir, "chain.mmd");
 	var lines = Mermaid(chain, model, all, order);
+	var pin = Path.Combine(outDir, "chain.mmd.pin");
+	var record = Pin(new Recipe(Label(outDir), "chain.mmd", document, sentences.Count,
+		order.Count, chain.States.Count, names), lines);
 	if (check)
 	{
-		if (!Same(path, lines, "--mermaid"))
+		if (!(Same(path, lines, "--mermaid") & Same(pin, record, "--mermaid") & Pinned(pin)))
 		{
 			Environment.ExitCode = 1;
 			return;
 		}
 
-		Console.WriteLine(path + " is what --mermaid draws");
+		Console.WriteLine(path + " is what --mermaid draws, and " + pin + " is that run");
 		return;
 	}
 
 	Directory.CreateDirectory(outDir);
 	Write(path, lines);
+	Write(pin, record);
 	Console.WriteLine(path);
+	Console.WriteLine(pin);
 	return;
 }
 
@@ -233,26 +242,33 @@ if (svg)
 {
 	var belief = Path.Combine(outDir, "belief.svg");
 	var boxes = Path.Combine(outDir, "drawn.kb");
+	var pin = Path.Combine(outDir, "belief.svg.pin");
 	var drawing = Svg(chain, model, all, order, Label(outDir));
+	var record = Pin(new Recipe(Label(outDir), "belief.svg", document, sentences.Count,
+		order.Count, chain.States.Count, names), drawing.Svg);
 	if (check)
 	{
-		// Both files, and both comparisons made: a run says which one is stale rather than only
-		// that something is.
-		if (!(Same(belief, drawing.Svg, "--svg") & Same(boxes, drawing.Boxes, "--svg")))
+		// Every file, and every comparison made: a run says which one is stale rather than only
+		// that something is, and the pin says whether the picture was drawn or edited after.
+		if (!(Same(belief, drawing.Svg, "--svg") & Same(boxes, drawing.Boxes, "--svg") &
+			Same(pin, record, "--svg") & Pinned(pin)))
 		{
 			Environment.ExitCode = 1;
 			return;
 		}
 
-		Console.WriteLine(belief + " and " + boxes + " are what --svg draws");
+		Console.WriteLine(belief + " and " + boxes + " are what --svg draws, and " + pin +
+			" is that run");
 		return;
 	}
 
 	Directory.CreateDirectory(outDir);
 	Write(belief, drawing.Svg);
 	Write(boxes, drawing.Boxes);
+	Write(pin, record);
 	Console.WriteLine(belief);
 	Console.WriteLine(boxes);
+	Console.WriteLine(pin);
 	return;
 }
 
@@ -1098,13 +1114,95 @@ static List<string> Drawn(Chain chain, IReadOnlyList<CategoricalDistribution> po
 // hand it the same file with LF: a drawing that is right in every other way is not stale for that.
 static bool Same(string path, List<string> lines, string said)
 {
-	var written = (File.Exists(path) ? File.ReadAllText(path) : string.Empty).Replace("\r\n", "\n");
-	if (written == string.Join("\n", lines) + "\n")
+	if ((File.Exists(path) ? File.ReadAllText(path) : string.Empty).Replace("\r\n", "\n") ==
+		Content(lines))
 	{
 		return true;
 	}
 
 	Console.Error.WriteLine(path + " is not what " + said + " draws");
+	return false;
+}
+
+// The text of one of these files with its line endings normalised: the tool writes CRLF and a
+// checkout elsewhere may hand the same drawing back with LF, so the comparison and the digest below
+// read one form of it rather than two.
+static string Content(List<string> lines) => string.Join("\n", lines) + "\n";
+
+// A file's digest, lower-case hex, over that normalised text: a drawing that arrives with CRLF and
+// one that arrives with LF are the same drawing, and a pin is not stale for a checkout's sake. What
+// it does catch is a byte no run wrote.
+static string Digest(string text) =>
+	Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.Replace("\r\n", "\n"))))
+		.ToLowerInvariant();
+
+// The pin beside a drawing: the run that wrote it, as facts - the document it was filtered from and
+// that document's digest, the sentences it read and the boxes it drew, the states and the names it
+// drew them under, and the digest of the file itself. --check redraws and compares, which holds a
+// drawing to this code; the pin holds it to a run, so a drawing that changed while its pin did not
+// is an edit and not a regeneration, and a pin that changed over an unchanged recipe is
+// the same run over a different document.
+static List<string> Pin(Recipe recipe, List<string> drawn)
+{
+	var lines = new List<string>
+	{
+		"// " + recipe.Label + "/" + recipe.Pin + " — the run that wrote it, as facts of its own.",
+		"//",
+		"// The document the chain was filtered from and that document's own digest, the sentences",
+		"// read and the boxes drawn, the states and the names they were drawn under, and the digest",
+		"// of the file. A comment beside a drawing says what a run says; these lines are what a check",
+		"// can compare.",
+		"//",
+		"// Written by tools/dbnref/Program.cs, in the run that writes " + recipe.Pin + ".",
+		"",
+		"has-pin-file(\"" + recipe.Pin + "\")",
+		"has-pin-document(\"" + Path.GetFileName(recipe.Document) + "\")",
+		"has-pin-document-digest(\"" + Digest(File.ReadAllText(recipe.Document)) + "\")",
+		"has-pin-sentences(" + recipe.Sentences + ")",
+		"has-pin-boxes(" + recipe.Boxes + ")",
+		"has-pin-states(" + recipe.States + ")",
+	};
+
+	if (recipe.Names != null)
+	{
+		lines.Add("has-pin-names(\"" + string.Join(",", recipe.Names) + "\")");
+	}
+
+	lines.Add("has-pin-drawn-digest(\"" + Digest(Content(drawn)) + "\")");
+	return lines;
+}
+
+// Whether the drawing beside a pin is still the one the pin records. The digest is read out of the
+// pin on disk rather than out of this run, so the comparison is with what the file says: redrawing
+// holds the picture to the code, and this is what tells a picture that was never drawn this way
+// from one that was drawn and then edited.
+static bool Pinned(string path)
+{
+	const string filePrefix = "has-pin-file(\"";
+	const string digestPrefix = "has-pin-drawn-digest(\"";
+	var file = string.Empty;
+	var digest = string.Empty;
+	foreach (var line in File.Exists(path) ? File.ReadAllLines(path) : [])
+	{
+		var fact = line.Trim();
+		if (fact.StartsWith(filePrefix, StringComparison.Ordinal))
+		{
+			file = fact[filePrefix.Length..^2];
+		}
+		else if (fact.StartsWith(digestPrefix, StringComparison.Ordinal))
+		{
+			digest = fact[digestPrefix.Length..^2];
+		}
+	}
+
+	var drawing = Path.Combine(Path.GetDirectoryName(path) ?? string.Empty, file);
+	if (file.Length > 0 && digest.Length > 0 && File.Exists(drawing) &&
+		Digest(File.ReadAllText(drawing)) == digest)
+	{
+		return true;
+	}
+
+	Console.Error.WriteLine(path + " does not record the drawing beside it");
 	return false;
 }
 
@@ -1340,6 +1438,9 @@ internal sealed record Provenance(string Label, string Document, int Sentences, 
 	ContentModelOptions Settings);
 
 internal sealed record Summary(string Document, IReadOnlyList<int> Slices);
+
+internal sealed record Recipe(string Label, string Pin, string Document, int Sentences, int Boxes,
+	int States, IReadOnlyList<string>? Names);
 
 internal sealed record Drawing(List<string> Svg, List<string> Boxes);
 

@@ -3,7 +3,8 @@
 # data/dbn/paper/belief.svg and the boxes it drew in drawn.kb are still what tools/dbnref --svg
 # draws from the paper, that the legend case in data/dbn/legend is still what it draws from the
 # smaller document, and that the word-name plate in data/dbn/words - the same chain with words
-# for its states - is still what --names draws, and that each of the three chains' Mermaid is
+# for its states - is still what --names draws, that each of the six drawings' pin still records
+# the run that wrote it and no hand edit since, and that each of the three chains' Mermaid is
 # still what --mermaid writes, cells and boxes and legend read whole rather than grepped.
 # Run this from anywhere; it works out the repo root itself.
 

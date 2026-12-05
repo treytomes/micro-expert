@@ -1,0 +1,17 @@
+// data/dbn/words/chain.mmd — the run that wrote it, as facts of its own.
+//
+// The document the chain was filtered from and that document's own digest, the sentences
+// read and the boxes drawn, the states and the names they were drawn under, and the digest
+// of the file. A comment beside a drawing says what a run says; these lines are what a check
+// can compare.
+//
+// Written by tools/dbnref/Program.cs, in the run that writes chain.mmd.
+
+has-pin-file("chain.mmd")
+has-pin-document("dynamic_bayesian_network.md")
+has-pin-document-digest("b3073e8b9977a1ac750e37bf6d9a6b8bdbbe3b2cb90f46678f807856afe24673")
+has-pin-sentences(9)
+has-pin-boxes(9)
+has-pin-states(4)
+has-pin-names("history,model,inference,application")
+has-pin-drawn-digest("b28a3446c5c7cc2190e0294f8d1394e063799b970605e632542af6a2488c6119")
