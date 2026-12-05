@@ -925,7 +925,11 @@ cells - so a word-named drawing does not call one state two things; before that 
 of names beside a chain of "state 2", and every chain's Mermaid is pinned whole beside its plate:
 `data/dbn/paper`, `data/dbn/legend` and `data/dbn/words` each hold a `chain.mmd` that `--mermaid
 --out` writes and `--check` compares as it compares the drawing, so a cell's probability or a
-box's words moving is a diff rather than a reading of a transcript. Both comparisons are line for line rather than byte for byte, so the CRLF this tool
+box's words moving is a diff rather than a reading of a transcript. A pin is drift rather than
+agreement, so `test/dbn.ms` reads the three files as well: a cell against the CPT the facts
+carry, a box's state and posterior against `drawn.kb`, and, on the six bullets the legend's
+chain derives, against the posterior `rules.kb` answers - the paper's facts stop at its fifth
+sentence, so its twelve bullets are held to its own ledger and no further. Both comparisons are line for line rather than byte for byte, so the CRLF this tool
 writes and the LF a checkout elsewhere hands it are the same drawing. The four names are a `NAMES` variable at the top of `check-dbn.sh`, so a rename
 reaches the `--names` argument and the checks together. `test/dbn.ms` reads that SVG and holds the names inside
 their circles and every number both outside every circle and clear of every curve, which fails

@@ -642,6 +642,10 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 			slice = slice + 1
 		end while
 
+		// What each box's sentence answers, keyed by the sentence rather than by the box, so a
+		// second drawing of the same chain - data/dbn/words is this one with words on it - can be
+		// held to numbers instead of to a picture.
+		showed = {}
 		wrong = 0
 		worst = 0
 		for at in range(0, order.len - 1)
@@ -668,13 +672,143 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 			// chain's own number, rounded the way the drawing rounds it.
 			d = abs(round(most * 10000) / 10000 - box[key]["has-drawn-posterior"])
 			if d > worst then worst = d
+			showed[sentence] = {"state": box[key]["has-drawn-state"], "p": most}
 		end for
 		h.check(one["label"] + "every box settles on the state with the most mass", wrong == 0)
 		h.check(one["label"] + "and prints the chain's own posterior (worst " +
 			str(worst) + ")", worst <= 1e-9)
+		return showed
 	end function
 
-	if stepped != null then drawing(h, legend, stepped)
+	if stepped != null then legendShowed = drawing(h, legend, stepped)
+
+	// ── The Mermaid a drawing prints ───────────────────────────────────────
+	// chain.mmd is pinned by --check, which holds it to what the same code would print again:
+	// drift, not agreement. Here its numbers are read against the chain - the cells to the CPT
+	// the facts carry, the boxes to the boxes the drawing drew, and, where the chain reaches that
+	// sentence, to the posteriors data/dbn/rules.kb derives - so the graph and the chain it draws
+	// cannot part company. The paper's facts stop at its fifth sentence and its drawing has twelve
+	// bullets, so its boxes are held to its own ledger and not to a derivation.
+	mermaid = function(h, one)
+		"Reads a chain.mmd and holds its numbers to the chain it draws."
+		q = char(34)
+		lines = parser.readLines(parser.resolvePath(one["folder"] + "/chain.mmd", here))
+		h.check(one["label"] + "Mermaid reads", not (lines isa error))
+		if lines isa error then return
+
+		// The boxes that drawing drew, as facts, which is what says how many there are and what
+		// each one prints - a graph that drew another number of boxes is a graph of something else.
+		ledger = {}
+		drawn = parser.loadFacts(one["t"], here, one["folder"] + "/drawn.kb")
+		h.check(one["label"] + "drawing's ledger reads", not (drawn isa error))
+		if drawn isa error then return
+		for fact in drawn
+			if not ledger.hasIndex(fact.subject) then ledger[fact.subject] = {}
+			ledger[fact.subject][fact.predicate] = fact.object
+		end for
+
+		// The CPT as the facts carry it: a cell is log P(to | from), written under the destination
+		// state's name with the predecessor as its subject.
+		cells = {}
+		for fact in one["base"]["chain"]
+			if fact.predicate.indexOf("has-log-transition-to-") == 0 then
+				cells[fact.predicate + "/" + fact.subject] = fact.object
+			end if
+		end for
+
+		slices = []
+		edges = []
+		for line in lines
+			if line.indexOf("-->|") != null then
+				edges.push(line)
+			else if line.indexOf("<br/>state ") != null then
+				slices.push(line)
+			end if
+		end for
+		h.check(one["label"] + "Mermaid draws a box a drawn box, and a cell an arrow",
+			slices.len == ledger.len and edges.len == one["states"] * one["states"])
+
+		// A cell is the exp of the log under it, to the three places the arrow prints. MiniScript
+		// has neither exp nor e, so the base is written out: an eighth of a digit of error is
+		// nowhere near the places this is rounded to.
+		euler = 2.718281828459045
+		bad = 0
+		worstCell = 0
+		for line in edges
+			bar = line.indexOf("|" + q)
+			head = line[:bar]
+			from = val(head[head.indexOf("t") + 1:])
+			tail = line[bar + 2:]
+			printed = val(tail[:tail.indexOf(q + "|")])
+			rest = tail[tail.indexOf(q + "|") + 2:]
+			to = val(rest[rest.indexOf("t") + 1:])
+			log = cells["has-log-transition-to-" + to + "/" + from]
+			if log == null then
+				bad = bad + 1
+				continue
+			end if
+			d = abs(round((euler ^ log) * 1000) / 1000 - printed)
+			if d > worstCell then worstCell = d
+			if d > 1e-9 then bad = bad + 1
+		end for
+		h.check(one["label"] + "Mermaid's cells are the chain's CPT, to the three places they" +
+			" print (worst " + str(worstCell) + ")", bad == 0)
+
+		// A box's words and number are the drawing's: the slice the graph draws is the box the
+		// plate drew, so a graph that settles on another state or prints another posterior is
+		// saying something its own drawing does not.
+		moved = 0
+		worstBox = 0
+		said = 0
+		worstHeld = 0
+		for at in range(0, slices.len - 1)
+			line = slices[at]
+			mark = line.indexOf("<br/>state ")
+			rest = line[mark + 11:]
+			label = rest[:rest.indexOf(",")]
+			tail = rest[rest.indexOf("p=") + 2:]
+			printed = val(tail[:tail.indexOf("]")])
+			own = ledger["box-" + (at + 1)]
+			if own == null then
+				moved = moved + 1
+				continue
+			end if
+			index = own["has-drawn-state"]
+			same = val(label) == index
+			if one["names"] != null then same = one["names"][index] == label
+			d = abs(own["has-drawn-posterior"] - printed)
+			if d > worstBox then worstBox = d
+			if not same or d > 1e-9 then moved = moved + 1
+
+			// Where the chain was derived over this sentence, the box is held to the derivation
+			// rather than to the ledger that was drawn beside it.
+			sentence = own["has-drawn-sentence"]
+			if one["showed"] == null or not one["showed"].hasIndex(sentence) then continue
+			shown = one["showed"][sentence]
+			said = said + 1
+			same = shown["state"] == index
+			if one["names"] != null then same = one["names"][index] == label
+			d = abs(round(shown["p"] * 10000) / 10000 - printed)
+			if d > worstHeld then worstHeld = d
+			if not same or d > 1e-9 then moved = moved + 1
+		end for
+		h.check(one["label"] + "Mermaid's boxes print what the drawing drew (worst " +
+			str(worstBox) + ")", moved == 0)
+		if one["showed"] != null then
+			h.check(one["label"] + "and are the chain's own answers on " + said + " of them (worst " +
+				str(worstHeld) + ")", said > 0 and worstHeld <= 1e-9)
+		end if
+	end function
+
+	// data/dbn/words is the legend's chain with four words on its states, so its Mermaid is held
+	// to that chain's derivation and its words to the names --names gave it.
+	wordNames = ["history", "model", "inference", "application"]
+	mermaid(h, {"label": "the paper's ", "folder": "../data/dbn/paper", "t": t, "states": 4,
+		"base": bullets, "names": null, "showed": null})
+	mermaid(h, {"label": "the legend case's ", "folder": "../data/dbn/legend", "t": t,
+		"states": 4, "base": stepped, "names": null, "showed": legendShowed})
+	mermaid(h, {"label": "the word-name ", "folder": "../data/dbn/words", "t": t, "states": 4,
+		"base": stepped, "names": wordNames, "showed": legendShowed})
 
 	// ── The plate a drawing puts beside the chain ───────────────────────────
 	// A plate's circles are as wide as the names they carry, which is what a chain of indexes
