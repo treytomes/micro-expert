@@ -760,6 +760,7 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 		moved = 0
 		worstBox = 0
 		said = 0
+		wrong = 0
 		worstHeld = 0
 		for at in range(0, slices.len - 1)
 			line = slices[at]
@@ -790,25 +791,19 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 			if one["names"] != null then same = one["names"][index] == label
 			d = abs(round(shown["p"] * 10000) / 10000 - printed)
 			if d > worstHeld then worstHeld = d
-			if not same or d > 1e-9 then moved = moved + 1
+			if not same or d > 1e-9 then
+				moved = moved + 1
+				wrong = wrong + 1
+			end if
 		end for
-		h.check(one["label"] + "Mermaid's boxes print what the drawing drew (worst " +
-			str(worstBox) + ")", moved == 0)
+		h.check(one["label"] + "Mermaid's boxes print what the drawing drew (" + moved + " of " +
+			slices.len + " differ, worst " + str(worstBox) + ")", moved == 0)
 		if one["showed"] != null then
-			h.check(one["label"] + "and are the chain's own answers on " + said + " of them (worst " +
-				str(worstHeld) + ")", said > 0 and worstHeld <= 1e-9)
+			h.check(one["label"] + "and are the chain's own answers on " + said + " of them (" +
+				wrong + " differ, worst " + str(worstHeld) + ")", said > 0 and wrong == 0)
 		end if
 	end function
 
-	// data/dbn/words is the legend's chain with four words on its states, so its Mermaid is held
-	// to that chain's derivation and its words to the names --names gave it.
-	wordNames = ["history", "model", "inference", "application"]
-	mermaid(h, {"label": "the paper's ", "folder": "../data/dbn/paper", "t": t, "states": 4,
-		"base": bullets, "names": null, "showed": null})
-	mermaid(h, {"label": "the legend case's ", "folder": "../data/dbn/legend", "t": t,
-		"states": 4, "base": stepped, "names": null, "showed": legendShowed})
-	mermaid(h, {"label": "the word-name ", "folder": "../data/dbn/words", "t": t, "states": 4,
-		"base": stepped, "names": wordNames, "showed": legendShowed})
 
 	// ── The plate a drawing puts beside the chain ───────────────────────────
 	// A plate's circles are as wide as the names they carry, which is what a chain of indexes
@@ -829,11 +824,11 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 		return rest[:rest.indexOf(quote)]
 	end function
 
-	plate = function(h, folder)
-		"Reads a drawing's plate: a name fits its circle, and no number reaches into one."
+	plateParts = function(h, folder)
+		"Reads a drawing's plate into its circles, the names they carry and the numbers about them."
 		lines = parser.readLines(parser.resolvePath(folder + "/belief.svg", here))
 		h.check("the word-name plate's drawing reads", not (lines isa error))
-		if lines isa error then return
+		if lines isa error then return null
 
 		circles = []
 		names = []
@@ -864,6 +859,33 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 		end for
 		h.check("the word-name plate draws a circle a state", circles.len == 4)
 		h.check("and a number a cell, twelve of them and four loops", numbers.len == 16)
+		return {"circles": circles, "names": names, "numbers": numbers, "arcs": arcs}
+	end function
+
+	// The row is drawn left to right and the circles are written in that order, so a circle's place
+	// is its state's index - which is the order --names was given in.
+	stateNames = function(parts)
+		"Names each state from the circle the plate draws it in, in the order the row is drawn."
+		ordered = []
+		for circle in parts["circles"]
+			own = null
+			for candidate in parts["names"]
+				if candidate["x"] == circle["cx"] then own = candidate
+			end for
+			if own == null then return null
+			ordered.push(own["text"])
+		end for
+		return ordered
+	end function
+
+	plate = function(h, folder)
+		"Reads a drawing's plate: a name fits its circle, and no number reaches into one."
+		parts = plateParts(h, folder)
+		if parts == null then return null
+		circles = parts["circles"]
+		names = parts["names"]
+		numbers = parts["numbers"]
+		arcs = parts["arcs"]
 
 		// The circle and the name are drawn at one x, so that is what pairs them; the caption
 		// is the plate's title rather than a state and pairs with no circle.
@@ -933,7 +955,20 @@ run = function(t, factsLoader, rulesLoader, schemaLoader, parser, h)
 		end for
 		h.check("and no number is drawn on an arc either (closest " +
 			round(closest * 10) / 10 + " pixels)", closest > 1)
+		return stateNames(parts)
 	end function
 
-	plate(h, "../data/dbn/words")
+	// data/dbn/words is the legend's chain with four words on its states: the Mermaid takes its
+	// names from the circles the same drawing carries rather than from a list here, so a word there
+	// and a word in a circle cannot part company, and its numbers are held to that chain's
+	// derivation like the legend's own.
+	wordNames = plate(h, "../data/dbn/words")
+	mermaid(h, {"label": "the paper's ", "folder": "../data/dbn/paper", "t": t, "states": 4,
+		"base": bullets, "names": null, "showed": null})
+	mermaid(h, {"label": "the legend case's ", "folder": "../data/dbn/legend", "t": t,
+		"states": 4, "base": stepped, "names": null, "showed": legendShowed})
+	if wordNames != null then
+		mermaid(h, {"label": "the word-name ", "folder": "../data/dbn/words", "t": t,
+			"states": 4, "base": stepped, "names": wordNames, "showed": legendShowed})
+	end if
 end function

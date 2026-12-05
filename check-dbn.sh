@@ -35,8 +35,14 @@ fi
 [ -f "$PAPER" ] || fail "The paper is not checked out at \"$PAPER\" - see tools/dbnref/README.md."
 [ -f "$LEGEND" ] || fail "The legend case's document is not checked out at \"$LEGEND\"."
 
-(cd "$ROOT" && "$INTERPRETER" test/run.ms --file dbn.ms) \
+# A case file that hits a runtime error stops the interpreter where it stands and MiniScript still
+# exits 0 - the summary never prints and the run looks green - so the cases are judged by their
+# summary line rather than by the interpreter's status: no summary means they did not finish.
+cases="$(cd "$ROOT" && "$INTERPRETER" test/run.ms --file dbn.ms 2>&1)" \
     || fail "The dbn cases failed."
+echo "$cases"
+grep -qE '[0-9]+ passed, [0-9]+ failed' <<<"$cases" \
+    || fail "The dbn cases stopped before their summary - a case file hit a runtime error."
 
 (cd "$ROOT/tools/dbnref" && dotnet run -c Release -- "$PAPER" 5 --states 4 \
     --out ../../data/dbn/paper --svg --check) \

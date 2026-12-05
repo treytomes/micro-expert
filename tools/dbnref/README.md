@@ -149,7 +149,9 @@ It runs `test/run.ms --file dbn.ms` with the interpreter in `3rd-party/` and the
 above from this folder, three `--svg --check` runs and three `--mermaid --check`: the paper's
 drawing and its twelve-bullet Mermaid, the legend case's six boxes and its Mermaid, and the
 word-name plate and its own, all read from `doc-dbn`'s own samples. It exits non-zero when any
-of the six fails, and needs the same `doc-dbn` checkout as the commands here. The suite reads
+of the six fails, and needs the same `doc-dbn` checkout as the commands here. It judges the cases
+by their summary line rather than by the interpreter's status, since a case file that stops on a
+runtime error leaves MiniScript exiting 0 with nothing printed. The suite reads
 those three `chain.mmd` files too - a cell against the CPT the facts carry, a box against
 `drawn.kb`, and on the slices a chain derives, against the posterior the rules answer - so a
 pinned graph is also a checked one. The root `.gitattributes`
